@@ -16,9 +16,13 @@ base map; a mapper still checks every feature in the field.
 
 A local web page (http://127.0.0.1:8765/) with OSM and LINZ aerial imagery.
 
-1. Choose scale, paper and orientation, then click the map: the orange frame
-   is the printed map, turned to magnetic north as it will be printed.
-   Shrink it with the frame width/height boxes.
+1. **Draw area** (default): press "Draw rectangle" and drag over the area to
+   map (blue). Drag the corner squares to resize it, the dot to move it. The
+   orange frame is what will be printed: the paper-aligned box around your
+   area, magnetic north up. If the area is bigger than the paper at that
+   scale, the sidebar says so and lists the scale that fits on A4, A3 or A2.
+   **Paper frame at a point**: click to place a full paper frame instead;
+   shrink it with the frame width/height boxes.
 2. Magnetic declination is looked up (WMM2025, British Geological Survey) for
    the frame centre; type a value to override it.
 3. Lidar: the OpenTopography datasets that overlap are listed, newest first.
