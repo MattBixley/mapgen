@@ -252,3 +252,41 @@ layers:
 - DCC licence hint (map credit, CC BY 4.0 NZ): https://www.dunedin.govt.nz/__data/assets/pdf_file/0004/805108/DCC-Map.pdf
 - ORC services: https://services6.arcgis.com/ALxeDxaeNjQo1Mf0/arcgis/rest/services
 - CODC GIS: https://codc.govt.nz/services/gis-maps/about-gis
+
+## 5. Full Topo50 catalogue and shapefile download (checked 2026-12-09)
+
+The LINZ catalogue (`/services/api/v1.x/layers/?q=Topo, 1:50k`) lists 142
+mainland "NZ <Thing> (Topo, 1:50k)" vector layers (ids 50237-50379, plus
+50768 contours, 103476 trig points, 51153 coastline and island polygons,
+104687 tile index). These are the layers the NZTopo50 printed maps are drawn from.
+
+Shapefiles:
+- By hand: data.linz.govt.nz/layer/<id> -> Export -> "Shapefile", NZGD2000/NZTM,
+  crop to a drawn extent or map sheet -> zip by email/download.
+- API: `POST /services/api/v1.x/exports/` with
+  `{"crs": "EPSG:2193", "items": [{"item": ".../layers/<id>/"}],
+  "formats": {"vector": "application/x-zipped-shp"}, "extent": <GeoJSON WGS84 polygon>}`.
+  `/exports/validate/` accepts this with the mapgen LDS key; layer sets
+  (`/sets/`) need the `sets:read` key scope, which the key lacks.
+- WFS (what mapgen uses) gives the same features; geopandas can write SHP.
+
+Features per area from `mapgen topo50` (clipped to the buffered bbox; `resultType=hits` counts were rough, e.g. 42/95 contours, and are replaced here). The other ~120 layers are empty in both:
+
+| id | layer | campus | Cromwell |
+|---|---|---:|---:|
+| 50768 | Contours (20 m) | 10 | 1 |
+| 50329 | Road centrelines | 96 | 52 |
+| 50246 | Building polygons | 135 | 32 |
+| 50245 | Building points | 75 | 20 |
+| 50365 | Tree points | 21 | 17 |
+| 50325 | Residential area polygons | 3 | 6 |
+| 50306 | Native (forest) polygons | 4 | 1 |
+| 50244 | Bridge centrelines | 8 | 0 |
+| 50361 | Tank polygons | 6 | 0 |
+| 50327 | River centrelines | 4 | 0 |
+| 50364 | Track centrelines | 3 | 3 |
+| 50311 | Powerline centrelines | 1 | 2 |
+| 50319 | Railway centrelines | 2 | 0 |
+| 50341 | Shelter belt centrelines | 2 | 0 |
+| 50251, 50255, 50305, 50335 | Canal, cemetery, mud, sand polygons | 1 each | 0 |
+| 50293, 50369 | Lake polygon, water race | 0 | 1 each |

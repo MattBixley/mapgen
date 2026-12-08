@@ -69,6 +69,21 @@ def build(
 
 
 @app.command()
+def topo50(area: str = typer.Argument(..., help=AREA_HELP)) -> None:
+    """Export LINZ Topo50 (1:50k) layers for an area as shapefiles in output/<area>/topo50."""
+    from mapgen.area import load_area
+    from mapgen.cache import Workspace
+    from mapgen.fetch.topo50 import CREDIT, export_topo50
+
+    a = load_area(area)
+    res = export_topo50(a, Workspace(a.name))
+    for name, n in sorted(res.counts.items()):
+        typer.echo(f"{name:<32} {n}")
+    typer.echo(f"{len(res.counts)} non-empty layers -> {res.folder}")
+    typer.echo(f"credit: {CREDIT}")
+
+
+@app.command()
 def version() -> None:
     """Print the mapgen version."""
     typer.echo(__version__)
