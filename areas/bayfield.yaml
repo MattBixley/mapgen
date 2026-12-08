@@ -1,0 +1,17 @@
+# bayfield: made with `mapgen pick`.
+# Paper frame 400 x 261 mm at 1:4000, centre NZTM 1407903, 4914602.
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-08.
+name: "bayfield"
+title: "bayfield"
+map: "sprint"
+scale: 4000
+paper: "A3"
+crs: "EPSG:2193"
+bbox: [1406958, 4913794, 1408848, 4915410]
+buffer_m: 100.0
+contour_interval_m: 2.5
+declination_deg: 26.44
+private_land: true
+lidar:
+  source: "opentopography"
+  dataset: "NZ21_OtagoCC"

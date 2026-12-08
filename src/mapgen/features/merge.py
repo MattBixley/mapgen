@@ -70,3 +70,29 @@ def merge_landcover(
         else:
             out.append(f)
     return out
+
+
+# Green vegetation never covers these: buildings, no-entry, water, paved areas.
+GREEN_BLOCKERS = frozenset({"521", "522", "520", "301", "302", "714"})
+
+
+def _blocks_green(f: MapFeature) -> bool:
+    return _is_area(f) and (f.symbol in GREEN_BLOCKERS or f.symbol.startswith("501"))
+
+
+def add_greens(
+    mapped: list[MapFeature], greens: list[MapFeature], *, min_area_m2: float = MIN_FILL_AREA_M2
+) -> list[MapFeature]:
+    """Add green vegetation areas, cut out of buildings, 520, water and paved areas.
+
+    Greens may overlap open land and forest: green is drawn above them.
+    """
+    blockers = [f.geometry for f in mapped if _blocks_green(f)]
+    blocked = unary_union(blockers) if blockers else None
+    out = list(mapped)
+    for f in greens:
+        rest = f.geometry.difference(blocked) if blocked is not None else f.geometry
+        for part in _parts(rest):
+            if part.geom_type == "Polygon" and part.area >= min_area_m2:
+                out.append(MapFeature(f.symbol, part, dict(f.tags), list(f.flags)))
+    return out

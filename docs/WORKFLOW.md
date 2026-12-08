@@ -41,6 +41,7 @@ Downloads are cached in `data/cache/<name>/`, so rebuilds take minutes.
 | Terrain | LAStools (las2las) + karttapullautin: 2.5 m contours, cliffs, knolls; no form lines |
 | Landcover | DSM − DEM heights + NDVI: canopy, shrub, grass, paved candidates |
 | Classify | `rules/issprom2019.yaml`: first matching rule wins |
+| Vegetation | pullauta vegetation_bit.png (lidar runs): green shades -> 406/408/410, kept only on canopy/shrub, majority-smoothed, nested |
 | Clean | LINZ buildings preferred, buildings < 0.6 m apart merged, terrain removed on structures, duplicate cliffs dropped, detail inside 520 removed, landcover fills gaps only, trees thinned, private lots → 520 |
 | Compliance | ISSprOM 2019-2 minimum sizes and line lengths; narrow passages (< 1.6 m) reported |
 | Write | `output/<name>/<name>.omap` (1:4000, georeferenced, magnetic north), frame fitted to the paper, title and credits |

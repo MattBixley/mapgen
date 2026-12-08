@@ -24,7 +24,7 @@ from mapgen.area import Area
 from mapgen.cache import Workspace
 from mapgen.features.clean import NarrowPassage, clean
 from mapgen.features.compliance import ComplianceReport, check_compliance
-from mapgen.features.merge import merge_landcover
+from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
@@ -43,6 +43,7 @@ from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.landcover import derive_landcover
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.pullauta import run_pullauta
+from mapgen.terrain.pullauta_vege import pullauta_greens
 from mapgen.terrain.rasters import hillshade, local_relief, steepness
 from mapgen.tools import TOOLS, locate
 
@@ -89,6 +90,8 @@ class Sources:
     property: Path | None = None
     vegetation: Path | None = None
     pullauta_map: Path | None = None  # pullauta's rendered base map (lidar runs)
+    vege_bitmap: Path | None = None  # pullauta vegetation_bit.png (lidar runs)
+    vege_pgw: Path | None = None
     council: Path | None = None
     landcover: list[MapFeature] = field(default_factory=list)
     landcover_tif: Path | None = None
@@ -217,6 +220,8 @@ def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
         outputs = run_pullauta(points.laz, ws, pullauta, DEFAULT_PULLAUTA_INI)
         src.vegetation = outputs.png.get("vegetation")
         src.pullauta_map = outputs.png.get("pullautus")
+        src.vege_bitmap = outputs.png.get("vegetation_bit")
+        src.vege_pgw = outputs.pgw.get("vegetation")
     else:
         src.credits.insert(0, _dem_credit(dem))
         log.info("terrain: DEM to ground points (no lidar point cloud)")
@@ -369,7 +374,15 @@ def build(
         private = private_land(src.lds, src.osm)
         log.info("private land: %d olive (520) blocks", len(private))
         features += private
-    features = merge_landcover(features, src.landcover)
+    landcover = src.landcover
+    greens: list[MapFeature] = []
+    if src.vege_bitmap is not None and src.vege_pgw is not None:
+        greens = pullauta_greens(src.vege_bitmap, src.vege_pgw, src.landcover_tif)
+        log.info("pullauta vegetation: %d green areas", len(greens))
+        # Lidar undergrowth density replaces the landcover shrub patches.
+        landcover = [f for f in landcover if f.symbol != "408"]
+    features = merge_landcover(features, landcover)
+    features = add_greens(features, greens)
     features, passages = clean(features, frame)
     features, compliance = check_compliance(features, area.scale, frame)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
