@@ -1,0 +1,12 @@
+# University of Otago campus, Dunedin. First test area (LAZ path).
+name: otago-campus
+map: sprint
+scale: 4000
+paper: A3
+# NZTM2000 (EPSG:2193), from the OSM extent of the university, before buffer.
+crs: EPSG:2193
+bbox: [1406486, 4917206, 1407809, 4918360]
+buffer_m: 100
+lidar:
+  source: opentopography
+  dataset: NZ21_Dunedin   # Dunedin and Mosgiel 2021, DOI via otCatalog

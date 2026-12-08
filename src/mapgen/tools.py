@@ -1,0 +1,82 @@
+"""Locate the external programs and files mapgen depends on.
+
+Each tool is found from an environment variable first, then from PATH.
+Nothing here runs the tools; `mapgen doctor` only reports what it finds.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """An external dependency: how to find it and why it is needed."""
+
+    name: str
+    env_var: str
+    path_names: tuple[str, ...]
+    purpose: str
+    is_dir: bool = False
+
+
+@dataclass(frozen=True)
+class ToolStatus:
+    spec: ToolSpec
+    path: Path | None
+    source: str  # "env", "PATH" or "missing"
+
+    @property
+    def found(self) -> bool:
+        return self.path is not None
+
+
+TOOLS: tuple[ToolSpec, ...] = (
+    ToolSpec(
+        name="karttapullautin",
+        env_var="MAPGEN_PULLAUTA",
+        path_names=("pullauta",),
+        purpose="contours, cliffs, knolls and vegetation from lidar",
+    ),
+    ToolSpec(
+        name="las2las",
+        env_var="MAPGEN_LAS2LAS",
+        path_names=("las2las64", "las2las"),
+        purpose="clip lidar tiles and drop noise classes (LAStools, LGPL)",
+    ),
+    ToolSpec(
+        name="lasinfo",
+        env_var="MAPGEN_LASINFO",
+        path_names=("lasinfo64", "lasinfo"),
+        purpose="point counts and classification report (LAStools, LGPL)",
+    ),
+    ToolSpec(
+        name="OOM symbol sets",
+        env_var="MAPGEN_OOM_SYMBOLS",
+        path_names=(),
+        purpose="ISSprOM 2019 symbol set from OpenOrienteering Mapper",
+        is_dir=True,
+    ),
+)
+
+
+def locate(spec: ToolSpec, env: dict[str, str] | None = None) -> ToolStatus:
+    """Find one tool, preferring its environment variable over PATH."""
+    environ = os.environ if env is None else env
+    configured = environ.get(spec.env_var)
+    if configured:
+        path = Path(configured)
+        exists = path.is_dir() if spec.is_dir else path.is_file()
+        return ToolStatus(spec, path if exists else None, "env" if exists else "missing")
+    for name in spec.path_names:
+        found = shutil.which(name, path=environ.get("PATH"))
+        if found:
+            return ToolStatus(spec, Path(found), "PATH")
+    return ToolStatus(spec, None, "missing")
+
+
+def locate_all(env: dict[str, str] | None = None) -> list[ToolStatus]:
+    return [locate(spec, env) for spec in TOOLS]
