@@ -1,0 +1,276 @@
+"""`mapgen pick`: a local web page to choose a map area and write areas/<name>.yaml.
+
+Runs a small HTTP server on 127.0.0.1 only. The page (picker.html, Leaflet)
+shows the paper frame for the chosen scale and paper, turned to magnetic
+north exactly as `mapgen build` draws it. The server keeps API keys: LINZ
+aerial tiles are proxied through /tiles, so the key never reaches the page.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+import threading
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import requests
+from pyproj import Transformer
+
+from mapgen.area import NZTM, Area, area_from_dict, load_area
+from mapgen.cache import session
+from mapgen.fetch.declination import declination
+from mapgen.fetch.lidar import query_catalog
+from mapgen.omap.georef import georef_for_area
+from mapgen.omap.surround import PAPER_MM, usable_paper_um
+
+log = logging.getLogger(__name__)
+
+PAGE = Path(__file__).with_name("picker.html")
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
+BASEMAPS_URL = "https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/{z}/{x}/{y}.webp"
+TILE_RE = re.compile(r"^/tiles/aerial/(\d{1,2})/(\d{1,7})/(\d{1,7})$")
+WGS84 = "EPSG:4326"
+_TO_NZTM = Transformer.from_crs(WGS84, NZTM, always_xy=True)
+_TO_WGS = Transformer.from_crs(NZTM, WGS84, always_xy=True)
+
+
+def _lonlat(points: list[tuple[float, float]]) -> list[list[float]]:
+    """NZTM points -> [[lat, lon], ...] (Leaflet order)."""
+    out = []
+    for e, n in points:
+        lon, lat = _TO_WGS.transform(e, n)
+        out.append([round(lat, 7), round(lon, 7)])
+    return out
+
+
+def frame_for(req: dict[str, Any]) -> dict[str, Any]:
+    """The paper frame centred on (lat, lon): ground ring, bbox and sizes.
+
+    The bbox written to the area file is the envelope of the frame, so the
+    build's frame (box around bbox, cut to the paper, centred) matches it.
+    """
+    lat, lon = float(req["lat"]), float(req["lon"])
+    scale = int(req.get("scale", 4000))
+    paper = str(req.get("paper", "A3")).upper()
+    if paper not in PAPER_MM:
+        raise ValueError(f"paper must be one of {sorted(PAPER_MM)}")
+    landscape = bool(req.get("landscape", True))
+    decl = float(req.get("declination", 0.0))
+    e, n = _TO_NZTM.transform(lon, lat)
+    probe = Area(name="pick", bbox=(e - 1, n - 1, e + 1, n + 1), scale=scale, paper=paper)
+    georef = georef_for_area(probe, declination_deg=decl)
+    max_w, max_h = usable_paper_um(probe, landscape)
+    w = min(round(float(req.get("width_mm") or max_w / 1000) * 1000), max_w)
+    h = min(round(float(req.get("height_mm") or max_h / 1000) * 1000), max_h)
+    cx, cy = georef.to_map_array([[e, n]])[0]
+    rect = [[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2]]
+    rect.append([cx - w / 2, cy + h / 2])
+    ring = [(float(x), float(y)) for x, y in georef.to_ground_array(rect)]
+    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+    bbox = [round(min(xs)), round(min(ys)), round(max(xs)), round(max(ys))]
+    return {
+        "ring": _lonlat(ring),
+        "bbox": bbox,
+        "frame_mm": [w / 1000, h / 1000],
+        "ground_m": [round(w / 1000 * scale / 1000), round(h / 1000 * scale / 1000)],
+        "grivation_deg": georef.grivation_deg,
+        "centre_nztm": [round(e), round(n)],
+    }
+
+
+def area_yaml(req: dict[str, Any]) -> str:
+    """areas/<name>.yaml text; validates by parsing it back into an Area."""
+    name = str(req["name"])
+    if not NAME_RE.match(name):
+        raise ValueError("name: lowercase letters, digits and dashes (2-41 characters)")
+    data: dict[str, Any] = {
+        "name": name,
+        "title": str(req.get("title") or name),
+        "map": str(req.get("map", "sprint")),
+        "scale": int(req.get("scale", 4000)),
+        "paper": str(req.get("paper", "A3")).upper(),
+        "crs": NZTM,
+        "bbox": [int(v) for v in req["bbox"]],
+        "buffer_m": float(req.get("buffer_m", 100)),
+        "contour_interval_m": float(req.get("contour_interval_m", 2.5)),
+        "declination_deg": round(float(req["declination"]), 2),
+        "lidar": {"source": "opentopography" if req.get("lidar_dataset") else "none"},
+        "private_land": bool(req.get("private_land", True)),
+    }
+    if req.get("lidar_dataset"):
+        data["lidar"]["dataset"] = str(req["lidar_dataset"])
+    if req.get("council"):
+        data["council"] = str(req["council"])
+    area_from_dict(data)  # raises on a bad bbox or setting
+    lines = [
+        f"# {data['title']}: made with `mapgen pick`.",
+        f"# Paper frame {req.get('frame_note', '')}".rstrip(),
+        f"# Declination: WMM2025 (BGS) at the frame centre, {req.get('date_note', 'today')}.",
+    ]
+    lines += [f"{k}: {json.dumps(v)}" for k, v in data.items() if k != "lidar"]
+    lines.append("lidar:")
+    lines += [f"  {k}: {json.dumps(v)}" for k, v in data["lidar"].items()]
+    return "\n".join(lines) + "\n"
+
+
+def lidar_options(bbox: list[float], http: requests.Session | None = None) -> list[dict[str, Any]]:
+    """OpenTopography point clouds whose extent overlaps the bbox, newest first."""
+    lons, lats = _TO_WGS.transform([bbox[0], bbox[2]], [bbox[1], bbox[3]])
+    found = query_catalog((min(lons), min(lats), max(lons), max(lats)), http=http)
+    rows = [
+        {
+            "dataset": ds["alternateName"],
+            "name": ds.get("name", ""),
+            "dates": str(ds.get("temporalCoverage", "")),
+        }
+        for ds in found
+    ]
+    return sorted(rows, key=lambda r: r["dates"], reverse=True)
+
+
+def existing_areas(folder: Path = Path("areas")) -> list[dict[str, Any]]:
+    out = []
+    for path in sorted(folder.glob("*.yaml")):
+        try:
+            a = load_area(str(path))
+        except (ValueError, KeyError, OSError) as err:
+            log.warning("skipping %s: %s", path, err)
+            continue
+        x0, y0, x1, y1 = a.bbox
+        ring = _lonlat([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+        out.append({"name": a.name, "title": a.title, "ring": ring})
+    return out
+
+
+def councils(folder: Path = Path("config/council")) -> list[str]:
+    return sorted(p.stem for p in folder.glob("*.yaml"))
+
+
+@dataclass
+class BuildJob:
+    """One background `mapgen build` at a time; log in output/<area>/build.log."""
+
+    proc: subprocess.Popen[bytes] | None = None
+    log_path: Path | None = None
+    area: str = ""
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def start(self, area: str, lidar: bool) -> None:
+        with self.lock:
+            if self.proc is not None and self.proc.poll() is None:
+                raise RuntimeError(f"a build of {self.area} is still running")
+            out = Path("output") / area
+            out.mkdir(parents=True, exist_ok=True)
+            self.log_path, self.area = out / "build.log", area
+            cmd = [sys.executable, "-c", "from mapgen.cli import app; app()", "-v", "build", area]
+            if not lidar:
+                cmd.append("--no-lidar")
+            with self.log_path.open("wb") as fh:
+                self.proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT)
+
+    def status(self) -> dict[str, Any]:
+        if self.proc is None or self.log_path is None:
+            return {"state": "idle"}
+        code = self.proc.poll()
+        tail = self.log_path.read_text(errors="replace").splitlines()[-25:]
+        state = "running" if code is None else ("done" if code == 0 else "failed")
+        return {"state": state, "area": self.area, "log": tail}
+
+
+class PickerHandler(BaseHTTPRequestHandler):
+    job = BuildJob()
+    http = session()
+    areas_dir = Path("areas")
+
+    def log_message(self, fmt: str, *args: Any) -> None:
+        log.debug(fmt, *args)
+
+    def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header(
+            "Cache-Control", "no-store" if ctype == "application/json" else "max-age=3600"
+        )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, data: Any, code: int = 200) -> None:
+        self._send(code, json.dumps(data).encode())
+
+    def _body(self) -> dict[str, Any]:
+        n = int(self.headers.get("Content-Length") or 0)
+        data = json.loads(self.rfile.read(n) or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("expected a JSON object")
+        return data
+
+    def do_GET(self) -> None:
+        path = self.path.partition("?")[0]
+        try:
+            if path in ("/", "/index.html"):
+                self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            elif path == "/api/areas":
+                self._json({"areas": existing_areas(self.areas_dir), "councils": councils()})
+            elif path == "/api/build":
+                self._json(self.job.status())
+            elif m := TILE_RE.match(path):
+                self._tile(*m.groups())
+            else:
+                self._json({"error": "not found"}, 404)
+        except Exception as err:  # report to the page; the server keeps running
+            log.warning("GET %s failed: %s", path, err)
+            self._json({"error": str(err)}, 500)
+
+    def do_POST(self) -> None:
+        try:
+            req = self._body()
+            if self.path == "/api/frame":
+                self._json(frame_for(req))
+            elif self.path == "/api/declination":
+                self._json({"declination": declination(float(req["lat"]), float(req["lon"]))})
+            elif self.path == "/api/lidar":
+                self._json({"datasets": lidar_options(req["bbox"], self.http)})
+            elif self.path == "/api/save":
+                self._json({"path": str(self._save(req))})
+            elif self.path == "/api/build":
+                self.job.start(str(req["name"]), bool(req.get("lidar", True)))
+                self._json(self.job.status())
+            else:
+                self._json({"error": "not found"}, 404)
+        except (ValueError, KeyError, TypeError, RuntimeError, FileExistsError) as err:
+            self._json({"error": str(err)}, 400)
+        except Exception as err:  # network errors etc.
+            log.warning("POST %s failed: %s", self.path, err)
+            self._json({"error": str(err)}, 502)
+
+    def _save(self, req: dict[str, Any]) -> Path:
+        text = area_yaml(req)
+        path = self.areas_dir / f"{req['name']}.yaml"
+        if path.exists() and not req.get("overwrite"):
+            raise FileExistsError(f"{path} exists; tick 'overwrite' to replace it")
+        self.areas_dir.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def _tile(self, z: str, x: str, y: str) -> None:
+        key = os.environ.get("LINZ_BASEMAPS_KEY", "")
+        if not key:
+            self._json({"error": "LINZ_BASEMAPS_KEY not set"}, 404)
+            return
+        resp = self.http.get(BASEMAPS_URL.format(z=z, x=x, y=y), params={"api": key}, timeout=30)
+        if resp.status_code != 200:
+            self._json({"error": f"basemaps {resp.status_code}"}, resp.status_code)
+            return
+        self._send(200, resp.content, resp.headers.get("Content-Type", "image/webp"))
+
+
+def make_server(port: int = 8765, host: str = "127.0.0.1") -> ThreadingHTTPServer:
+    return ThreadingHTTPServer((host, port), PickerHandler)

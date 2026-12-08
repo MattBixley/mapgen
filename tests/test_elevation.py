@@ -275,3 +275,29 @@ def test_steepness_bands(tmp_path: Path, rise_per_m: float, grey: int) -> None:
         dst.write(z, 1)
     with rasterio.open(steepness(dem, tmp_path / "s.tif")) as src:
         assert int(src.read(1)[3, 3]) == grey
+
+
+def test_local_relief_mound_and_pit(tmp_path: Path) -> None:
+    from mapgen.terrain.rasters import local_relief
+
+    z = np.full((21, 21), 100.0, dtype="float32")
+    z[5, 5] = 101.0  # mound
+    z[15, 15] = 99.0  # pit
+    z[0, 20] = -9999  # no data
+    dem = tmp_path / "dem.tif"
+    with rasterio.open(
+        dem,
+        "w",
+        driver="GTiff",
+        height=21,
+        width=21,
+        count=1,
+        dtype="float32",
+        crs="EPSG:2193",
+        transform=from_origin(0, 21, 1, 1),
+        nodata=-9999,
+    ) as dst:
+        dst.write(z, 1)
+    with rasterio.open(local_relief(dem, tmp_path / "lrm.tif", radius_m=3)) as src:
+        g = src.read(1)
+    assert g[5, 5] > 240 and g[15, 15] < 16 and g[10, 10] == 128 and g[0, 20] == 0

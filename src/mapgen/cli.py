@@ -84,6 +84,29 @@ def topo50(area: str = typer.Argument(..., help=AREA_HELP)) -> None:
 
 
 @app.command()
+def pick(
+    port: int = typer.Option(8765, help="Local port for the picker page."),
+    browser: bool = typer.Option(True, help="Open the page in a web browser."),
+) -> None:
+    """Open a web page to choose a map area on an aerial/OSM map and save areas/<name>.yaml."""
+    import webbrowser
+
+    from mapgen.web.picker import make_server
+
+    server = make_server(port)
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    typer.echo(f"map area picker: {url}  (Ctrl+C to stop)")
+    if browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        typer.echo("stopped")
+    finally:
+        server.server_close()
+
+
+@app.command()
 def version() -> None:
     """Print the mapgen version."""
     typer.echo(__version__)
