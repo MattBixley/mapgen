@@ -4,6 +4,8 @@ Goal: a Python command-line tool that builds a draft orienteering map, ready to 
 
 Status: draft for review, 2026-12-08. Research reports are in `docs/research/`.
 
+Reference for how NZ orienteering maps look: https://omap.nz/ (notes in `docs/research/omap_nz.md`).
+
 ## 1. Decisions so far
 
 | Topic | Decision |

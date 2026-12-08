@@ -11,5 +11,5 @@ lidar:
   source: opentopography
   dataset: NZ21_Dunedin   # Dunedin and Mosgiel 2021, DOI via otCatalog
 title: University of Otago
-# Magnetic declination, degrees east. Approximate for Dunedin; verified in the omap stage.
-declination_deg: 25.5
+# Magnetic declination, degrees east: WMM2025 26.413, IGRF-14 26.423 (BGS service, 2026-12-08), +5.5 arcmin/yr.
+declination_deg: 26.41
