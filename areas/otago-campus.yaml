@@ -13,3 +13,5 @@ lidar:
 title: University of Otago
 # Magnetic declination, degrees east: WMM2025 26.413, IGRF-14 26.423 (BGS service, 2026-12-08), +5.5 arcmin/yr.
 declination_deg: 26.41
+# Council open data: parks, garden beds, street trees (config/council/dcc.yaml).
+council: dcc

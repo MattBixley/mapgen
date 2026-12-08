@@ -1,0 +1,109 @@
+"""Private residential land as 520 (area that shall not be entered).
+
+Urban sprint maps generalise private yards to olive green (IOF sprint best
+practice: don't map private yards). Lots come from LINZ NZ Property
+Boundaries: private titles of house-lot size inside residential land,
+excluding public land (reserves, school/hospital/university grounds, parks,
+car parks). Adjacent lots merge into continuous blocks; buildings are drawn
+on top and yard detail is removed by the 520 cleanup step.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import geopandas as gpd
+import pyogrio
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
+
+from mapgen.features.model import MapFeature
+
+PRIVATE_TITLES = frozenset({"Freehold", "Unit", "Cross Lease", "Leasehold"})
+PUBLIC_SOURCES = frozenset({"NZ Primary Parcels - Road", "NZ Primary Parcels - Hydro"})
+MAX_LOT_M2 = 5000.0  # bigger parcels are campuses, schools, commercial blocks
+MIN_RESIDENTIAL_SHARE = 0.5
+MAX_PUBLIC_SHARE = 0.3
+MERGE_GAP_M = 0.6  # close slivers between lots (the 0.15 mm minimum gap)
+MIN_BLOCK_M2 = 20.0
+
+PUBLIC_OSM = {
+    "amenity": {"university", "school", "college", "hospital", "kindergarten", "parking"},
+    "leisure": {"park", "pitch", "playground", "sports_centre", "stadium", "garden"},
+    "landuse": {"recreation_ground", "cemetery", "religious"},
+}
+
+
+def _layers(gpkg: Path | None) -> list[str]:
+    if gpkg is None or not gpkg.exists():
+        return []
+    return [str(n) for n, _ in pyogrio.list_layers(gpkg)]
+
+
+def _osm_masks(osm: Path | None) -> tuple[BaseGeometry | None, BaseGeometry | None]:
+    """(residential land, public land) from OSM polygons."""
+    if "polygons" not in _layers(osm):
+        return None, None
+    df = gpd.read_file(osm, layer="polygons")
+    residential, public = [], []
+    for raw, geom in zip(df["tags"], df.geometry, strict=True):
+        tags = json.loads(raw) if isinstance(raw, str) else {}
+        if tags.get("landuse") == "residential":
+            residential.append(geom)
+        if any(tags.get(k) in values for k, values in PUBLIC_OSM.items()):
+            public.append(geom)
+    return (
+        unary_union(residential) if residential else None,
+        unary_union(public) if public else None,
+    )
+
+
+def _share(geom: BaseGeometry, mask: BaseGeometry | None) -> float:
+    if mask is None or geom.area == 0:
+        return 0.0
+    return float(geom.intersection(mask).area / geom.area)
+
+
+def private_land(
+    lds: Path | None, osm: Path | None, *, max_lot_m2: float = MAX_LOT_M2
+) -> list[MapFeature]:
+    """Merged 520 blocks of private residential lots; [] without property data."""
+    layers = _layers(lds)
+    if "property" not in layers:
+        return []
+    lots = gpd.read_file(lds, layer="property")
+    if "source" in lots.columns:
+        lots = lots[~lots["source"].isin(PUBLIC_SOURCES)]
+    if "title_type" in lots.columns:
+        lots = lots[lots["title_type"].isin(PRIVATE_TITLES)]
+    lots = lots[lots.area <= max_lot_m2]
+
+    residential, public = _osm_masks(osm)
+    public_parts = [public] if public is not None else []
+    for layer in ("reserves", "facilities"):
+        if layer in layers:
+            public_parts += list(gpd.read_file(lds, layer=layer).geometry)
+    public_all = unary_union(public_parts) if public_parts else None
+
+    keep = []
+    for geom in lots.geometry:
+        if geom is None or geom.is_empty:
+            continue
+        # Without OSM residential land use, size and title alone decide.
+        if residential is not None and _share(geom, residential) < MIN_RESIDENTIAL_SHARE:
+            continue
+        if _share(geom, public_all) > MAX_PUBLIC_SHARE:
+            continue
+        keep.append(geom)
+    if not keep:
+        return []
+    half = MERGE_GAP_M / 2
+    blocks = unary_union([g.buffer(half, join_style="mitre") for g in keep]).buffer(
+        -half, join_style="mitre"
+    )
+    return [
+        MapFeature("520", poly, {"source": "property"})
+        for poly in getattr(blocks, "geoms", [blocks])
+        if poly.geom_type == "Polygon" and poly.area >= MIN_BLOCK_M2
+    ]

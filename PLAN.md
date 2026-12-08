@@ -209,3 +209,7 @@ Found on this machine (defaults in `mapgen` config, overridable):
 | LAStools (Linux) | `/mnt/c/Users/<you>/Mapping/LAStools/bin/{las2las64,lasinfo64,lasindex64,lasmerge64,laszip64}` |
 
 Your existing maps in `C:\Users\<you>\Mapping\` (such as the sprint `.omap` files) can serve as known-good references for the `.omap` writer tests, with your OK.
+
+## Reference exports
+
+- `mapgen topo50 AREA`: LINZ Topo50 (1:50k) layers as shapefiles (and one GeoPackage) in `output/<area>/topo50/`, clipped to the buffered area. Layer list: `config/topo50_layers.yaml`. Reference only (about ±22 m); credit "Topo50 map data: LINZ (CC BY 4.0)".

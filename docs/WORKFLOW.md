@@ -1,0 +1,91 @@
+# Making a sprint map with mapgen
+
+The whole process, from choosing an area to printing. It follows the IOF
+sprint best-practice guide (May 2025) and Orienteering Australia's
+"Making a map" guide (`docs/research/oa_making_a_map.md`). mapgen does the
+base map; a mapper still checks every feature in the field.
+
+## 1. Plan
+
+- Get the landowner's permission (council, school, university) before the
+  fieldwork, and ask about race-day access. The map report lists LINZ
+  facilities (schools, hospitals) and protected areas, under "Check race-day access".
+- Pick the specification: ISSprOM 2019-2 at 1:4000 (or 1:3000), 2.5 m contours.
+
+## 2. Choose the area: `uv run mapgen pick`
+
+A local web page (http://127.0.0.1:8765/) with OSM and LINZ aerial imagery.
+
+1. Choose scale, paper and orientation, then click the map: the orange frame
+   is the printed map, turned to magnetic north as it will be printed.
+   Shrink it with the frame width/height boxes.
+2. Magnetic declination is looked up (WMM2025, British Geological Survey) for
+   the frame centre; type a value to override it.
+3. Lidar: the OpenTopography datasets that overlap are listed, newest first.
+   "None" uses the LINZ 1 m DEM if there is one (Cromwell has neither: the map
+   then has no contours).
+4. Council data (e.g. `dcc`: garden beds, street trees, park fences) and
+   private-land generalisation (olive green 520) are switches.
+5. Name it and save: this writes `areas/<name>.yaml`. "Build map" runs step 3
+   from the page, or use the command line.
+
+Existing areas show as dashed blue boxes.
+
+## 3. Build the base map: `uv run mapgen build <name>`
+
+Downloads are cached in `data/cache/<name>/`, so rebuilds take minutes.
+
+| Stage | Sources |
+|---|---|
+| Fetch | OSM (Overpass), LINZ buildings/property/facilities/reserves, LINZ aerial 0.3 m, LINZ 1 m DEM + DSM, LINZ near-infrared imagery, OpenTopography lidar, council open data |
+| Terrain | LAStools (las2las) + karttapullautin: 2.5 m contours, cliffs, knolls; no form lines |
+| Landcover | DSM − DEM heights + NDVI: canopy, shrub, grass, paved candidates |
+| Classify | `rules/issprom2019.yaml`: first matching rule wins |
+| Vegetation | pullauta vegetation_bit.png (lidar runs): green shades -> 406/408/410, kept only on canopy/shrub, majority-smoothed, nested |
+| Clean | LINZ buildings preferred, buildings < 0.6 m apart merged, terrain removed on structures, duplicate cliffs dropped, detail inside 520 removed, landcover fills gaps only, trees thinned, private lots → 520 |
+| Compliance | ISSprOM 2019-2 minimum sizes and line lengths; narrow passages (< 1.6 m) reported |
+| Barriers | lidar nDSM ridges 0.5-2.5 m high and thin (walls, fences, hedges; not along roads, paved areas or mapped barriers); small lidar cliffs near buildings become retaining walls (513.2); all flagged |
+| Gap fill | every part of the frame gets an area symbol (Terje-style full coverage): slivers < 50 m² join the neighbour with the longest shared edge; larger gaps take their landcover class (flagged) |
+| Write | `output/<name>/<name>.omap` (1:4000, georeferenced, magnetic north), frame fitted to the paper, title and credits |
+
+Output: `output/<name>/<name>.omap` and `report.md` (counts, field-check
+flags, compliance, access notes, printing).
+
+Templates in the .omap (hidden ones are switched on in OOM's Templates menu):
+aerial (shown), hillshade, steepness (walls and banks), local relief
+(mounds and pits), property boundaries, landcover classes, and on lidar
+builds pullauta's vegetation image and its rendered base map (`pullautus.png`).
+
+## 4. Field check
+
+- Open the .omap in OOM on a tablet (OOM Android opens .omap files) or
+  print it with the aerial template.
+- Work through `report.md`: every flag is a question for the field (is the
+  fence crossable, is this paved, is the tree prominent?).
+- Check every feature and walk the blank areas: aerial photos and lidar miss
+  things (OA guide).
+- Expect sprint drafting to take longer than the fieldwork (the OA guide's
+  ratio for forest maps, reversed).
+
+## 5. Draft and check
+
+- Fix the map in OOM. Things to watch: passages under 1.6 m, walls versus
+  fences (impassable 515/518 or crossable 513.1/516), 520 edges, steps.
+- Re-run `mapgen build` only for a fresh base. It overwrites the .omap, so
+  keep your drafted copy under another name.
+
+## 6. Print
+
+- Export a PDF from OOM; printing straight from OOM is rarely done.
+- Sprint: 150 lpi. Check the printer with the IOF PrintTech sheet and
+  calibrate colour before each run.
+- Paper: 100-120 gsm colour-laser paper, or waterproof (Pretex, Teslin,
+  Permapaper).
+- Australian practice: yellow at 75 % on sprint maps; purple below black,
+  brown and blue in the colour order.
+
+## Other commands
+
+- `uv run mapgen topo50 <name>`: LINZ Topo50 (1:50k) layers as shapefiles in
+  `output/<name>/topo50/`, for reference only (±22 m).
+- `uv run mapgen doctor`: checks that the external tools are found.

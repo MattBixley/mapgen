@@ -33,6 +33,8 @@ class Area:
     lidar: LidarSpec = field(default_factory=LidarSpec)
     declination_deg: float | None = None  # magnetic, east positive; None = not set
     contour_interval_m: float = 2.5
+    council: str | None = None  # config/council/<name>.yaml, e.g. "dcc"
+    private_land: bool = True  # private residential lots as 520 (urban sprint)
     title: str = ""
 
     def __post_init__(self) -> None:
@@ -75,6 +77,8 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         ),
         title=str(data.get("title", "")),
         contour_interval_m=float(data.get("contour_interval_m", 2.5)),
+        council=str(data["council"]) if data.get("council") else None,
+        private_land=bool(data.get("private_land", True)),
         lidar=LidarSpec(
             source=str(lidar.get("source", "opentopography")),
             dataset=lidar.get("dataset"),

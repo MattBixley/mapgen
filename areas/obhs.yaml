@@ -1,0 +1,18 @@
+# obhs: made with `mapgen pick`.
+# Paper frame 400 x 261 mm at 1:4000, centre NZTM 1405600, 4917155.
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-08.
+name: "obhs"
+title: "obhs"
+map: "sprint"
+scale: 4000
+paper: "A3"
+crs: "EPSG:2193"
+bbox: [1404656, 4916347, 1406545, 4917963]
+buffer_m: 100.0
+contour_interval_m: 2.5
+declination_deg: 26.41
+private_land: true
+council: "dcc"
+lidar:
+  source: "opentopography"
+  dataset: "NZ21_OtagoCC"

@@ -90,3 +90,16 @@ def test_fetch_all_without_elevation_skips_terrain(
     assert src.terrain is None and src.hillshade is None and src.osm is not None
     with pytest.raises(RuntimeError):  # lidar areas still need the DEM
         pl.fetch_all(area_from_dict({"name": "d", "bbox": [0, 0, 1, 1]}), ws)
+
+
+def test_load_lds_layers(tmp_path: Path) -> None:
+    from mapgen.pipeline import LdsLayer, load_lds_layers
+
+    assert load_lds_layers(tmp_path / "none.yaml") == []
+    cfg = tmp_path / "l.yaml"
+    cfg.write_text("layers:\n  - {id: 50306, name: native_forest, columns: [name]}\n")
+    assert load_lds_layers(cfg) == [LdsLayer(50306, "native_forest", ("name",))]
+    cfg.write_text("layers:\n  - {id: 1, name: buildings}\n")
+    with pytest.raises(ValueError):
+        load_lds_layers(cfg)
+    assert isinstance(load_lds_layers(), list)  # repo config parses

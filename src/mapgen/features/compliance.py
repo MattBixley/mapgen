@@ -1,0 +1,278 @@
+"""Check features against the ISSprOM 2019-2 minimum dimensions.
+
+OOM has no compliance checker (OCAD does), and Orienteering Australia's
+mapping guide asks for minimum gaps, line lengths and area sizes to be tested
+before printing. Gaps are already reported by clean.narrow_passages; this
+stage handles minimum areas, widths and line lengths.
+
+Values are paper millimetres from ISSprOM 2019-2 section 4 (symbol texts),
+checked against the bilingual Polish/English Rev. 2019-2 and the Spanish
+2019 translation. 1 mm on paper is scale/1000 m on the ground (4 m at 1:4000).
+
+Actions per symbol:
+- convert: replace with another symbol (a minimum-size point at the centroid,
+  or for 518 the 515 line the spec prescribes);
+- drop: too small to print legibly; the surrounding area shows through;
+- flag: keep and add a field-check flag, used where dropping could hide
+  something a runner must not cross.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Literal
+
+from shapely import STRtree
+from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry.base import BaseGeometry
+
+from mapgen.features.model import MapFeature
+
+Action = Literal["convert", "drop", "flag"]
+
+# Same-colour gap (ISSprOM 3.3): a line ending closer than this to another
+# feature is joined to it, so it is not "isolated".
+JOIN_GAP_MM = 0.15
+FLAG_AREA = "compliance: below ISSprOM minimum area"
+FLAG_WIDTH = "compliance: narrower than ISSprOM minimum width"
+FLAG_LENGTH = "compliance: isolated line below ISSprOM minimum length"
+
+
+@dataclass(frozen=True)
+class AreaRule:
+    min_area_mm2: float
+    action: Action
+    to: str | None = None  # point symbol for "convert"
+    min_width_mm: float | None = None  # flag polygons narrower than this everywhere
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class LengthRule:
+    min_length_mm: float
+    action: Action
+    to: str | None = None  # line symbol, or a point symbol if to_point
+    to_point: bool = False
+    isolated: bool = False  # the spec minimum applies to isolated lines only
+    note: str = ""
+
+
+AREA_RULES: dict[str, AreaRule] = {
+    "521": AreaRule(0.25, "convert", "521.1", 0.5, "building; spec: min 0.25 mm², width 0.5 mm"),
+    "522": AreaRule(0.25, "drop", None, 0.5, "canopy; spec: min 0.25 mm², width 0.5 mm"),
+    "714": AreaRule(0.25, "convert", "714.1", 0.5, "temporary construction; spec: 0.25 mm²"),
+    "520": AreaRule(0.25, "drop", note="no-entry; spec: min 0.25 mm²; smaller ones are slivers"),
+    "301": AreaRule(0.5, "flag", note="uncrossable water; spec: blue inside 0.5 mm²; kept"),
+    "302": AreaRule(0.5, "convert", "303", note="crossable water; spec: 0.5 mm² -> waterhole"),
+    "308": AreaRule(0.25, "convert", "308.1", note="marsh; spec: 2 lines wide = 308.1 footprint"),
+    "213": AreaRule(1.0, "drop", note="open sandy ground; spec: min 1 mm²"),
+    "214": AreaRule(1.0, "drop", note="bare rock; spec: min 1 mm²"),
+    "401": AreaRule(0.5, "drop", note="open land; spec: min 0.5 mm²"),
+    "402": AreaRule(6.25, "drop", note="open land, scattered trees; spec: min 6.25 mm²"),
+    "403": AreaRule(1.0, "drop", note="rough open land; spec: min 1 mm²"),
+    "404": AreaRule(6.25, "drop", note="rough open, scattered trees; spec: min 6.25 mm²"),
+    "405": AreaRule(1.0, "drop", note="forest; spec: min 1 mm² (0.5 in 401, 0.3 in 410)"),
+    "406": AreaRule(1.0, "drop", note="vegetation slow running; spec: min 1 mm²"),
+    "408": AreaRule(0.5, "drop", note="vegetation walk; spec: min 0.5 mm²"),
+    "410": AreaRule(0.3, "flag", note="impassable vegetation; spec: min 0.3 mm²; kept"),
+    "412": AreaRule(9.0, "drop", note="cultivated land; spec: min 9 mm²"),
+    "413": AreaRule(4.0, "drop", note="orchard; spec: min 4 mm²"),
+    "414": AreaRule(4.0, "drop", note="vineyard; spec: min 4 mm²"),
+    "501.3": AreaRule(6.25, "drop", note="paved, scattered trees; spec: min 6.25 mm²"),
+}
+# 501 paved areas have no symbol minimum; ISSprOM 3.3 sets 0.4 mm minimum width
+# for screened areas, so slivers below 0.4 x 0.4 mm are dropped (derived, not spec).
+for _paved in ("501", "501.5", "501.2", "501.10", "501.11", "501.12"):
+    AREA_RULES[_paved] = AreaRule(0.16, "drop", note="paved; derived from 0.4 mm screen width")
+
+LENGTH_RULES: dict[str, LengthRule] = {
+    "201": LengthRule(0.9, "convert", "201.1", True, note="impassable cliff; spec: min 0.9 mm"),
+    "202": LengthRule(0.9, "drop", note="passable rock face; spec: min 0.9 mm"),
+    "104": LengthRule(1.4, "drop", note="earth bank; spec: min 1.4 mm"),
+    "107": LengthRule(2.0, "drop", note="erosion gully; spec: min 2 mm"),
+    "305": LengthRule(1.0, "drop", note="small crossable watercourse; spec: min 1 mm"),
+    "306": LengthRule(4.11, "drop", isolated=True, note="minor watercourse; spec: 2 dashes"),
+    "415": LengthRule(1.0, "drop", note="cultivation boundary; spec: min 1 mm"),
+    "513.1": LengthRule(1.4, "drop", isolated=True, note="passable wall; spec: isolated 1.4 mm"),
+    "513.2": LengthRule(2.4, "drop", isolated=True, note="retained wall; spec: isolated 2.4 mm"),
+    "516": LengthRule(2.2, "drop", isolated=True, note="passable fence; spec: isolated 2.2 mm"),
+    "518": LengthRule(
+        3.0, "convert", "515", isolated=True, note="impassable fence; spec: isolated < 3 mm -> 515"
+    ),
+    "528": LengthRule(2.2, "drop", isolated=True, note="line feature; spec: isolated 2.2 mm"),
+    "529": LengthRule(3.0, "flag", isolated=True, note="impassable line; spec: 3 mm; kept"),
+}
+
+# Features a short line can join; a line ending on one of these is not isolated.
+# Barriers, structures, water and cliffs only: paved edges, paths and 520 lot
+# lines are everywhere in town and would make every fence "connected".
+CONNECTORS = frozenset(
+    {"513.1", "513.2", "515", "516", "518", "528", "529", "521", "522", "714"}
+    | {"201", "202", "301", "302", "307", "410", "410.1"}
+)
+
+
+@dataclass
+class ComplianceReport:
+    scale: int
+    features_in: int = 0
+    features_out: int = 0
+    converted: Counter[str] = field(default_factory=Counter)  # "521 -> 521.1" -> count
+    dropped: Counter[str] = field(default_factory=Counter)  # symbol -> count
+    flagged: Counter[str] = field(default_factory=Counter)  # symbol -> count
+
+    def markdown(self) -> list[str]:
+        lines = [
+            f"Scale 1:{self.scale}. Features {self.features_in} -> {self.features_out}.",
+            "Minimum gaps (0.4 mm between uncrossable features) are listed under Narrow passages.",
+            "",
+        ]
+        for title, counts in (
+            ("Converted", self.converted),
+            ("Dropped", self.dropped),
+            ("Flagged", self.flagged),
+        ):
+            total = sum(counts.values())
+            lines.append(f"- {title}: {total}")
+            lines += [f"  - {k}: {n}" for k, n in sorted(counts.items())]
+        return lines
+
+
+def _parts(geom: BaseGeometry) -> list[BaseGeometry]:
+    if geom.is_empty:
+        return []
+    return [g for g in geom.geoms if not g.is_empty] if hasattr(geom, "geoms") else [geom]
+
+
+def _angle(a: tuple[float, float], b: tuple[float, float]) -> float:
+    return math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+
+
+def _long_axis_deg(poly: Polygon) -> float:
+    """Direction of the long side of the minimum rotated rectangle, ccw from east."""
+    rect = poly.minimum_rotated_rectangle
+    if rect.geom_type != "Polygon":
+        return 0.0
+    c = list(rect.exterior.coords)
+    sides = [(c[i], c[i + 1]) for i in range(2)]
+    a, b = max(sides, key=lambda s: math.dist(s[0], s[1]))
+    return _angle(a, b)
+
+
+def _inside_point(poly: BaseGeometry) -> Point:
+    c = poly.centroid
+    return c if poly.contains(c) else poly.representative_point()
+
+
+def _too_narrow(poly: BaseGeometry, width_m: float) -> bool:
+    return bool(poly.buffer(-width_m / 2).is_empty)
+
+
+class _Joins:
+    """Answer 'does this line end on another feature?' for the isolation rule."""
+
+    def __init__(self, features: list[MapFeature], tolerance_m: float) -> None:
+        self.geoms: list[BaseGeometry] = []
+        self.owners: list[int] = []
+        for i, f in enumerate(features):
+            if f.symbol not in CONNECTORS:
+                continue
+            for part in _parts(f.geometry):
+                if part.geom_type == "Point":
+                    continue
+                self.geoms.append(part.boundary if part.geom_type == "Polygon" else part)
+                self.owners.append(i)
+        self.tree = STRtree(self.geoms)
+        self.tol = tolerance_m
+
+    def isolated(self, line: LineString, owner: int) -> bool:
+        for end in (Point(line.coords[0]), Point(line.coords[-1])):
+            hits = self.tree.query(end, predicate="dwithin", distance=self.tol)
+            if any(self.owners[int(h)] != owner for h in hits):
+                return False
+        return True
+
+
+def _check_area(
+    f: MapFeature, part: Polygon, rule: AreaRule, m_per_mm: float, report: ComplianceReport
+) -> MapFeature | None:
+    flags = list(f.flags)
+    if part.area < rule.min_area_mm2 * m_per_mm**2:
+        if rule.action == "drop":
+            report.dropped[f.symbol] += 1
+            return None
+        if rule.action == "convert" and rule.to:
+            report.converted[f"{f.symbol} -> {rule.to}"] += 1
+            tags = dict(f.tags) | {"mapgen:compliance": f"from {f.symbol}"}
+            return MapFeature(rule.to, _inside_point(part), tags, flags, _long_axis_deg(part))
+        report.flagged[f.symbol] += 1
+        return MapFeature(f.symbol, part, dict(f.tags), [*flags, FLAG_AREA], f.rotation_deg)
+    if rule.min_width_mm and _too_narrow(part, rule.min_width_mm * m_per_mm):
+        report.flagged[f.symbol] += 1
+        flags.append(FLAG_WIDTH)
+    return MapFeature(f.symbol, part, dict(f.tags), flags, f.rotation_deg)
+
+
+def _check_line(
+    f: MapFeature,
+    part: LineString,
+    rule: LengthRule,
+    m_per_mm: float,
+    isolated: bool,
+    report: ComplianceReport,
+) -> MapFeature | None:
+    if part.length >= rule.min_length_mm * m_per_mm or (rule.isolated and not isolated):
+        return MapFeature(f.symbol, part, dict(f.tags), list(f.flags), f.rotation_deg)
+    if rule.action == "drop":
+        report.dropped[f.symbol] += 1
+        return None
+    if rule.action == "convert" and rule.to:
+        report.converted[f"{f.symbol} -> {rule.to}"] += 1
+        tags = dict(f.tags) | {"mapgen:compliance": f"from {f.symbol}"}
+        if not rule.to_point:
+            return MapFeature(rule.to, part, tags, list(f.flags), f.rotation_deg)
+        # Line symbols put cliff tags right of the drawing direction; the
+        # minimum-size point draws them on its +y side, so turn it half a turn.
+        coords = part.coords
+        rotation = _angle(coords[0], coords[-1]) + 180.0
+        return MapFeature(
+            rule.to, part.interpolate(0.5, normalized=True), tags, list(f.flags), rotation
+        )
+    report.flagged[f.symbol] += 1
+    return MapFeature(f.symbol, part, dict(f.tags), [*f.flags, FLAG_LENGTH], f.rotation_deg)
+
+
+def check_compliance(
+    features: list[MapFeature], scale: int, frame: BaseGeometry | None = None
+) -> tuple[list[MapFeature], ComplianceReport]:
+    """Apply ISSprOM minimum areas, widths and lengths; return features and counts.
+
+    Features touching the frame edge are exempt: they continue off the map.
+    """
+    m_per_mm = scale / 1000
+    report = ComplianceReport(scale, features_in=len(features))
+    edge = frame.boundary.buffer(0.01) if frame is not None else None
+    joins = _Joins(features, JOIN_GAP_MM * m_per_mm)
+    out: list[MapFeature] = []
+    for i, f in enumerate(features):
+        area_rule, length_rule = AREA_RULES.get(f.symbol), LENGTH_RULES.get(f.symbol)
+        if (area_rule is None and length_rule is None) or (
+            edge is not None and f.geometry.intersects(edge)
+        ):
+            out.append(f)
+            continue
+        for part in _parts(f.geometry):
+            checked: MapFeature | None
+            if area_rule is not None and isinstance(part, Polygon):
+                checked = _check_area(f, part, area_rule, m_per_mm, report)
+            elif length_rule is not None and isinstance(part, LineString):
+                lonely = length_rule.isolated and joins.isolated(part, i)
+                checked = _check_line(f, part, length_rule, m_per_mm, lonely, report)
+            else:
+                checked = MapFeature(f.symbol, part, dict(f.tags), list(f.flags), f.rotation_deg)
+            if checked is not None:
+                out.append(checked)
+    report.features_out = len(out)
+    return out, report

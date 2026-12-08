@@ -1,0 +1,15 @@
+# Dunedin City Council public ArcGIS REST services (no key).
+# Licence: credited as CC BY 4.0 NZ on DCC maps; not stated on the service
+# itself (checked 2026-12-09). Covers council parks and road reserve only,
+# not University or private grounds. See docs/research/linz_vector_layers.md.
+credit: "Parks, street trees: Dunedin City Council (CC BY 4.0)"
+layers:
+  - name: street_trees
+    url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/0
+    fields: [HEIGHT, MATURITY, COMMONNAME]
+  - name: park_areas
+    url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/19
+    fields: [Asset_Type, Asset_Name]
+  - name: park_lines
+    url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/18
+    fields: [Asset_Type, Asset_Name]

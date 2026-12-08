@@ -143,3 +143,21 @@ def test_repo_rules_file_loads_and_covers_core_symbols() -> None:
         geom = {"lines": LINE, "polygons": box(0, 0, 10, 10), "points": Point(0, 0)}[layer]
         feats, _ = classify(rules, "osm", layer, [(osm(tags), geom)])
         assert [f.symbol for f in feats] == ([expected] if expected else []), tags
+
+
+@pytest.mark.parametrize(
+    ("height", "expected"),
+    [("15.0", ["417"]), ("25", ["417"]), ("4.0", []), ("", []), ("tall", [])],
+)
+def test_numeric_conditions(height: str, expected: list[str]) -> None:
+    rules = rules_from_list(
+        [
+            {"source": "c", "layer": "t", "when": {"HEIGHT": ">=15"}, "symbol": "417"},
+            {"source": "c", "layer": "t", "when": {"HEIGHT": "<0"}, "symbol": "x"},
+            {"source": "c", "layer": "t", "when": {"HEIGHT": ">100"}, "symbol": "y"},
+            {"source": "c", "layer": "t", "when": {"HEIGHT": "<=-1"}, "symbol": "z"},
+        ]
+    )
+    row = {"HEIGHT": height} if height else {}
+    feats, _ = classify(rules, "c", "t", [(row, Point(0, 0))])
+    assert [f.symbol for f in feats] == expected

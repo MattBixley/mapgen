@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from shapely import STRtree
+from shapely import STRtree, make_valid
 from shapely.geometry import Point, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points, unary_union
@@ -134,18 +134,30 @@ KEEP_IN_NO_ENTRY = frozenset(
 )
 
 
+EDGE_TOLERANCE_M = 0.5
+LIDAR_EDGE_TOLERANCE_M = 2.0
+
+
 def simplify_no_entry(features: list[MapFeature], inside: float = 0.9) -> list[MapFeature]:
     """Drop detail lying (mostly) inside areas that shall not be entered."""
     areas = [f.geometry for f in features if f.symbol == NO_ENTRY]
     if not areas:
         return features
     no_entry = unary_union(areas)
+    # Measure lines against the interior only, so fences and walls running
+    # along a 520 edge (e.g. a lot boundary on the street) are kept.
+    interior = no_entry.buffer(-EDGE_TOLERANCE_M)
+    lidar_interior = no_entry.buffer(-LIDAR_EDGE_TOLERANCE_M)
     out = []
     for f in features:
         if f.symbol not in KEEP_IN_NO_ENTRY and f.geometry.intersects(no_entry):
             g = f.geometry
             size = g.area if g.geom_type.endswith("Polygon") else g.length
-            covered = g.intersection(no_entry)
+            if g.geom_type.endswith("Polygon"):
+                zone = no_entry
+            else:  # lidar lines sit ~1 m off the LINZ lot edge
+                zone = lidar_interior if f.tags.get("source") == "lidar" else interior
+            covered = g.intersection(zone)
             part = covered.area if g.geom_type.endswith("Polygon") else covered.length
             if g.geom_type.endswith("Point") or (size > 0 and part / size >= inside):
                 continue
@@ -200,6 +212,26 @@ def narrow_passages(features: list[MapFeature], min_width_m: float = 1.6) -> lis
     return found
 
 
+def repair_areas(features: list[MapFeature]) -> list[MapFeature]:
+    """Make invalid area geometries valid (self-crossing outlines from OSM/LINZ
+    break GEOS unions). Repaired areas keep only their polygon parts, one
+    feature per part; empty results are dropped."""
+    out: list[MapFeature] = []
+    for f in features:
+        g = f.geometry
+        if g.geom_type not in ("Polygon", "MultiPolygon") or g.is_valid:
+            out.append(f)
+            continue
+        fixed = make_valid(g)
+        parts = [p for p in getattr(fixed, "geoms", [fixed]) if p.geom_type == "Polygon"]
+        for sub in fixed.geoms if fixed.geom_type == "GeometryCollection" else []:
+            parts += [p for p in getattr(sub, "geoms", []) if p.geom_type == "Polygon"]
+        for part in parts:
+            if not part.is_empty:
+                out.append(MapFeature(f.symbol, part, dict(f.tags), list(f.flags), f.rotation_deg))
+    return out
+
+
 def clean(
     features: list[MapFeature], extent: BBox | BaseGeometry, building_merge_m: float = 0.6
 ) -> tuple[list[MapFeature], list[NarrowPassage]]:
@@ -208,9 +240,9 @@ def clean(
     building_merge_m: buildings closer than the minimum same-colour gap
     (0.15 mm = 0.6 m at 1:4000) are merged, as the gap couldn't be printed.
     """
-    out = prefer_lds_buildings(features)
+    out = prefer_lds_buildings(repair_areas(features))
     out = merge_touching(out, BUILDING, building_merge_m)
-    out = clip_to_extent(out, extent)
+    out = repair_areas(clip_to_extent(out, extent))
     out = remove_terrain_on_structures(out)
     out = drop_duplicate_cliffs(out)
     out = simplify_no_entry(out)

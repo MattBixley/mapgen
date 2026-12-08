@@ -42,7 +42,7 @@ def fetch(
 
     a = load_area(area)
     src = fetch_all(a, Workspace(a.name), lidar=lidar)
-    for name in ("osm", "lds", "terrain", "aerial", "hillshade", "vegetation"):
+    for name in ("osm", "lds", "terrain", "aerial", "hillshade", "steepness", "vegetation"):
         typer.echo(f"{name:<11} {getattr(src, name) or '-'}")
 
 
@@ -66,6 +66,44 @@ def build(
     typer.echo(f"narrow passages:   {len(result.passages)}")
     typer.echo(f"report:            {result.report_path}")
     typer.echo(f"map:               {result.omap}")
+
+
+@app.command()
+def topo50(area: str = typer.Argument(..., help=AREA_HELP)) -> None:
+    """Export LINZ Topo50 (1:50k) layers for an area as shapefiles in output/<area>/topo50."""
+    from mapgen.area import load_area
+    from mapgen.cache import Workspace
+    from mapgen.fetch.topo50 import CREDIT, export_topo50
+
+    a = load_area(area)
+    res = export_topo50(a, Workspace(a.name))
+    for name, n in sorted(res.counts.items()):
+        typer.echo(f"{name:<32} {n}")
+    typer.echo(f"{len(res.counts)} non-empty layers -> {res.folder}")
+    typer.echo(f"credit: {CREDIT}")
+
+
+@app.command()
+def pick(
+    port: int = typer.Option(8765, help="Local port for the picker page."),
+    browser: bool = typer.Option(True, help="Open the page in a web browser."),
+) -> None:
+    """Open a web page to choose a map area on an aerial/OSM map and save areas/<name>.yaml."""
+    import webbrowser
+
+    from mapgen.web.picker import make_server
+
+    server = make_server(port)
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    typer.echo(f"map area picker: {url}  (Ctrl+C to stop)")
+    if browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        typer.echo("stopped")
+    finally:
+        server.server_close()
 
 
 @app.command()
