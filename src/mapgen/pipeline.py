@@ -32,6 +32,7 @@ from mapgen.omap.georef import georef_for_area
 from mapgen.omap.surround import build_surround, frame_polygon
 from mapgen.omap.symbols import find_symbol_set, load_symbol_set
 from mapgen.omap.writer import Template, WriteReport, write_omap
+from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.pullauta import run_pullauta
@@ -84,8 +85,32 @@ def _lidar_credit(metadata: Path) -> str:
     return f"Lidar {year}: {licensors}, via OpenTopography ({licence})"
 
 
+def _dem_credit(dem: Path) -> str:
+    """'Elevation <year>: <licensors>, Toitū Te Whenua LINZ (CC BY 4.0)', from dem.json."""
+    meta_path = dem.with_suffix(".json")
+    if not meta_path.exists():
+        return "Elevation: Toitū Te Whenua LINZ (CC BY 4.0)"
+    sources = json.loads(meta_path.read_text()).get("sources", [])
+    licensors = sorted(
+        {
+            p.removesuffix(" (licensor)")
+            for s in sources
+            for p in s.get("providers", [])
+            if p.endswith("(licensor)")
+        }
+    )
+    years = sorted({str(s.get("end", ""))[:4] for s in sources if s.get("end")})
+    who = ", ".join([*licensors, "Toitū Te Whenua LINZ"])
+    return f"Elevation {'/'.join(years)}: {who} (CC BY 4.0)".replace("Elevation :", "Elevation:")
+
+
+def uses_lidar(area: Area, lidar: bool) -> bool:
+    """Lidar terrain unless switched off or the area has no point cloud."""
+    return lidar and area.lidar.source not in ("none", "dem")
+
+
 def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
-    """Download every source and run the lidar terrain stage."""
+    """Download every source and run the terrain stage (lidar, or the DEM without it)."""
     src = Sources()
     log.info("fetch: OpenStreetMap")
     src.osm = fetch_osm(area, ws)
@@ -96,18 +121,36 @@ def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
     src.aerial = fetch_aerial(area, ws)
     src.credits.append("Buildings, imagery: Toitū Te Whenua LINZ (CC BY 4.0)")
     log.info("fetch: LINZ 1 m DEM + hillshade")
-    dem = fetch_dem(area, ws)
-    src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
-    if lidar:
+    lidar_terrain = uses_lidar(area, lidar)
+    try:
+        dem: Path | None = fetch_dem(area, ws)
+    except RuntimeError as err:
+        if lidar_terrain:
+            raise
+        log.warning("no 1 m elevation for %s (%s): map has no contours or cliffs", area.name, err)
+        dem = None
+    if dem is not None:
+        src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
+    if dem is None:
+        return src
+    pullauta = _tool("karttapullautin")
+    if lidar_terrain:
         log.info("fetch: lidar point cloud")
         got = fetch_lidar(area, ws)
         src.credits.insert(0, _lidar_credit(got.metadata))
         log.info("terrain: LAStools clip and clean (%d tiles)", len(got.tiles))
         points = prepare_points(got.tiles, area, ws, _tool("las2las"), _tool("lasinfo"))
-        log.info("terrain: karttapullautin")
-        outputs = run_pullauta(points.laz, ws, _tool("karttapullautin"), DEFAULT_PULLAUTA_INI)
-        src.terrain = read_terrain(outputs, area, ws)
+        log.info("terrain: karttapullautin (lidar)")
+        outputs = run_pullauta(points.laz, ws, pullauta, DEFAULT_PULLAUTA_INI)
         src.vegetation = outputs.png.get("vegetation")
+    else:
+        src.credits.insert(0, _dem_credit(dem))
+        log.info("terrain: DEM to ground points (no lidar point cloud)")
+        xyz = dem_to_xyz(dem, ws.cache("terrain") / "dem.xyz")
+        log.info("terrain: karttapullautin (DEM)")
+        outputs = run_pullauta(xyz, ws, pullauta, DEFAULT_PULLAUTA_INI)
+        # No vegetation template: a bare DEM has no canopy returns.
+    src.terrain = read_terrain(outputs, area, ws)
     return src
 
 

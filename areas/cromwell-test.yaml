@@ -1,0 +1,18 @@
+# Cromwell: The Mall town centre, Anderson Park, Cromwell College.
+# Second test area: no lidar covers Cromwell town (checked 2026-12-08: the
+# national 1 m DEM is empty here; Central Otago surveys skip the town), so
+# the map has no contours or cliffs until lidar is flown or obtained.
+name: cromwell-test
+title: Cromwell
+map: sprint
+scale: 4000
+paper: A3
+# NZTM2000 (EPSG:2193), from the OSM extents of the three sites, before buffer.
+crs: EPSG:2193
+bbox: [1299902, 5004983, 1300551, 5005949]
+buffer_m: 100
+contour_interval_m: 2.5
+# Magnetic declination, degrees east: WMM2025 25.396 (BGS service, 2026-12-08).
+declination_deg: 25.40
+lidar:
+  source: none
