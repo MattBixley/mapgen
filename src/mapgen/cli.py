@@ -31,7 +31,9 @@ def main(verbose: bool = typer.Option(False, "--verbose", "-v", help="Show progr
 @app.command()
 def fetch(
     area: str = typer.Argument(..., help=AREA_HELP),
-    lidar: bool = typer.Option(True, help="Download lidar and run the terrain stage."),
+    lidar: bool = typer.Option(
+        True, help="Lidar terrain; --no-lidar derives terrain from the LINZ 1 m DEM."
+    ),
 ) -> None:
     """Download all sources for an area into data/cache and run the terrain stage."""
     from mapgen.area import load_area
@@ -47,7 +49,9 @@ def fetch(
 @app.command()
 def build(
     area: str = typer.Argument(..., help=AREA_HELP),
-    lidar: bool = typer.Option(True, help="Use lidar terrain (contours, cliffs, knolls)."),
+    lidar: bool = typer.Option(
+        True, help="Lidar terrain; --no-lidar derives terrain from the LINZ 1 m DEM."
+    ),
     rules: Path = typer.Option(DEFAULT_RULES, help="Symbol rules file."),
 ) -> None:
     """Fetch (cached), classify, clean and write output/<area>/<area>.omap."""

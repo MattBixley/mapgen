@@ -1,6 +1,7 @@
 # Cromwell: The Mall town centre, Anderson Park, Cromwell College.
-# Second test area: no lidar point cloud yet, so terrain comes from the
-# LINZ 1 m DEM (central-otago_2022-2023) only.
+# Second test area: no lidar covers Cromwell town (checked 2026-12-08: the
+# national 1 m DEM is empty here; Central Otago surveys skip the town), so
+# the map has no contours or cliffs until lidar is flown or obtained.
 name: cromwell-test
 title: Cromwell
 map: sprint
