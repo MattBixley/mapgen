@@ -2,19 +2,66 @@
 
 from __future__ import annotations
 
+import logging
+from pathlib import Path
+
 import typer
 from dotenv import load_dotenv
 
 from mapgen import __version__
 from mapgen.tools import locate_all
 
+AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
+DEFAULT_RULES = Path("rules/issprom2019.yaml")
+
 app = typer.Typer(help="Generate draft orienteering maps from NZ lidar, LINZ and OSM data.")
 
 
 @app.callback()
-def main() -> None:
+def main(verbose: bool = typer.Option(False, "--verbose", "-v", help="Show progress.")) -> None:
     """Load settings from a .env file in the current folder, if there is one."""
-    load_dotenv()
+    load_dotenv(Path.cwd() / ".env")
+    logging.basicConfig(
+        level=logging.INFO if verbose else logging.WARNING,
+        format="%(asctime)s %(levelname)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
+
+
+@app.command()
+def fetch(
+    area: str = typer.Argument(..., help=AREA_HELP),
+    lidar: bool = typer.Option(True, help="Download lidar and run the terrain stage."),
+) -> None:
+    """Download all sources for an area into data/cache and run the terrain stage."""
+    from mapgen.area import load_area
+    from mapgen.cache import Workspace
+    from mapgen.pipeline import fetch_all
+
+    a = load_area(area)
+    src = fetch_all(a, Workspace(a.name), lidar=lidar)
+    for name in ("osm", "lds", "terrain", "aerial", "hillshade", "vegetation"):
+        typer.echo(f"{name:<11} {getattr(src, name) or '-'}")
+
+
+@app.command()
+def build(
+    area: str = typer.Argument(..., help=AREA_HELP),
+    lidar: bool = typer.Option(True, help="Use lidar terrain (contours, cliffs, knolls)."),
+    rules: Path = typer.Option(DEFAULT_RULES, help="Symbol rules file."),
+) -> None:
+    """Fetch (cached), classify, clean and write output/<area>/<area>.omap."""
+    from mapgen.area import load_area
+    from mapgen.cache import Workspace
+    from mapgen.pipeline import build as run_build
+
+    a = load_area(area)
+    result = run_build(a, Workspace(a.name), rules_path=rules, lidar=lidar)
+    typer.echo(result.write.summary())
+    typer.echo(f"field-check flags: {sum(result.flags.values())}")
+    typer.echo(f"narrow passages:   {len(result.passages)}")
+    typer.echo(f"report:            {result.report_path}")
+    typer.echo(f"map:               {result.omap}")
 
 
 @app.command()

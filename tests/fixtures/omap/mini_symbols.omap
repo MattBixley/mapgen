@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map xmlns="http://openorienteering.org/apps/mapper/xml/v2" version="9">
+<notes>Minimal synthetic symbol set for mapgen tests; symbol definitions trimmed from OOM's ISSprOM 2019 (GPL-3.0).</notes>
+<georeferencing scale="4000"><projected_crs id="Local coordinates"/></georeferencing>
+<colors count="3">
+<color priority="0" name="Black 100%" c="0" m="0" y="0" k="1" opacity="1"><spotcolors><namedcolor>BLACK</namedcolor></spotcolors><cmyk method="custom"/><rgb method="cmyk" r="0" g="0" b="0"/></color>
+<color priority="1" name="Green 100%" c="0.76" m="0" y="0.91" k="0" opacity="1"><spotcolors><namedcolor>GREEN</namedcolor></spotcolors><cmyk method="custom"/><rgb method="cmyk" r="0.24" g="1" b="0.09"/></color>
+<color priority="2" name="Brown 100%" c="0" m="0.56" y="1" k="0.18" opacity="1"><spotcolors><namedcolor>BROWN</namedcolor></spotcolors><cmyk method="custom"/><rgb method="cmyk" r="0.82" g="0.361" b="0"/></color>
+</colors>
+<barrier version="6" required="0.6.0">
+<symbols count="10" id="ISSprOM 2019">
+<symbol type="4" id="0" code="521.3" name="Building, fill"><area_symbol inner_color="0" min_area="0" patterns="0"/></symbol>
+<symbol type="2" id="1" code="521.4" name="Building, outline"><line_symbol color="0" line_width="140" minimum_length="0" join_style="1" cap_style="0" start_offset="0" end_offset="0" segment_length="4000" end_length="0" show_at_least_one_symbol="true" minimum_mid_symbol_count="0" minimum_mid_symbol_count_when_closed="0" dash_length="4000" break_length="1000" dashes_in_group="1" in_group_break_length="500" mid_symbols_per_spot="1" mid_symbol_distance="0"/></symbol>
+<symbol type="16" id="2" code="521" name="Building"><combined_symbol parts="2"><part symbol="0"/><part symbol="1"/></combined_symbol></symbol>
+<symbol type="2" id="3" code="506" name="Small unpaved footpath or track"><line_symbol color="0" line_width="250" minimum_length="0" join_style="1" cap_style="0" start_offset="0" end_offset="0" segment_length="4000" end_length="0" show_at_least_one_symbol="true" minimum_mid_symbol_count="0" minimum_mid_symbol_count_when_closed="0" dash_length="4000" break_length="1000" dashes_in_group="1" in_group_break_length="500" mid_symbols_per_spot="1" mid_symbol_distance="0"/></symbol>
+<symbol type="1" id="4" code="417" name="Prominent large tree"><point_symbol inner_radius="600" inner_color="1" outer_width="0" outer_color="-1" elements="0"/></symbol>
+<symbol type="1" id="5" code="312" name="Spring"><point_symbol rotatable="true" inner_radius="300" inner_color="0" outer_width="0" outer_color="-1" elements="0"/></symbol>
+<symbol type="8" id="6" code="102.2" name="Contour value"><text_symbol icon_text="375" rotatable="true"><font family="Arial" size="2117"/><text color="2" line_spacing="1" paragraph_spacing="0" character_spacing="0" kerning="true"/></text_symbol></symbol>
+<symbol type="4" id="7" code="601.1" name="North lines pattern"><area_symbol inner_color="-1" min_area="0" patterns="1"><pattern type="1" angle="1.5708" line_spacing="30000" line_offset="0" offset_along_line="0" color="0" line_width="140"/></area_symbol></symbol>
+<symbol type="2" id="8" code="601" name="Magnetic north line"><line_symbol color="0" line_width="140" minimum_length="0" join_style="1" cap_style="0" start_offset="0" end_offset="0" segment_length="4000" end_length="0" show_at_least_one_symbol="true" minimum_mid_symbol_count="0" minimum_mid_symbol_count_when_closed="0" dash_length="4000" break_length="1000" dashes_in_group="1" in_group_break_length="500" mid_symbols_per_spot="1" mid_symbol_distance="0"/></symbol>
+<symbol type="4" id="9" code=" 406" name="Vegetation: slow running"><area_symbol inner_color="1" min_area="0" patterns="0"/></symbol>
+</symbols>
+<parts count="1" current="0">
+<part name="default layer"><objects count="0">
+</objects></part>
+</parts>
+<templates count="0" first_front_template="0">
+<defaults use_meters_per_pixel="true" meters_per_pixel="0" dpi="0" scale="0"/>
+</templates>
+<view>
+<grid color="#646464" display="0" alignment="0" additional_rotation="0" unit="1" h_spacing="500" v_spacing="500" h_offset="0" v_offset="0" snapping_enabled="true"/>
+</view>
+</barrier>
+</map>
