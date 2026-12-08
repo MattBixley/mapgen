@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from shapely import STRtree
-from shapely.geometry import Point
+from shapely.geometry import Point, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points, unary_union
 
@@ -44,11 +44,9 @@ def _parts(geom: BaseGeometry) -> list[BaseGeometry]:
     return [geom]
 
 
-def clip_to_extent(features: Iterable[MapFeature], bbox: BBox) -> list[MapFeature]:
-    """Clip every feature to the map extent; drop what falls outside."""
-    from shapely.geometry import box
-
-    frame = box(*bbox)
+def clip_to_extent(features: Iterable[MapFeature], extent: BBox | BaseGeometry) -> list[MapFeature]:
+    """Clip every feature to the map extent (bbox or frame polygon); drop what falls outside."""
+    frame = box(*extent) if isinstance(extent, tuple) else extent
     out: list[MapFeature] = []
     for f in features:
         if not f.geometry.intersects(frame):
@@ -150,7 +148,7 @@ def narrow_passages(features: list[MapFeature], min_width_m: float = 1.6) -> lis
 
 
 def clean(
-    features: list[MapFeature], bbox: BBox, building_merge_m: float = 0.6
+    features: list[MapFeature], extent: BBox | BaseGeometry, building_merge_m: float = 0.6
 ) -> tuple[list[MapFeature], list[NarrowPassage]]:
     """Run every cleanup step in order; return features and legibility problems.
 
@@ -159,6 +157,6 @@ def clean(
     """
     out = prefer_lds_buildings(features)
     out = merge_touching(out, BUILDING, building_merge_m)
-    out = clip_to_extent(out, bbox)
+    out = clip_to_extent(out, extent)
     out = remove_terrain_on_structures(out)
     return out, narrow_passages(out)

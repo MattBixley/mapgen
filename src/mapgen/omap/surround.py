@@ -13,7 +13,7 @@ import logging
 import math
 
 import numpy as np
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString, Point, Polygon
 
 from mapgen.area import Area
 from mapgen.features.model import MapFeature
@@ -29,8 +29,11 @@ NORTH_LINE_CODE = "601"
 TEXT_GAP_UM = 2000  # between frame and text
 
 
-def frame_rect_um(area: Area, georef: Georef, margin_mm: float = 0.0) -> tuple[int, int, int, int]:
-    """(left, top, right, bottom) of the frame in map coords (1/1000 mm, y down)."""
+TEXT_BAND_MM = 8.0  # kept free above and below the frame for title and credits
+
+
+def _bbox_rect_um(area: Area, georef: Georef, margin_mm: float) -> tuple[int, int, int, int]:
+    """Paper-aligned box around the area's bbox, in map coords (1/1000 mm, y down)."""
     minx, miny, maxx, maxy = area.bbox
     corners = georef.to_map_array([[minx, miny], [minx, maxy], [maxx, maxy], [maxx, miny]])
     m = round(margin_mm * 1000)
@@ -42,17 +45,50 @@ def frame_rect_um(area: Area, georef: Georef, margin_mm: float = 0.0) -> tuple[i
     )
 
 
+def usable_paper_um(area: Area, landscape: bool) -> tuple[int, int]:
+    """Largest frame (width, height) that fits the paper with print margins and text bands."""
+    long_mm, short_mm = PAPER_MM.get(area.paper.upper(), PAPER_MM["A3"])
+    w, h = (long_mm, short_mm) if landscape else (short_mm, long_mm)
+    w -= 2 * PRINT_MARGIN_MM
+    h -= 2 * PRINT_MARGIN_MM + 2 * TEXT_BAND_MM
+    return round(w * 1000), round(h * 1000)
+
+
+def frame_rect_um(area: Area, georef: Georef, margin_mm: float = 0.0) -> tuple[int, int, int, int]:
+    """(left, top, right, bottom) of the map frame in map coords (1/1000 mm, y down).
+
+    The frame is the box around the area's bbox, cut down to what fits the
+    paper (orientation chosen to match the area's shape), centred on the area.
+    Everything outside the frame is clipped off the map.
+    """
+    left, top, right, bottom = _bbox_rect_um(area, georef, margin_mm)
+    w, h = right - left, bottom - top
+    max_w, max_h = usable_paper_um(area, landscape=w >= h)
+    if w <= max_w and h <= max_h:
+        return left, top, right, bottom
+    cx, cy = (left + right) // 2, (top + bottom) // 2
+    w, h = min(w, max_w), min(h, max_h)
+    return cx - w // 2, cy - h // 2, cx - w // 2 + w, cy - h // 2 + h
+
+
+def frame_polygon(area: Area, georef: Georef, margin_mm: float = 0.0) -> Polygon:
+    """The map frame as a ground polygon in NZTM, for clipping features."""
+    left, top, right, bottom = frame_rect_um(area, georef, margin_mm)
+    ring = georef.to_ground_array([[left, top], [right, top], [right, bottom], [left, bottom]])
+    return Polygon([(float(e), float(n)) for e, n in ring])
+
+
 def frame_size_mm(area: Area, georef: Georef, margin_mm: float = 0.0) -> tuple[float, float]:
     left, top, right, bottom = frame_rect_um(area, georef, margin_mm)
     return (right - left) / 1000.0, (bottom - top) / 1000.0
 
 
 def fits_paper(area: Area, georef: Georef, margin_mm: float = 0.0) -> bool:
-    """Whether the frame fits the area's paper (either orientation) inside the print margins."""
-    w, h = frame_size_mm(area, georef, margin_mm)
-    pw, ph = PAPER_MM.get(area.paper.upper(), PAPER_MM["A3"])
-    pw, ph = pw - 2 * PRINT_MARGIN_MM, ph - 2 * PRINT_MARGIN_MM
-    return (w <= pw and h <= ph) or (w <= ph and h <= pw)
+    """Whether the whole area bbox fits the paper, so no part of it is cut off."""
+    left, top, right, bottom = _bbox_rect_um(area, georef, margin_mm)
+    w, h = right - left, bottom - top
+    max_w, max_h = usable_paper_um(area, landscape=w >= h)
+    return w <= max_w and h <= max_h
 
 
 def _line(georef: Georef, pts: list[tuple[int, int]]) -> LineString:
@@ -84,7 +120,11 @@ def build_surround(
     if not fits_paper(area, georef, margin_mm):
         w, h = frame_size_mm(area, georef, margin_mm)
         log.warning(
-            "surround: frame %.0f x %.0f mm does not fit %s at 1:%d", w, h, area.paper, area.scale
+            "surround: area is larger than %s at 1:%d; map cut to a %.0f x %.0f mm frame",
+            area.paper,
+            area.scale,
+            w,
+            h,
         )
     out: list[MapFeature] = []
     tag = {"mapgen:surround": "frame"}

@@ -347,7 +347,7 @@ def test_surround_too_big_warns(caplog: pytest.LogCaptureFixture) -> None:
     sset = load_symbol_set(FIXTURE, add_extras=False)
     feats = build_surround(big, g, sset, credits="c", title="")
     assert not fits_paper(big, g)
-    assert "does not fit" in caplog.text
+    assert "larger than A3" in caplog.text
     assert all(f.symbol == "601" for f in feats)  # no frame or text symbols without extras
 
 
@@ -384,3 +384,27 @@ def test_real_issprom_set(tmp_path: Path) -> None:
     assert root.find("o:barrier/o:symbols", NS).get("count") == str(  # type: ignore[union-attr]
         len(sset.infos)
     )
+
+
+def test_frame_cut_to_paper_and_polygon_matches() -> None:
+    from mapgen.area import area_from_dict
+    from mapgen.omap.georef import georef_for_area
+    from mapgen.omap.surround import fits_paper, frame_polygon, frame_size_mm
+
+    big = area_from_dict(
+        {"name": "b", "bbox": [1406486, 4917206, 1407809, 4918360], "declination_deg": 26.41}
+    )
+    g = georef_for_area(big)
+    assert not fits_paper(big, g)
+    w, h = frame_size_mm(big, g)
+    assert (w, h) == (400.0, 261.0)  # A3 landscape less margins and text bands
+    poly = frame_polygon(big, g)
+    assert abs(poly.area - (w * 4) * (h * 4)) / poly.area < 0.001  # 1 mm = 4 m at 1:4000
+    assert poly.centroid.distance(Point(1407147.5, 4917783)) < 5  # centred on the area
+
+    small = area_from_dict(
+        {"name": "s", "bbox": [1407000, 4917700, 1407200, 4917800], "declination_deg": 26.41}
+    )
+    gs = georef_for_area(small)
+    assert fits_paper(small, gs)
+    assert frame_size_mm(small, gs)[0] < 100
