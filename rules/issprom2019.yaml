@@ -16,7 +16,8 @@ rules:
   # ------------------------------------------- lidar terrain (pullauta)
   - {source: terrain, layer: contour, when: {kind: index}, symbol: "102", min_length_m: 5}
   - {source: terrain, layer: contour, when: {kind: contour}, symbol: "101", min_length_m: 5}
-  - {source: terrain, layer: contour, when: {kind: [formline, intermediate, index_intermediate]}, symbol: "103", min_length_m: 10}
+  # Sprint maps: no form lines (user decision 2026-12-08); pullauta runs with formline=0.
+  - {source: terrain, layer: contour, when: {kind: [formline, intermediate, index_intermediate]}, symbol: null}
   - {source: terrain, layer: contour, symbol: null}
   # Lidar "cliffs" on a campus are mostly retaining walls and banks; those
   # matching OSM walls or building edges are removed in cleanup.
@@ -143,11 +144,9 @@ rules:
   - {source: osm, layer: polygons, when: {leisure: pitch, surface: [asphalt, concrete, tartan, acrylic, paved, artificial_turf]}, symbol: "501.5"}
   - {source: osm, layer: polygons, when: {leisure: [pitch, park, common, recreation_ground]}, symbol: "401"}
   - {source: osm, layer: polygons, when: {landuse: [grass, recreation_ground, village_green, meadow]}, symbol: "401"}
-  - source: osm
-    layer: polygons
-    when: {leisure: garden}
-    symbol: "401"
-    flags: ["garden: flower beds are 520 or 410"]
+  # Gardens and flower beds: area that shall not be entered (user decision 2026-12-08).
+  - {source: osm, layer: polygons, when: {leisure: garden}, symbol: "520"}
+  - {source: osm, layer: polygons, when: {landuse: flowerbed}, symbol: "520"}
   - {source: osm, layer: polygons, when: {leisure: playground}, symbol: "401", flags: ["playground: equipment and edges"]}
 
   - {source: osm, layer: polygons, when: {natural: [wood]}, symbol: "405"}

@@ -126,7 +126,22 @@ def _layers(path: Path) -> list[str]:
     return [str(name) for name, _ in pyogrio.list_layers(path)]
 
 
-def classify_sources(src: Sources, rules: list[Rule]) -> tuple[list[MapFeature], RuleReport]:
+def on_interval(df: gpd.GeoDataFrame, interval_m: float) -> gpd.GeoDataFrame:
+    """Keep contours whose height is a whole multiple of the contour interval.
+
+    With form lines off, pullauta still writes its half-interval lines to the
+    plain contour layer; they are dropped here. Rows without a height stay.
+    """
+    if "elevation" not in df.columns:
+        return df
+    ratio = df["elevation"] / interval_m
+    off = (ratio - ratio.round()).abs() > 0.01
+    return df[~off.fillna(False).astype(bool)]
+
+
+def classify_sources(
+    src: Sources, rules: list[Rule], contour_interval_m: float = 2.5
+) -> tuple[list[MapFeature], RuleReport]:
     report = RuleReport()
     features: list[MapFeature] = []
     inputs = [("lds", src.lds), ("osm", src.osm), ("terrain", src.terrain)]
@@ -134,7 +149,11 @@ def classify_sources(src: Sources, rules: list[Rule]) -> tuple[list[MapFeature],
         if path is None:
             continue
         for layer in _layers(path):
+            if source == "terrain" and layer == "cliff_tick":
+                continue  # raw pullauta ticks; the clustered "cliff" layer is used
             df = gpd.read_file(path, layer=layer)
+            if source == "terrain" and layer == "contour":
+                df = on_interval(df, contour_interval_m)
             records: list[dict[str, Any]] = df.drop(columns="geometry").to_dict("records")
             feats, rep = classify(rules, source, layer, zip(records, df.geometry, strict=True))
             features += feats
@@ -197,7 +216,7 @@ def build(
     sources: Sources | None = None,
 ) -> BuildResult:
     src = sources or fetch_all(area, ws, lidar=lidar)
-    features, rule_report = classify_sources(src, load_rules(rules_path))
+    features, rule_report = classify_sources(src, load_rules(rules_path), area.contour_interval_m)
 
     symbol_set = load_symbol_set(find_symbol_set(symbols_dir, area.scale))
     georef = georef_for_area(area)

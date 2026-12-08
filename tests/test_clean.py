@@ -115,3 +115,17 @@ def test_drop_duplicate_cliffs() -> None:
     out = drop_duplicate_cliffs([wall, along, away, osm_cliff])
     assert out == [wall, away, osm_cliff]
     assert drop_duplicate_cliffs([along]) == [along]
+
+
+def test_simplify_no_entry() -> None:
+    from mapgen.features.clean import simplify_no_entry
+
+    garden = f("520", box(0, 0, 10, 10))
+    path_inside = f("501.6", LineString([(1, 1), (9, 9)]))
+    path_across = f("501.6", LineString([(-10, 5), (10, 5)]))  # half inside: kept
+    bench = f("531", Point(5, 5))
+    building = f("521", box(2, 2, 4, 4))
+    lawn_part = f("401", box(5, 5, 15, 15))  # 25% inside: kept
+    out = simplify_no_entry([garden, path_inside, path_across, bench, building, lawn_part])
+    assert out == [garden, path_across, building, lawn_part]
+    assert simplify_no_entry([path_inside]) == [path_inside]

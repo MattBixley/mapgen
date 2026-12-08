@@ -126,6 +126,33 @@ def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]
     return out
 
 
+NO_ENTRY = "520"
+# Kept inside 520 (IOF sprint best practice): big buildings, railways, big
+# water, prominent trees, and terrain. Everything else there is left out.
+KEEP_IN_NO_ENTRY = frozenset(
+    {"520", "521", "509.1", "509.2", "301", "302", "417", "101", "102", "201", "601", "900"}
+)
+
+
+def simplify_no_entry(features: list[MapFeature], inside: float = 0.9) -> list[MapFeature]:
+    """Drop detail lying (mostly) inside areas that shall not be entered."""
+    areas = [f.geometry for f in features if f.symbol == NO_ENTRY]
+    if not areas:
+        return features
+    no_entry = unary_union(areas)
+    out = []
+    for f in features:
+        if f.symbol not in KEEP_IN_NO_ENTRY and f.geometry.intersects(no_entry):
+            g = f.geometry
+            size = g.area if g.geom_type.endswith("Polygon") else g.length
+            covered = g.intersection(no_entry)
+            part = covered.area if g.geom_type.endswith("Polygon") else covered.length
+            if g.geom_type.endswith("Point") or (size > 0 and part / size >= inside):
+                continue
+        out.append(f)
+    return out
+
+
 LIDAR_CLIFFS = frozenset({"201", "202"})
 # Mapped man-made edges that lidar also sees as cliffs.
 EDGE_SYMBOLS = frozenset({"521", "515", "513.1", "513.2", "518", "516", "522", "532.6"})
@@ -186,4 +213,5 @@ def clean(
     out = clip_to_extent(out, extent)
     out = remove_terrain_on_structures(out)
     out = drop_duplicate_cliffs(out)
+    out = simplify_no_entry(out)
     return out, narrow_passages(out)

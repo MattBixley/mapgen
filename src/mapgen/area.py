@@ -32,6 +32,7 @@ class Area:
     crs: str = NZTM
     lidar: LidarSpec = field(default_factory=LidarSpec)
     declination_deg: float | None = None  # magnetic, east positive; None = not set
+    contour_interval_m: float = 2.5
     title: str = ""
 
     def __post_init__(self) -> None:
@@ -73,6 +74,7 @@ def area_from_dict(data: dict[str, Any]) -> Area:
             float(data["declination_deg"]) if data.get("declination_deg") is not None else None
         ),
         title=str(data.get("title", "")),
+        contour_interval_m=float(data.get("contour_interval_m", 2.5)),
         lidar=LidarSpec(
             source=str(lidar.get("source", "opentopography")),
             dataset=lidar.get("dataset"),
