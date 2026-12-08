@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import typer
 from dotenv import load_dotenv
 
@@ -14,7 +16,7 @@ app = typer.Typer(help="Generate draft orienteering maps from NZ lidar, LINZ and
 @app.callback()
 def main() -> None:
     """Load settings from a .env file in the current folder, if there is one."""
-    load_dotenv()
+    load_dotenv(Path.cwd() / ".env")
 
 
 @app.command()
