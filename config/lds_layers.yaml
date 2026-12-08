@@ -1,0 +1,16 @@
+# Extra LINZ Data Service vector layers fetched for every area (WFS, same
+# data as LDS SHP/DXF exports), stored in data/cache/<area>/lds/lds.gpkg
+# under `name`. Building outlines (101290) are always fetched. Each layer
+# needs rules in rules/issprom2019.yaml (source: lds, layer: <name>).
+# Research and layer choice: docs/research/linz_vector_layers.md
+#
+# LINZ has no large-scale vegetation or urban detail: Topo50 layers are
+# 1:50k (about ±22 m) and mostly empty in towns, so none are used as symbols.
+# These layers are mapping aids only (template + report), never drawn.
+layers:
+  # Property boundaries -> transparent red-line template (often = fences).
+  - {id: 122657, name: property, columns: [source, title_type, title_no]}
+  # School and hospital grounds -> "check race-day access" in the report.
+  - {id: 105588, name: facilities, columns: [name, use, use_type]}
+  # DOC protected areas (public reserves) -> listed in the report.
+  - {id: 53564, name: reserves, columns: [name, type, reserve_purpose]}

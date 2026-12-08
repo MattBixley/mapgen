@@ -42,7 +42,7 @@ def fetch(
 
     a = load_area(area)
     src = fetch_all(a, Workspace(a.name), lidar=lidar)
-    for name in ("osm", "lds", "terrain", "aerial", "hillshade", "vegetation"):
+    for name in ("osm", "lds", "terrain", "aerial", "hillshade", "steepness", "vegetation"):
         typer.echo(f"{name:<11} {getattr(src, name) or '-'}")
 
 

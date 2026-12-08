@@ -12,6 +12,10 @@
 rules:
   # ---------------------------------------------------------------- LINZ
   - {source: lds, layer: buildings, symbol: "521", min_area_m2: 2}
+  # Mapping aids (template / report only), never drawn as symbols.
+  - {source: lds, layer: property, symbol: null}
+  - {source: lds, layer: facilities, symbol: null}
+  - {source: lds, layer: reserves, symbol: null}
 
   # ------------------------------------------- lidar terrain (pullauta)
   - {source: terrain, layer: contour, when: {kind: index}, symbol: "102", min_length_m: 5}

@@ -249,3 +249,29 @@ def test_hillshade_flat_and_wrong_crs(tmp_path: Path) -> None:
     rasters.slope(tiny, tmp_path / "s.tif")
     with pytest.raises(ValueError, match="EPSG:2193"):
         rasters.hillshade(_ramp(tmp_path / "wgs.tif", crs="EPSG:3857"), tmp_path / "x.tif")
+
+
+@pytest.mark.parametrize(
+    ("rise_per_m", "grey"),
+    [(0.1, 255), (0.4, 200), (0.8, 120), (3.0, 30)],  # 5.7°, 21.8°, 38.7°, 71.6°
+)
+def test_steepness_bands(tmp_path: Path, rise_per_m: float, grey: int) -> None:
+    from mapgen.terrain.rasters import steepness
+
+    z = np.tile(np.arange(7, dtype="float32") * rise_per_m, (7, 1))
+    dem = tmp_path / "dem.tif"
+    with rasterio.open(
+        dem,
+        "w",
+        driver="GTiff",
+        height=7,
+        width=7,
+        count=1,
+        dtype="float32",
+        crs="EPSG:2193",
+        transform=from_origin(0, 7, 1, 1),
+        nodata=-9999,
+    ) as dst:
+        dst.write(z, 1)
+    with rasterio.open(steepness(dem, tmp_path / "s.tif")) as src:
+        assert int(src.read(1)[3, 3]) == grey

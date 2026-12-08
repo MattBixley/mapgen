@@ -16,8 +16,10 @@ from typing import Any
 
 import geopandas as gpd
 import pyogrio
+import yaml
 from shapely.geometry.base import BaseGeometry
 
+from mapgen.aids import AccessNote, access_notes, property_template
 from mapgen.area import Area
 from mapgen.cache import Workspace
 from mapgen.features.clean import NarrowPassage, clean
@@ -25,7 +27,7 @@ from mapgen.features.model import MapFeature
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
 from mapgen.fetch.basemaps import fetch_aerial
 from mapgen.fetch.elevation import fetch_dem
-from mapgen.fetch.lds import fetch_buildings
+from mapgen.fetch.lds import fetch_buildings, fetch_lds_layer
 from mapgen.fetch.lidar import fetch_lidar
 from mapgen.fetch.osm import fetch_osm
 from mapgen.omap.georef import georef_for_area
@@ -36,13 +38,36 @@ from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.pullauta import run_pullauta
-from mapgen.terrain.rasters import hillshade
+from mapgen.terrain.rasters import hillshade, steepness
 from mapgen.tools import TOOLS, locate
 
 log = logging.getLogger(__name__)
 
 DEFAULT_RULES = Path("rules/issprom2019.yaml")
 DEFAULT_PULLAUTA_INI = Path("config/pullauta-sprint.ini")
+DEFAULT_LDS_LAYERS = Path("config/lds_layers.yaml")
+
+
+@dataclass(frozen=True)
+class LdsLayer:
+    id: int
+    name: str
+    columns: tuple[str, ...] | None = None
+
+
+def load_lds_layers(path: Path = DEFAULT_LDS_LAYERS) -> list[LdsLayer]:
+    """Extra LINZ layers to fetch, from config/lds_layers.yaml."""
+    if not path.exists():
+        return []
+    data = yaml.safe_load(path.read_text()) or {}
+    layers = []
+    for item in data.get("layers") or []:
+        cols = item.get("columns")
+        layers.append(LdsLayer(int(item["id"]), str(item["name"]), tuple(cols) if cols else None))
+    names = [layer.name for layer in layers]
+    if "buildings" in names or len(set(names)) != len(names):
+        raise ValueError(f"{path}: layer names must be unique and not 'buildings'")
+    return layers
 
 
 @dataclass
@@ -54,6 +79,8 @@ class Sources:
     terrain: Path | None = None
     aerial: Path | None = None
     hillshade: Path | None = None
+    steepness: Path | None = None
+    property: Path | None = None
     vegetation: Path | None = None
     credits: list[str] = field(default_factory=list)
 
@@ -117,6 +144,12 @@ def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
     src.credits.append("© OpenStreetMap contributors (ODbL)")
     log.info("fetch: LINZ building outlines")
     src.lds = fetch_buildings(area, ws)
+    for layer in load_lds_layers():
+        log.info("fetch: LINZ layer %d (%s)", layer.id, layer.name)
+        try:
+            fetch_lds_layer(area, ws, layer.id, layer.name, columns=layer.columns)
+        except Exception as err:  # one bad layer shouldn't stop the map
+            log.warning("LINZ layer %d (%s) skipped: %s", layer.id, layer.name, err)
     log.info("fetch: LINZ aerial imagery")
     src.aerial = fetch_aerial(area, ws)
     src.credits.append("Buildings, imagery: Toitū Te Whenua LINZ (CC BY 4.0)")
@@ -131,6 +164,7 @@ def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
         dem = None
     if dem is not None:
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
+        src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
     if dem is None:
         return src
     pullauta = _tool("karttapullautin")
@@ -227,9 +261,15 @@ def write_report(
     rules: RuleReport,
     passages: list[NarrowPassage],
     flags: Counter[str],
+    notes: list[AccessNote] | None = None,
 ) -> None:
     """A Markdown summary of what was mapped, dropped and needs checking."""
-    lines = [f"# mapgen build report: {area.name}", "", "## Objects written", ""]
+    lines = [f"# mapgen build report: {area.name}", ""]
+    if notes:
+        lines += ["## Check race-day access", ""]
+        lines += [f"- {n.kind}: {n.name}" + (f" ({n.detail})" if n.detail else "") for n in notes]
+        lines += [""]
+    lines += ["## Objects written", ""]
     lines += [f"- {code}: {n}" for code, n in sorted(write.written.items())]
     if write.skipped:
         lines += ["", "## Skipped by the writer", ""]
@@ -267,12 +307,16 @@ def build(
     features, passages = clean(features, frame)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
 
+    src.property = property_template(src.lds, area.buffered_bbox, ws.cache("lds") / "property.tif")
+    notes = access_notes(src.lds, frame)
     out = ws.output
     templates = [
         Template(path=p, visible=visible, opacity=opacity)
         for p, visible, opacity in [
             (_copy_template(src.aerial, out), True, 0.6),
             (_copy_template(src.hillshade, out), False, 0.5),
+            (_copy_template(src.steepness, out), False, 0.5),
+            (_copy_template(src.property, out), False, 1.0),
             (_copy_template(src.vegetation, out), False, 0.6),
         ]
         if p is not None
@@ -289,5 +333,5 @@ def build(
         notes=f"Draft generated by mapgen from lidar, LINZ and OSM. {_credits_text(src)}",
     )
     report_path = out / "report.md"
-    write_report(report_path, area, report, rule_report, passages, flags)
+    write_report(report_path, area, report, rule_report, passages, flags, notes)
     return BuildResult(omap, report_path, report, rule_report, passages, flags)

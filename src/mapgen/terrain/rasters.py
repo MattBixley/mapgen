@@ -82,3 +82,26 @@ def slope(dem: Path, out: Path) -> Path:
     result = np.degrees(np.arctan(np.hypot(dzdx, dzdy))).astype(np.float32)
     result[mask] = -9999.0
     return _write(out, result, profile, nodata=-9999.0)
+
+
+# Steepness bands (degrees) and their grey levels for the steepness template:
+# flat ground stays white so the template only marks banks, walls and slopes.
+STEEP_BANDS: tuple[tuple[float, int], ...] = ((15.0, 255), (30.0, 200), (45.0, 120), (90.1, 30))
+
+
+def steepness(dem: Path, out: Path) -> Path:
+    """Greyscale steepness template (uint8; 0 = no data): darker = steeper.
+
+    White below 15°, then light/mid grey to 30°/45°, near-black at 45°+,
+    where retaining walls, banks and cliffs show up.
+    """
+    z, mask, profile = _read(dem)
+    dzdx, dzdy = _gradients(z, profile)
+    deg = np.degrees(np.arctan(np.hypot(dzdx, dzdy)))
+    result = np.zeros(deg.shape, dtype=np.uint8)
+    lower = -1.0
+    for upper, grey in STEEP_BANDS:
+        result[(deg >= lower) & (deg < upper)] = grey
+        lower = upper
+    result[mask] = 0
+    return _write(out, result, profile, nodata=0)
