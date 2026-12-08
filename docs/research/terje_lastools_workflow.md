@@ -148,3 +148,39 @@ Terje Mathisen's scripts", June 2018; Terje answers).
   - https://www.tmsw.no/asmaloy/ has `asmaloy_2025-07-15_issprom.zip`, a
     Terje ISSprOM sprint map to compare detail against.
   - https://tmsw.no/mapping/lidar_adaptive.7z has his newer adaptive scripts.
+
+## 7. Detail comparison: Terje's Åsmaløy sprint map vs mapgen's bayfield (2026-12-09)
+
+Terje's map is `asmaloy_2025-07-15_issprom.ocd` from https://www.tmsw.no/asmaloy/.
+It is OCAD 2018, 1:4000, with 171 826 symbolised objects and 8.94 km² of land.
+It is a rural granite island at Hvaler, not a town, so compare detail per km²,
+not the mix of symbols. The figures come from a read-only OCD parser (object
+index entries 40 bytes; element header 56 bytes, nItem at +44). Bayfield has
+1.67 km² of land.
+
+| per km² of land | Terje | bayfield |
+|---|---:|---:|
+| Knolls/depressions (109/111) | 349 | 0 |
+| Rock points (2xx) | 643 | 54 |
+| Rock areas (214 etc.) | 946 | 0 |
+| Vegetation areas (40x/41x) | 7229 | 565 |
+| Tree points (417-419) | 107 | 216 |
+| Buildings (521) | 381 | 1031 |
+| Path/road lines | 674 | 172 |
+| Walls/fences/barriers (51x) | 125 | 24 |
+| Contours (km/km²) | 66.8 | 54.3 |
+| Paths 505-507 (km/km²) | 6.1 | 0.4 |
+| Walls/fences 513-519 (km/km²) | 3.8 | ~0 |
+
+Median vegetation polygon sizes in m² (Terje / bayfield): 406 27/50, 408 47/86,
+410 144/62, 401 744/63.
+
+Findings:
+- **Vegetation is 13x finer.** Terje maps many small 406/408/409 patches,
+  27-47 m² median. Our majority filter and sieve generalise more.
+- **Knolls are missing.** On bayfield pullauta found 174 knolls and
+  depressions. 158 are "ugly", and the rules drop those; cleanup removes most
+  of the rest on paved areas and structures.
+- **Walls and fences are the biggest urban gap.** OSM has almost none in
+  Bayfield. Terje has 3.8 km/km², and an urban area should have more.
+- Contours are similar. Our counts of buildings and trees are higher because the area is urban.

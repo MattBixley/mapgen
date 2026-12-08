@@ -12,6 +12,7 @@ buffer_m: 100.0
 contour_interval_m: 2.5
 declination_deg: 26.44
 private_land: true
+council: "dcc"
 lidar:
   source: "opentopography"
   dataset: "NZ21_OtagoCC"
