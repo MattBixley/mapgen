@@ -21,11 +21,10 @@ rules:
   - {source: osm, layer: points, when: {entrance: "*"}, symbol: null}
   - {source: osm, layer: points, when: {man_made: [street_cabinet, utility_pole, manhole, surveillance, flagpole]}, symbol: null}
   - {source: osm, layer: points, when: {power: "*"}, symbol: null}
-  - source: osm
-    layer: points
-    when: {natural: tree}
-    symbol: "418"
-    flags: ["tree: keep only prominent trees; dense trees become area 402/404"]
+  # Single trees: OSM has hundreds per campus; the sprint guideline keeps only
+  # prominent ones, which data can't tell. Tree cover comes from the lidar
+  # vegetation template; add prominent trees in the field.
+  - {source: osm, layer: points, when: {natural: tree}, symbol: null}
   - {source: osm, layer: points, when: {amenity: fountain}, symbol: "311"}
   - {source: osm, layer: points, when: {amenity: drinking_water}, symbol: null}
   - {source: osm, layer: points, when: {man_made: [tower, mast, chimney, water_tower]}, symbol: "524"}

@@ -99,13 +99,11 @@ def test_drop_unmapped_and_size_limits() -> None:
 
 def test_lds_columns_and_min_area() -> None:
     rows: list[tuple[dict[str, Any], Any]] = [
-        ({"building_outline_id": 7, "use": "Unknown", "x": float("nan")}, box(0, 0, 3, 3)),
-        ({"building_outline_id": 8}, box(0, 0, 1, 1)),
+        ({"building_id": 7, "use": "Unknown", "x": float("nan")}, box(0, 0, 3, 3)),
+        ({"building_id": 8}, box(0, 0, 1, 1)),
     ]
     feats, rep = run("lds", "buildings", rows)
-    assert [f.tags for f in feats] == [
-        {"source": "lds", "building_outline_id": "7", "use": "Unknown"}
-    ]
+    assert [f.tags for f in feats] == [{"source": "lds", "building_id": "7", "use": "Unknown"}]
     assert rep.dropped["521 below 2.0 m2"] == 1
 
 

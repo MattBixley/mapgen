@@ -181,7 +181,7 @@ def classify(
             report.dropped[f"{rule.symbol} below {rule.min_length_m} m"] += 1
             continue
         tags = {"source": source}
-        for key in ("osm_id", "osm_type", "building_outline_id", *rule.keep_tags):
+        for key in ("osm_id", "osm_type", "building_id", *rule.keep_tags):
             if props.get(key):
                 tags[key] = props[key]
         features.append(MapFeature(rule.symbol, geom, tags, list(rule.flags)))
