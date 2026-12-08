@@ -88,6 +88,7 @@ class Sources:
     relief: Path | None = None
     property: Path | None = None
     vegetation: Path | None = None
+    pullauta_map: Path | None = None  # pullauta's rendered base map (lidar runs)
     council: Path | None = None
     landcover: list[MapFeature] = field(default_factory=list)
     landcover_tif: Path | None = None
@@ -215,6 +216,7 @@ def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
         log.info("terrain: karttapullautin (lidar)")
         outputs = run_pullauta(points.laz, ws, pullauta, DEFAULT_PULLAUTA_INI)
         src.vegetation = outputs.png.get("vegetation")
+        src.pullauta_map = outputs.png.get("pullautus")
     else:
         src.credits.insert(0, _dem_credit(dem))
         log.info("terrain: DEM to ground points (no lidar point cloud)")
@@ -386,6 +388,7 @@ def build(
             (_copy_template(src.property, out), False, 1.0),
             (_copy_template(src.landcover_tif, out), False, 0.6),
             (_copy_template(src.vegetation, out), False, 0.6),
+            (_copy_template(src.pullauta_map, out), False, 0.6),
         ]
         if p is not None
     ]
