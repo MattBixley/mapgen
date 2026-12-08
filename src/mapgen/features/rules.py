@@ -10,6 +10,7 @@ Condition values:
     ["x", "y"]   property is one of them
     "*"          property is present (non-empty)
     "!x"         property is present and not "x" (or absent)
+    ">=15"       property is a number >= 15 (also ">", "<", "<=")
     null         property is absent
 """
 
@@ -84,7 +85,22 @@ def _check(value: str, cond: Condition) -> bool:
         return value != ""
     if cond.startswith("!"):
         return value != cond[1:]
+    for op in (">=", "<=", ">", "<"):
+        if cond.startswith(op):
+            return _compare(value, op, cond[len(op) :])
     return value == cond
+
+
+def _compare(value: str, op: str, limit: str) -> bool:
+    try:
+        v, lim = float(value), float(limit)
+    except ValueError:
+        return False  # missing or non-numeric values never match a comparison
+    if op == ">=":
+        return v >= lim
+    if op == "<=":
+        return v <= lim
+    return v > lim if op == ">" else v < lim
 
 
 def _as_condition(value: Any) -> Condition:

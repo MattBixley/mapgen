@@ -23,9 +23,11 @@ from mapgen.aids import AccessNote, access_notes, property_template
 from mapgen.area import Area
 from mapgen.cache import Workspace
 from mapgen.features.clean import NarrowPassage, clean
+from mapgen.features.merge import merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
 from mapgen.fetch.basemaps import fetch_aerial
+from mapgen.fetch.council import fetch_council, load_council
 from mapgen.fetch.elevation import fetch_dem
 from mapgen.fetch.lds import fetch_buildings, fetch_lds_layer
 from mapgen.fetch.lidar import fetch_lidar
@@ -36,6 +38,7 @@ from mapgen.omap.symbols import find_symbol_set, load_symbol_set
 from mapgen.omap.writer import Template, WriteReport, write_omap
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
+from mapgen.terrain.landcover import derive_landcover
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.pullauta import run_pullauta
 from mapgen.terrain.rasters import hillshade, steepness
@@ -82,6 +85,9 @@ class Sources:
     steepness: Path | None = None
     property: Path | None = None
     vegetation: Path | None = None
+    council: Path | None = None
+    landcover: list[MapFeature] = field(default_factory=list)
+    landcover_tif: Path | None = None
     credits: list[str] = field(default_factory=list)
 
 
@@ -131,6 +137,24 @@ def _dem_credit(dem: Path) -> str:
     return f"Elevation {'/'.join(years)}: {who} (CC BY 4.0)".replace("Elevation :", "Elevation:")
 
 
+def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
+    """Trees, vegetation, grass and paved candidates from lidar heights + imagery."""
+    log.info("landcover: LINZ DSM + aerial/near-infrared imagery")
+    try:
+        dsm = fetch_dem(area, ws, kind="dsm")
+        if src.aerial is None:
+            raise RuntimeError("no aerial imagery")
+        result = derive_landcover(area, ws, dem, dsm, src.aerial, src.lds)
+    except Exception as err:  # no DSM or imagery here: map without landcover
+        log.warning("landcover skipped for %s: %s", area.name, err)
+        return
+    src.landcover = result.features
+    src.landcover_tif = result.classes
+    log.info(
+        "landcover: %d features (greenness from %s)", len(result.features), result.greenness_source
+    )
+
+
 def uses_lidar(area: Area, lidar: bool) -> bool:
     """Lidar terrain unless switched off or the area has no point cloud."""
     return lidar and area.lidar.source not in ("none", "dem")
@@ -150,6 +174,14 @@ def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
             fetch_lds_layer(area, ws, layer.id, layer.name, columns=layer.columns)
         except Exception as err:  # one bad layer shouldn't stop the map
             log.warning("LINZ layer %d (%s) skipped: %s", layer.id, layer.name, err)
+    if area.council:
+        council = load_council(area.council)
+        log.info("fetch: council data (%s)", council.name)
+        try:
+            src.council = fetch_council(area, ws, council)
+            src.credits.append(council.credit)
+        except Exception as err:  # council servers come and go; the map still builds
+            log.warning("council data (%s) skipped: %s", council.name, err)
     log.info("fetch: LINZ aerial imagery")
     src.aerial = fetch_aerial(area, ws)
     src.credits.append("Buildings, imagery: Toitū Te Whenua LINZ (CC BY 4.0)")
@@ -164,6 +196,7 @@ def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
         dem = None
     if dem is not None:
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
+        _landcover(area, ws, dem, src)
         src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
     if dem is None:
         return src
@@ -221,7 +254,12 @@ def classify_sources(
 ) -> tuple[list[MapFeature], RuleReport]:
     report = RuleReport()
     features: list[MapFeature] = []
-    inputs = [("lds", src.lds), ("osm", src.osm), ("terrain", src.terrain)]
+    inputs = [
+        ("lds", src.lds),
+        ("osm", src.osm),
+        ("council", src.council),
+        ("terrain", src.terrain),
+    ]
     for source, path in inputs:
         if path is None:
             continue
@@ -304,6 +342,7 @@ def build(
     symbol_set = load_symbol_set(find_symbol_set(symbols_dir, area.scale))
     georef = georef_for_area(area)
     frame = frame_polygon(area, georef)
+    features = merge_landcover(features, src.landcover)
     features, passages = clean(features, frame)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
 
@@ -317,6 +356,7 @@ def build(
             (_copy_template(src.hillshade, out), False, 0.5),
             (_copy_template(src.steepness, out), False, 0.5),
             (_copy_template(src.property, out), False, 1.0),
+            (_copy_template(src.landcover_tif, out), False, 0.6),
             (_copy_template(src.vegetation, out), False, 0.6),
         ]
         if p is not None
