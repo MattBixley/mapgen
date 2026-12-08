@@ -50,3 +50,9 @@ def test_other_class_and_no_neighbour(tmp_path: Path) -> None:
     frame = box(0, 0, 40, 20)
     out, rep = fill_gaps([MapFeature("521", box(0, 0, 20, 20))], frame)
     assert rep.left_m2 == 400 and len(out) == 1  # nothing to merge into, no landcover
+
+
+def test_large_gap_without_landcover_is_left_white() -> None:
+    frame = box(0, 0, 100, 100)
+    out, rep = fill_gaps([MapFeature("520", box(0, 0, 50, 100))], frame)
+    assert rep.left_m2 == 5000 and len(out) == 1 and out[0].geometry.area == 5000

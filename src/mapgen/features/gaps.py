@@ -36,6 +36,7 @@ from mapgen.features.model import MapFeature
 log = logging.getLogger(__name__)
 
 SLIVER_M2 = 50.0
+MAX_MERGE_M2 = 1000.0  # larger unclassified gaps are left white
 MIN_GAP_M2 = 0.5  # ignore numerical dust
 # Areas a gap may be merged into: ground-cover areas, not buildings/water/canopies.
 ABSORBERS = frozenset({"520", "401", "402", "403", "404", "405", "406", "408", "410", "213", "214"})
@@ -103,6 +104,11 @@ def _assign(
         symbol = None
         if piece.area >= sliver_m2:
             symbol = LANDCOVER_SYMBOL.get(_dominant_class(piece, raster))
+        if symbol is None and piece.area >= (sliver_m2 if raster is None else MAX_MERGE_M2):
+            # Unknown ground too big to guess (or no landcover at all): leave it
+            # white for the field check rather than spreading a neighbour over it.
+            report.left_m2 += piece.area
+            continue
         if symbol is not None:
             new.append(MapFeature(symbol, piece, {"source": "gapfill"}, [FLAG]))
             report.filled[symbol] += 1
