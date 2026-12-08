@@ -100,7 +100,7 @@ def test_fetch_builds_layers_and_columns(tmp_path: Path) -> None:
     assert len(http.calls) == 1
 
 
-def test_retries_then_falls_back_to_second_endpoint(tmp_path: Path) -> None:
+def test_falls_back_to_next_endpoint_at_once(tmp_path: Path) -> None:
     sleeps: list[float] = []
 
     def handler(_m: str, url: str, _k: dict[str, Any]) -> tuple[int, bytes, dict[str, str]]:
@@ -110,9 +110,45 @@ def test_retries_then_falls_back_to_second_endpoint(tmp_path: Path) -> None:
 
     http = FakeSession(handler)
     osm.fetch_osm(AREA, Workspace("t", cache_root=tmp_path), http=http, sleep=sleeps.append)
-    assert http.calls.count(osm.ENDPOINTS[0]) == 5
-    assert sleeps == [5.0, 15.0, 45.0, 135.0]
-    assert http.calls[-1] == osm.ENDPOINTS[1]
+    assert http.calls == [osm.ENDPOINTS[0], osm.ENDPOINTS[1]]
+    assert sleeps == []
+
+
+def test_html_error_page_and_rounds(tmp_path: Path) -> None:
+    sleeps: list[float] = []
+    state = {"n": 0}
+    html = b"<html>Error: runtime error: open64: 2 No such file</html>"
+
+    def handler(_m: str, url: str, _k: dict[str, Any]) -> tuple[int, bytes, dict[str, str]]:
+        state["n"] += 1
+        if state["n"] <= len(osm.ENDPOINTS):  # whole first round fails
+            return 200, html, {}
+        return 200, FIXTURE.read_bytes(), {}
+
+    http = FakeSession(handler)
+    osm.fetch_osm(AREA, Workspace("t", cache_root=tmp_path), http=http, sleep=sleeps.append)
+    assert sleeps == [10.0] and len(http.calls) == len(osm.ENDPOINTS) + 1
+
+
+def test_stale_mirror_used_only_as_fallback(tmp_path: Path) -> None:
+    data = json.loads(FIXTURE.read_text())
+    old = {**data, "osm3s": {"timestamp_osm_base": "2020-01-01T00:00:00Z"}}
+
+    def handler(_m: str, url: str, _k: dict[str, Any]) -> tuple[int, bytes, dict[str, str]]:
+        if url == osm.ENDPOINTS[1]:
+            return 200, json.dumps(old).encode(), {}
+        return 503, b"", {}
+
+    http = FakeSession(handler)
+    out = osm.fetch_osm(AREA, Workspace("t", cache_root=tmp_path), http=http, sleep=lambda s: None)
+    assert out.exists() and len(http.calls) == len(osm.ENDPOINTS)  # one round, then stale copy
+
+
+def test_runtime_error_remark_is_skipped() -> None:
+    bad = json.dumps({"elements": [], "remark": "runtime error: timeout"}).encode()
+    http = FakeSession(lambda _m, _u, _k: (200, bad, {}))
+    with pytest.raises(RuntimeError, match="runtime error: timeout"):
+        osm._run_overpass("q", http, lambda s: None)
 
 
 def test_retry_after_and_runtime_error_remark(tmp_path: Path) -> None:
@@ -123,12 +159,6 @@ def test_retry_after_and_runtime_error_remark(tmp_path: Path) -> None:
         state["n"] += 1
         if state["n"] == 1:
             return 429, b"", {"Retry-After": "7"}
-        if url == osm.ENDPOINTS[0]:
-            return (
-                200,
-                json.dumps({"elements": [], "remark": "runtime error: timeout"}).encode(),
-                {},
-            )
         return 200, FIXTURE.read_bytes(), {}
 
     http = FakeSession(handler)

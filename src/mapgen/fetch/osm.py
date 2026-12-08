@@ -10,6 +10,7 @@ Data © OpenStreetMap contributors, ODbL.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import time
@@ -33,7 +34,11 @@ log = logging.getLogger(__name__)
 ENDPOINTS = (
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
 )
+OVERPASS_ROUNDS = 4  # each round tries every endpoint once
+OVERPASS_BACKOFF_S = 10.0  # wait before round n: 10, 30, 90 s
+MAX_DATA_AGE_DAYS = 7  # older mirror data is used only if nothing fresher answers
 RETRY_STATUS = frozenset({429, 502, 503, 504})
 OVERPASS_TIMEOUT_S = 180
 
@@ -165,23 +170,64 @@ def request_with_retry(
     raise RuntimeError(f"{what} failed: {last}") from None
 
 
+def _data_age_days(data: dict[str, Any]) -> float | None:
+    stamp = str(data.get("osm3s", {}).get("timestamp_osm_base", ""))
+    try:
+        when = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (dt.datetime.now(dt.UTC) - when).total_seconds() / 86400
+
+
+def _try_endpoint(url: str, query: str, http: requests.Session, sleep: Sleep) -> dict[str, Any]:
+    """One attempt; raises RuntimeError naming the endpoint on any failure."""
+    resp = request_with_retry(
+        http, "POST", url, what=f"Overpass {url}", retries=0, sleep=sleep, data={"data": query}
+    )
+    try:
+        data: dict[str, Any] = resp.json()
+    except ValueError:
+        # Busy or broken servers answer 200 with an HTML error page.
+        raise RuntimeError(f"Overpass {url}: reply was not JSON (server error page)") from None
+    remark = str(data.get("remark", ""))
+    if "error" in remark.lower():
+        raise RuntimeError(f"Overpass {url}: {remark}")
+    return data
+
+
 def _run_overpass(query: str, http: requests.Session, sleep: Sleep) -> dict[str, Any]:
-    errors = []
-    for url in ENDPOINTS:
-        try:
-            resp = request_with_retry(
-                http, "POST", url, what=f"Overpass {url}", data={"data": query}, sleep=sleep
-            )
-            data: dict[str, Any] = resp.json()
-        except (RuntimeError, ValueError) as exc:
-            errors.append(str(exc))
-            continue
-        remark = str(data.get("remark", ""))
-        if "error" in remark.lower():
-            errors.append(f"Overpass {url}: {remark}")
-            continue
-        return data
-    raise RuntimeError("all Overpass endpoints failed: " + "; ".join(errors))
+    """Try every endpoint in turn, in rounds with a growing wait between them.
+
+    Mirrors can lag: data older than MAX_DATA_AGE_DAYS is kept only as a
+    fallback in case no endpoint returns fresh data.
+    """
+    errors: list[str] = []
+    stale: tuple[float, dict[str, Any]] | None = None
+    for attempt in range(OVERPASS_ROUNDS):
+        if attempt:
+            delay = OVERPASS_BACKOFF_S * 3 ** (attempt - 1)
+            log.info("Overpass: no endpoint answered, retrying all in %.0f s", delay)
+            sleep(delay)
+        for url in ENDPOINTS:
+            try:
+                data = _try_endpoint(url, query, http, sleep)
+            except RuntimeError as exc:
+                errors.append(str(exc))
+                log.info("%s", exc)
+                continue
+            age = _data_age_days(data)
+            if age is not None and age > MAX_DATA_AGE_DAYS:
+                log.info("Overpass %s: data is %.0f days old, trying others", url, age)
+                if stale is None or age < stale[0]:
+                    stale = (age, data)
+                continue
+            return data
+        if stale is not None:
+            break  # every endpoint answered or failed; take the freshest stale copy
+    if stale is not None:
+        log.warning("OpenStreetMap data is %.0f days old (a lagging Overpass mirror)", stale[0])
+        return stale[1]
+    raise RuntimeError("all Overpass endpoints failed: " + "; ".join(errors[-len(ENDPOINTS) :]))
 
 
 def is_area(tags: Mapping[str, str]) -> bool:

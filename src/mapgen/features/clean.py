@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from shapely import STRtree
+from shapely import STRtree, make_valid
 from shapely.geometry import Point, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points, unary_union
@@ -206,6 +206,26 @@ def narrow_passages(features: list[MapFeature], min_width_m: float = 1.6) -> lis
     return found
 
 
+def repair_areas(features: list[MapFeature]) -> list[MapFeature]:
+    """Make invalid area geometries valid (self-crossing outlines from OSM/LINZ
+    break GEOS unions). Repaired areas keep only their polygon parts, one
+    feature per part; empty results are dropped."""
+    out: list[MapFeature] = []
+    for f in features:
+        g = f.geometry
+        if g.geom_type not in ("Polygon", "MultiPolygon") or g.is_valid:
+            out.append(f)
+            continue
+        fixed = make_valid(g)
+        parts = [p for p in getattr(fixed, "geoms", [fixed]) if p.geom_type == "Polygon"]
+        for sub in fixed.geoms if fixed.geom_type == "GeometryCollection" else []:
+            parts += [p for p in getattr(sub, "geoms", []) if p.geom_type == "Polygon"]
+        for part in parts:
+            if not part.is_empty:
+                out.append(MapFeature(f.symbol, part, dict(f.tags), list(f.flags), f.rotation_deg))
+    return out
+
+
 def clean(
     features: list[MapFeature], extent: BBox | BaseGeometry, building_merge_m: float = 0.6
 ) -> tuple[list[MapFeature], list[NarrowPassage]]:
@@ -214,9 +234,9 @@ def clean(
     building_merge_m: buildings closer than the minimum same-colour gap
     (0.15 mm = 0.6 m at 1:4000) are merged, as the gap couldn't be printed.
     """
-    out = prefer_lds_buildings(features)
+    out = prefer_lds_buildings(repair_areas(features))
     out = merge_touching(out, BUILDING, building_merge_m)
-    out = clip_to_extent(out, extent)
+    out = repair_areas(clip_to_extent(out, extent))
     out = remove_terrain_on_structures(out)
     out = drop_duplicate_cliffs(out)
     out = simplify_no_entry(out)

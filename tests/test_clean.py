@@ -138,3 +138,17 @@ def test_simplify_no_entry_keeps_edge_lines() -> None:
     edge_fence = f("518", LineString([(0, 0), (10, 0)]))  # on the lot boundary: kept
     inner_fence = f("518", LineString([(2, 5), (8, 5)]))  # inside the yard: dropped
     assert simplify_no_entry([lot, edge_fence, inner_fence]) == [lot, edge_fence]
+
+
+def test_repair_areas_fixes_bowtie() -> None:
+    from shapely.geometry import Polygon
+
+    from mapgen.features.clean import repair_areas
+
+    bowtie = Polygon([(0, 0), (10, 10), (10, 0), (0, 10)])  # self-crossing
+    assert not bowtie.is_valid
+    line = f("518", LineString([(0, 0), (1, 1)]))
+    out = repair_areas([f("521", bowtie), line, f("521", box(20, 0, 30, 10))])
+    parts = [x for x in out if x.symbol == "521"]
+    assert len(parts) == 3 and all(p.geometry.is_valid for p in parts)
+    assert sum(p.geometry.area for p in parts[:2]) == 50 and line in out
