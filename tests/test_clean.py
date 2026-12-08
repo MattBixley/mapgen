@@ -103,3 +103,15 @@ def test_clean_pipeline() -> None:
     out, problems = clean(feats, (-5, -5, 50, 50))
     assert len([x for x in out if x.symbol == "521"]) == 2
     assert len(problems) == 1 and problems[0].width_m == 1.0
+
+
+def test_drop_duplicate_cliffs() -> None:
+    from mapgen.features.clean import drop_duplicate_cliffs
+
+    wall = f("515", LineString([(0, 0), (20, 0)]))
+    along = MapFeature("201", LineString([(1, 1), (19, 1)]), {"source": "terrain"})
+    away = MapFeature("201", LineString([(0, 10), (20, 10)]), {"source": "terrain"})
+    osm_cliff = f("201", LineString([(1, 1), (19, 1)]))  # mapped by a person: kept
+    out = drop_duplicate_cliffs([wall, along, away, osm_cliff])
+    assert out == [wall, away, osm_cliff]
+    assert drop_duplicate_cliffs([along]) == [along]

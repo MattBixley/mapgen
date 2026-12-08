@@ -13,6 +13,30 @@ rules:
   # ---------------------------------------------------------------- LINZ
   - {source: lds, layer: buildings, symbol: "521", min_area_m2: 2}
 
+  # ------------------------------------------- lidar terrain (pullauta)
+  - {source: terrain, layer: contour, when: {kind: index}, symbol: "102", min_length_m: 5}
+  - {source: terrain, layer: contour, when: {kind: contour}, symbol: "101", min_length_m: 5}
+  - {source: terrain, layer: contour, when: {kind: [formline, intermediate, index_intermediate]}, symbol: "103", min_length_m: 10}
+  - {source: terrain, layer: contour, symbol: null}
+  # Lidar "cliffs" on a campus are mostly retaining walls and banks; those
+  # matching OSM walls or building edges are removed in cleanup.
+  - source: terrain
+    layer: cliff
+    when: {kind: [large, large_steep]}
+    symbol: "201"
+    flags: ["lidar cliff: impassable cliff, wall (515) or retaining wall (513.2)?"]
+    min_length_m: 2
+  - source: terrain
+    layer: cliff
+    when: {kind: small}
+    symbol: "202"
+    flags: ["lidar cliff: passable rock face, earth bank (104) or retaining wall?"]
+    min_length_m: 2
+  - {source: terrain, layer: knoll, when: {ugly: ["True", "true", "1"]}, symbol: null}
+  - {source: terrain, layer: knoll, when: {kind: knoll}, symbol: "109"}
+  - {source: terrain, layer: knoll, when: {kind: depression}, symbol: "111"}
+  - {source: terrain, layer: "*", symbol: null}
+
   # ---------------------------------------------------- OSM: points
   # Street furniture: omitted on sprint maps.
   - {source: osm, layer: points, when: {amenity: [bench, waste_basket, bicycle_parking, vending_machine, post_box, telephone, recycling, parking_entrance, atm, charging_station]}, symbol: null}
@@ -27,6 +51,8 @@ rules:
   - {source: osm, layer: points, when: {natural: tree}, symbol: null}
   - {source: osm, layer: points, when: {amenity: fountain}, symbol: "311"}
   - {source: osm, layer: points, when: {amenity: drinking_water}, symbol: null}
+  # Light poles and floodlight towers: street furniture on a sprint map.
+  - {source: osm, layer: points, when: {man_made: tower, "tower:type": lighting}, symbol: null}
   - {source: osm, layer: points, when: {man_made: [tower, mast, chimney, water_tower]}, symbol: "524"}
   - {source: osm, layer: points, when: {historic: [memorial, monument, boundary_stone]}, symbol: "526"}
   - {source: osm, layer: points, when: {tourism: artwork}, symbol: "531", flags: ["artwork: keep only if prominent"]}

@@ -1,0 +1,231 @@
+"""The full build: fetch -> terrain -> classify -> clean -> .omap.
+
+Each stage caches its outputs under data/cache/<area>/, so a rebuild after a
+rules change only re-runs classify, clean and write.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import geopandas as gpd
+import pyogrio
+from shapely.geometry.base import BaseGeometry
+
+from mapgen.area import Area
+from mapgen.cache import Workspace
+from mapgen.features.clean import NarrowPassage, clean
+from mapgen.features.model import MapFeature
+from mapgen.features.rules import Rule, RuleReport, classify, load_rules
+from mapgen.fetch.basemaps import fetch_aerial
+from mapgen.fetch.elevation import fetch_dem
+from mapgen.fetch.lds import fetch_buildings
+from mapgen.fetch.lidar import fetch_lidar
+from mapgen.fetch.osm import fetch_osm
+from mapgen.omap.georef import georef_for_area
+from mapgen.omap.surround import build_surround, frame_polygon
+from mapgen.omap.symbols import find_symbol_set, load_symbol_set
+from mapgen.omap.writer import Template, WriteReport, write_omap
+from mapgen.terrain.dxf import read_terrain
+from mapgen.terrain.lastools import prepare_points
+from mapgen.terrain.pullauta import run_pullauta
+from mapgen.terrain.rasters import hillshade
+from mapgen.tools import TOOLS, locate
+
+log = logging.getLogger(__name__)
+
+DEFAULT_RULES = Path("rules/issprom2019.yaml")
+DEFAULT_PULLAUTA_INI = Path("config/pullauta-sprint.ini")
+
+
+@dataclass
+class Sources:
+    """Cached inputs for one area; None where a source wasn't fetched."""
+
+    osm: Path | None = None
+    lds: Path | None = None
+    terrain: Path | None = None
+    aerial: Path | None = None
+    hillshade: Path | None = None
+    vegetation: Path | None = None
+    credits: list[str] = field(default_factory=list)
+
+
+@dataclass
+class BuildResult:
+    omap: Path
+    report_path: Path
+    write: WriteReport
+    rules: RuleReport
+    passages: list[NarrowPassage]
+    flags: Counter[str]
+
+
+def _tool(name: str) -> Path:
+    spec = next(s for s in TOOLS if s.name == name)
+    status = locate(spec)
+    if status.path is None:
+        raise RuntimeError(f"{name} not found: set {spec.env_var} in .env (run `mapgen doctor`)")
+    return status.path
+
+
+def _lidar_credit(metadata: Path) -> str:
+    """'Lidar 2021: <licensors> via OpenTopography (<licence>)', from the dataset citation."""
+    meta = json.loads(metadata.read_text())
+    year = str(meta.get("temporal_coverage", ""))[:4]
+    licensors = str(meta.get("citation", "")).split(" (")[0] or str(meta.get("source", ""))
+    licence = meta.get("licence", "CC BY 4.0")
+    return f"Lidar {year}: {licensors}, via OpenTopography ({licence})"
+
+
+def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
+    """Download every source and run the lidar terrain stage."""
+    src = Sources()
+    log.info("fetch: OpenStreetMap")
+    src.osm = fetch_osm(area, ws)
+    src.credits.append("© OpenStreetMap contributors (ODbL)")
+    log.info("fetch: LINZ building outlines")
+    src.lds = fetch_buildings(area, ws)
+    log.info("fetch: LINZ aerial imagery")
+    src.aerial = fetch_aerial(area, ws)
+    src.credits.append("Buildings, imagery: Toitū Te Whenua LINZ (CC BY 4.0)")
+    log.info("fetch: LINZ 1 m DEM + hillshade")
+    dem = fetch_dem(area, ws)
+    src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
+    if lidar:
+        log.info("fetch: lidar point cloud")
+        got = fetch_lidar(area, ws)
+        src.credits.insert(0, _lidar_credit(got.metadata))
+        log.info("terrain: LAStools clip and clean (%d tiles)", len(got.tiles))
+        points = prepare_points(got.tiles, area, ws, _tool("las2las"), _tool("lasinfo"))
+        log.info("terrain: karttapullautin")
+        outputs = run_pullauta(points.laz, ws, _tool("karttapullautin"), DEFAULT_PULLAUTA_INI)
+        src.terrain = read_terrain(outputs, area, ws)
+        src.vegetation = outputs.png.get("vegetation")
+    return src
+
+
+def _explode(features: list[MapFeature]) -> list[MapFeature]:
+    """Split multi-part geometries so every feature has one simple geometry."""
+    out = []
+    for f in features:
+        parts: list[BaseGeometry] = list(getattr(f.geometry, "geoms", [f.geometry]))
+        for g in parts:
+            if not g.is_empty:
+                out.append(MapFeature(f.symbol, g, dict(f.tags), list(f.flags), f.rotation_deg))
+    return out
+
+
+def _layers(path: Path) -> list[str]:
+    return [str(name) for name, _ in pyogrio.list_layers(path)]
+
+
+def classify_sources(src: Sources, rules: list[Rule]) -> tuple[list[MapFeature], RuleReport]:
+    report = RuleReport()
+    features: list[MapFeature] = []
+    inputs = [("lds", src.lds), ("osm", src.osm), ("terrain", src.terrain)]
+    for source, path in inputs:
+        if path is None:
+            continue
+        for layer in _layers(path):
+            df = gpd.read_file(path, layer=layer)
+            records: list[dict[str, Any]] = df.drop(columns="geometry").to_dict("records")
+            feats, rep = classify(rules, source, layer, zip(records, df.geometry, strict=True))
+            features += feats
+            report.merge(rep)
+    return _explode(features), report
+
+
+def _credits_text(src: Sources) -> str:
+    return "Draft by mapgen — field check required. " + "; ".join(src.credits)
+
+
+def _copy_template(path: Path | None, out_dir: Path) -> Path | None:
+    if path is None or not path.exists():
+        return None
+    target = out_dir / path.name
+    shutil.copy2(path, target)
+    for sidecar in (".pgw", ".tfw", ".aux.xml"):
+        side = path.with_suffix(sidecar) if sidecar != ".aux.xml" else Path(str(path) + sidecar)
+        if side.exists():
+            shutil.copy2(side, out_dir / side.name)
+    return target
+
+
+def write_report(
+    path: Path,
+    area: Area,
+    write: WriteReport,
+    rules: RuleReport,
+    passages: list[NarrowPassage],
+    flags: Counter[str],
+) -> None:
+    """A Markdown summary of what was mapped, dropped and needs checking."""
+    lines = [f"# mapgen build report: {area.name}", "", "## Objects written", ""]
+    lines += [f"- {code}: {n}" for code, n in sorted(write.written.items())]
+    if write.skipped:
+        lines += ["", "## Skipped by the writer", ""]
+        lines += [f"- {k}: {n}" for k, n in write.skipped.most_common()]
+    lines += ["", "## Field-check flags", ""]
+    lines += [f"- {k}: {n}" for k, n in flags.most_common()]
+    lines += ["", f"## Narrow passages (< 1.6 m): {len(passages)}", ""]
+    lines += [
+        f"- {p.width_m} m between {p.symbols[0]} and {p.symbols[1]} "
+        f"at E{p.location.x:.0f} N{p.location.y:.0f}"
+        for p in passages[:200]
+    ]
+    lines += ["", "## Unmapped source features (no rule)", ""]
+    lines += [f"- {k}: {n}" for k, n in rules.unmapped.most_common(50)]
+    lines += ["", "## Dropped on purpose", ""]
+    lines += [f"- {k}: {n}" for k, n in rules.dropped.most_common(50)]
+    path.write_text("\n".join(lines) + "\n")
+
+
+def build(
+    area: Area,
+    ws: Workspace,
+    *,
+    rules_path: Path = DEFAULT_RULES,
+    symbols_dir: Path | None = None,
+    lidar: bool = True,
+    sources: Sources | None = None,
+) -> BuildResult:
+    src = sources or fetch_all(area, ws, lidar=lidar)
+    features, rule_report = classify_sources(src, load_rules(rules_path))
+
+    symbol_set = load_symbol_set(find_symbol_set(symbols_dir, area.scale))
+    georef = georef_for_area(area)
+    frame = frame_polygon(area, georef)
+    features, passages = clean(features, frame)
+    flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
+
+    out = ws.output
+    templates = [
+        Template(path=p, visible=visible, opacity=opacity)
+        for p, visible, opacity in [
+            (_copy_template(src.aerial, out), True, 0.6),
+            (_copy_template(src.hillshade, out), False, 0.5),
+            (_copy_template(src.vegetation, out), False, 0.6),
+        ]
+        if p is not None
+    ]
+    surround = build_surround(area, georef, symbol_set, credits=_credits_text(src))
+    omap = out / f"{area.name}.omap"
+    report = write_omap(
+        omap,
+        features,
+        symbol_set,
+        georef,
+        templates=templates,
+        surround=surround,
+        notes=f"Draft generated by mapgen from lidar, LINZ and OSM. {_credits_text(src)}",
+    )
+    report_path = out / "report.md"
+    write_report(report_path, area, report, rule_report, passages, flags)
+    return BuildResult(omap, report_path, report, rule_report, passages, flags)

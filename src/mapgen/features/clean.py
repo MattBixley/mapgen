@@ -126,6 +126,32 @@ def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]
     return out
 
 
+LIDAR_CLIFFS = frozenset({"201", "202"})
+# Mapped man-made edges that lidar also sees as cliffs.
+EDGE_SYMBOLS = frozenset({"521", "515", "513.1", "513.2", "518", "516", "522", "532.6"})
+
+
+def drop_duplicate_cliffs(features: list[MapFeature], distance_m: float = 2.0) -> list[MapFeature]:
+    """Drop lidar cliffs lying mostly along an already-mapped wall, fence or building edge."""
+    edges = [
+        f.geometry.boundary if f.geometry.geom_type.endswith("Polygon") else f.geometry
+        for f in features
+        if f.symbol in EDGE_SYMBOLS
+    ]
+    if not edges:
+        return features
+    near = unary_union(edges).buffer(distance_m)
+    out = []
+    for f in features:
+        is_lidar = f.symbol in LIDAR_CLIFFS and f.tags.get("source") == "terrain"
+        if is_lidar and f.geometry.length > 0:
+            inside = f.geometry.intersection(near).length / f.geometry.length
+            if inside >= 0.6:
+                continue
+        out.append(f)
+    return out
+
+
 def narrow_passages(features: list[MapFeature], min_width_m: float = 1.6) -> list[NarrowPassage]:
     """Find gaps narrower than min_width_m between separate uncrossable features."""
     hard = [f for f in features if f.symbol in UNCROSSABLE]
@@ -159,4 +185,5 @@ def clean(
     out = merge_touching(out, BUILDING, building_merge_m)
     out = clip_to_extent(out, extent)
     out = remove_terrain_on_structures(out)
+    out = drop_duplicate_cliffs(out)
     return out, narrow_passages(out)

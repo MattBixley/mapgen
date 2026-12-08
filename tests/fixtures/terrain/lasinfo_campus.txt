@@ -1,0 +1,53 @@
+lasinfo (251128) report for 'data/cache/otago-campus/terrain/points.laz'
+reporting all LAS header entries:
+  file signature:             'LASF'
+  file source ID:             0
+  global_encoding:            17
+  project ID GUID data 1-4:   00000000-0000-0000-0000-000000000000
+  version major.minor:        1.4
+  system identifier:          'LAStools (c) by rapidlasso GmbH'
+  generating software:        'las2las (version 210128)'
+  file creation day/year:     238/2021
+  header size:                375
+  offset to point data:       2363
+  number var. length records: 2
+  point data format:          6
+  point data record length:   30
+  number of point records:    0
+  number of points by return: 0 0 0 0 0
+  scale factor x y z:         0.001 0.001 0.001
+  offset x y z:               1500000 5000000 0
+  min x y z:                  1406386.000 4917106.000 -1.359
+  max x y z:                  1407908.999 4918459.999 195.892
+  start of waveform data packet record: 0
+  start of first extended variable length record: 0
+  number of extended_variable length records: 0
+  extended number of point records: 27804665
+  extended number of points by return: 22591928 3516212 1242870 377230 76425 0 0 0 0 0 0 0 0 0 0
+LASzip compression (version 3.5r0 c3 50000): POINT14 3
+number of first returns:        22591928
+number of intermediate returns: 1697525
+number of last returns:         22597955
+number of single returns:       19082743
+covered area in square meters/kilometers: 2051692/2.05
+point density: all returns 13.55 last only 11.01 (per square meter)
+      spacing: all returns 0.27 last only 0.30 (in meters)
+overview over extended number of returns of given pulse: 19082743 4538105 2596813 1204564 382440 0 0 0 0 0 0 0 0 0 0
+histogram of classification of points:
+          405436  unclassified (1)
+         5625809  ground (2)
+         8723298  low vegetation (3)
+         4064928  medium vegetation (4)
+         3555625  high vegetation (5)
+         5270332  building (6)
+           67984  water (9)
+           91253  bridge deck (17)
+ +-> flagged as extended overlap: 7012897
+  +--->          146320 of those are unclassified (1)
+  +--->          989492 of those are ground (2)
+  +--->         2721049 of those are low vegetation (3)
+  +--->          948601 of those are medium vegetation (4)
+  +--->          809210 of those are high vegetation (5)
+  +--->         1356836 of those are building (6)
+  +--->            8173 of those are water (9)
+  +--->           33216 of those are bridge deck (17)

@@ -20,3 +20,6 @@ output/
 *.lax
 *.tif
 *.tiff
+
+# pullauta writes a default ini into whatever folder it runs in
+/pullauta.ini
