@@ -134,18 +134,24 @@ KEEP_IN_NO_ENTRY = frozenset(
 )
 
 
+EDGE_TOLERANCE_M = 0.5
+
+
 def simplify_no_entry(features: list[MapFeature], inside: float = 0.9) -> list[MapFeature]:
     """Drop detail lying (mostly) inside areas that shall not be entered."""
     areas = [f.geometry for f in features if f.symbol == NO_ENTRY]
     if not areas:
         return features
     no_entry = unary_union(areas)
+    # Measure lines against the interior only, so fences and walls running
+    # along a 520 edge (e.g. a lot boundary on the street) are kept.
+    interior = no_entry.buffer(-EDGE_TOLERANCE_M)
     out = []
     for f in features:
         if f.symbol not in KEEP_IN_NO_ENTRY and f.geometry.intersects(no_entry):
             g = f.geometry
             size = g.area if g.geom_type.endswith("Polygon") else g.length
-            covered = g.intersection(no_entry)
+            covered = g.intersection(no_entry if g.geom_type.endswith("Polygon") else interior)
             part = covered.area if g.geom_type.endswith("Polygon") else covered.length
             if g.geom_type.endswith("Point") or (size > 0 and part / size >= inside):
                 continue

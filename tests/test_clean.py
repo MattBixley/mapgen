@@ -129,3 +129,12 @@ def test_simplify_no_entry() -> None:
     out = simplify_no_entry([garden, path_inside, path_across, bench, building, lawn_part])
     assert out == [garden, path_across, building, lawn_part]
     assert simplify_no_entry([path_inside]) == [path_inside]
+
+
+def test_simplify_no_entry_keeps_edge_lines() -> None:
+    from mapgen.features.clean import simplify_no_entry
+
+    lot = f("520", box(0, 0, 10, 10))
+    edge_fence = f("518", LineString([(0, 0), (10, 0)]))  # on the lot boundary: kept
+    inner_fence = f("518", LineString([(2, 5), (8, 5)]))  # inside the yard: dropped
+    assert simplify_no_entry([lot, edge_fence, inner_fence]) == [lot, edge_fence]

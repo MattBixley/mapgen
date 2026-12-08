@@ -25,6 +25,7 @@ from mapgen.cache import Workspace
 from mapgen.features.clean import NarrowPassage, clean
 from mapgen.features.merge import merge_landcover
 from mapgen.features.model import MapFeature
+from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
 from mapgen.fetch.basemaps import fetch_aerial
 from mapgen.fetch.council import fetch_council, load_council
@@ -342,6 +343,10 @@ def build(
     symbol_set = load_symbol_set(find_symbol_set(symbols_dir, area.scale))
     georef = georef_for_area(area)
     frame = frame_polygon(area, georef)
+    if area.private_land:
+        private = private_land(src.lds, src.osm)
+        log.info("private land: %d olive (520) blocks", len(private))
+        features += private
     features = merge_landcover(features, src.landcover)
     features, passages = clean(features, frame)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
