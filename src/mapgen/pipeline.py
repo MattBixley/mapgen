@@ -39,6 +39,7 @@ from mapgen.omap.georef import georef_for_area
 from mapgen.omap.surround import build_surround, frame_polygon
 from mapgen.omap.symbols import find_symbol_set, load_symbol_set
 from mapgen.omap.writer import Template, WriteReport, write_omap
+from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.landcover import derive_landcover
@@ -384,6 +385,10 @@ def build(
         landcover = [f for f in landcover if f.symbol != "408"]
     features = merge_landcover(features, landcover)
     features = add_greens(features, greens)
+    features = cliffs_to_retaining_walls(features)
+    if src.landcover_tif is not None and src.landcover_tif.with_name("ndsm.tif").exists():
+        ndsm = src.landcover_tif.with_name("ndsm.tif")
+        features += detect_barriers(ndsm, src.landcover_tif, features)
     features, passages = clean(features, frame)
     features, compliance = check_compliance(features, area.scale, frame)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)

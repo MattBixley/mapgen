@@ -44,6 +44,7 @@ Downloads are cached in `data/cache/<name>/`, so rebuilds take minutes.
 | Vegetation | pullauta vegetation_bit.png (lidar runs): green shades -> 406/408/410, kept only on canopy/shrub, majority-smoothed, nested |
 | Clean | LINZ buildings preferred, buildings < 0.6 m apart merged, terrain removed on structures, duplicate cliffs dropped, detail inside 520 removed, landcover fills gaps only, trees thinned, private lots → 520 |
 | Compliance | ISSprOM 2019-2 minimum sizes and line lengths; narrow passages (< 1.6 m) reported |
+| Barriers | lidar nDSM ridges 0.5-2.5 m high and thin (walls, fences, hedges; not along roads, paved areas or mapped barriers); small lidar cliffs near buildings become retaining walls (513.2); all flagged |
 | Gap fill | every part of the frame gets an area symbol (Terje-style full coverage): slivers < 50 m² join the neighbour with the longest shared edge; larger gaps take their landcover class (flagged) |
 | Write | `output/<name>/<name>.omap` (1:4000, georeferenced, magnetic north), frame fitted to the paper, title and credits |
 

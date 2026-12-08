@@ -152,3 +152,13 @@ def test_repair_areas_fixes_bowtie() -> None:
     parts = [x for x in out if x.symbol == "521"]
     assert len(parts) == 3 and all(p.geometry.is_valid for p in parts)
     assert sum(p.geometry.area for p in parts[:2]) == 50 and line in out
+
+
+def test_lidar_edge_lines_kept_within_two_metres() -> None:
+    from mapgen.features.clean import simplify_no_entry
+
+    lot = f("520", box(0, 0, 20, 20))
+    near = MapFeature("515", LineString([(0, 1.5), (20, 1.5)]), {"source": "lidar"})
+    osm_near = f("515", LineString([(0, 1.5), (20, 1.5)]))
+    deep = MapFeature("515", LineString([(2, 10), (18, 10)]), {"source": "lidar"})
+    assert simplify_no_entry([lot, near, osm_near, deep]) == [lot, near]
