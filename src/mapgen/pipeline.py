@@ -24,6 +24,7 @@ from mapgen.area import Area
 from mapgen.cache import Workspace
 from mapgen.features.clean import NarrowPassage, clean
 from mapgen.features.compliance import ComplianceReport, check_compliance
+from mapgen.features.gaps import fill_gaps
 from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
@@ -386,6 +387,7 @@ def build(
     features, passages = clean(features, frame)
     features, compliance = check_compliance(features, area.scale, frame)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
+    features, _gaps = fill_gaps(features, frame, src.landcover_tif)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
 
     src.property = property_template(src.lds, area.buffered_bbox, ws.cache("lds") / "property.tif")

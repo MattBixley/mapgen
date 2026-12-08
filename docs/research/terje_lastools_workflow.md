@@ -114,3 +114,37 @@ Terje has nothing on street-specific contour treatment. His 2016 advice to smoot
 - https://groups.google.com/g/lastools/c/0U84YljDvJo
 - https://groups.google.com/g/lastools/c/u27XzHhmNRE
 - https://www.attackpoint.org/discussionthread.jsp/message_1284826
+
+## 6. Re-read 2026-12-09: tmsw.no article and the Attackpoint thread
+
+Sources: https://www.tmsw.no/mapping/basemap_generation.html (2013 article) and
+https://www.attackpoint.org/discussionthread.jsp/message_1295992 ("Understanding
+Terje Mathisen's scripts", June 2018; Terje answers).
+
+- **Full coverage.** Every 2 x 2 m cell gets a class (white, yellow, stripe
+  green, light, medium or dark green). The classes come from a weighted
+  histogram of ground, low, medium and high returns within about 5 m, then a
+  centre-weighted majority vote. Nothing is left unclassified. mapgen copies
+  this with the gap-fill step (`features/gaps.py`): slivers join their
+  neighbour, and larger gaps take their landcover class.
+- **Height bands.** The article's command uses `-classify_between 0.3 1.2 3`;
+  its prose and the 2016 scripts say 1.3 m. Terje on Attackpoint: green stripes
+  "are supposed to occur when you have significant density of returns in the
+  knee to chest range (30 to 130 cm)."
+- **Calibration beats parameters.** In `vegetasjon_facit.txt` each line is
+  `E,N,CODE`, with codes G, Y, W, DG, WS, LG, YS. Terje: "Locate a number of
+  typical vegetation samples, at least 2 or 3 for each type." Each cell takes
+  the class of the nearest benchmark histogram.
+- **Caveats from the thread:**
+  - Bad ground classification makes fake knolls, and "trees and brush
+    classified as ground".
+  - Height offsets between flight lines (40-50 cm) make spurious stripes in
+    overlaps.
+  - Winter lidar puts undergrowth on fields.
+  - An urban map (Warsaw) "worked like charm".
+- **Not lidar.** Buildings, roads, paths, water and power lines come from
+  national vector data (SOSI); in NZ the equivalents are LINZ and OSM.
+- **Unfetched leads:**
+  - https://www.tmsw.no/asmaloy/ has `asmaloy_2025-07-15_issprom.zip`, a
+    Terje ISSprOM sprint map to compare detail against.
+  - https://tmsw.no/mapping/lidar_adaptive.7z has his newer adaptive scripts.
