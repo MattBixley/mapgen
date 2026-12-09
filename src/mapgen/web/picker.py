@@ -27,8 +27,14 @@ from mapgen.area import NZTM, Area, area_from_dict, load_area
 from mapgen.cache import session
 from mapgen.fetch.declination import declination
 from mapgen.fetch.lidar import query_catalog
-from mapgen.omap.georef import georef_for_area
-from mapgen.omap.surround import PAPER_MM, usable_paper_um
+from mapgen.omap.georef import Georef, georef_for_area
+from mapgen.omap.surround import (
+    PAPER_MM,
+    fits_paper,
+    frame_polygon,
+    frame_size_mm,
+    usable_paper_um,
+)
 
 log = logging.getLogger(__name__)
 
@@ -82,6 +88,58 @@ def frame_for(req: dict[str, Any]) -> dict[str, Any]:
         "ground_m": [round(w / 1000 * scale / 1000), round(h / 1000 * scale / 1000)],
         "grivation_deg": georef.grivation_deg,
         "centre_nztm": [round(e), round(n)],
+    }
+
+
+STANDARD_SCALES = (3000, 4000, 5000, 7500, 10000, 15000)
+
+
+def _needed_scale(area: Area, georef: Georef) -> float:
+    """Smallest scale denominator at which the bbox fits the paper."""
+    x0, y0, x1, y1 = area.bbox
+    xy = georef.to_map_array([[x0, y0], [x0, y1], [x1, y1], [x1, y0]])
+    w = float(xy[:, 0].max() - xy[:, 0].min())
+    h = float(xy[:, 1].max() - xy[:, 1].min())
+    max_w, max_h = usable_paper_um(area, landscape=w >= h)
+    return area.scale * max(w / max_w, h / max_h)
+
+
+def fit_for(req: dict[str, Any]) -> dict[str, Any]:
+    """A drawn lat/lon rectangle -> NZTM bbox and the paper frame the build will make.
+
+    The frame is the paper-aligned (magnetic north up) box around the bbox,
+    cut to the paper if the bbox doesn't fit (same functions as the build).
+    """
+    south, west = float(req["south"]), float(req["west"])
+    north, east = float(req["north"]), float(req["east"])
+    if not (south < north and west < east):
+        raise ValueError("draw a rectangle with some size")
+    scale = int(req.get("scale", 4000))
+    paper = str(req.get("paper", "A3")).upper()
+    if paper not in PAPER_MM:
+        raise ValueError(f"paper must be one of {sorted(PAPER_MM)}")
+    xs, ys = _TO_NZTM.transform([west, west, east, east], [south, north, north, south])
+    bbox = (round(min(xs)), round(min(ys)), round(max(xs)), round(max(ys)))
+    area = Area(name="pick", bbox=bbox, scale=scale, paper=paper)
+    georef = georef_for_area(area, declination_deg=float(req.get("declination", 0.0)))
+    frame = frame_polygon(area, georef)
+    w_mm, h_mm = frame_size_mm(area, georef)
+    needed = _needed_scale(area, georef)
+    options = {}
+    for size in PAPER_MM:
+        a = Area(name="pick", bbox=bbox, scale=scale, paper=size)
+        need = _needed_scale(a, georef)
+        options[size] = next((s for s in STANDARD_SCALES if s >= need), None)
+    return {
+        "bbox": list(bbox),
+        "size_m": [bbox[2] - bbox[0], bbox[3] - bbox[1]],
+        "ring": _lonlat([(float(x), float(y)) for x, y in frame.exterior.coords[:-1]]),
+        "frame_mm": [round(w_mm), round(h_mm)],
+        "fits": fits_paper(area, georef),
+        "needed_scale": round(needed),
+        "scale_for_paper": options,
+        "grivation_deg": georef.grivation_deg,
+        "centre": [(south + north) / 2, (west + east) / 2],
     }
 
 
@@ -234,6 +292,8 @@ class PickerHandler(BaseHTTPRequestHandler):
             req = self._body()
             if self.path == "/api/frame":
                 self._json(frame_for(req))
+            elif self.path == "/api/fit":
+                self._json(fit_for(req))
             elif self.path == "/api/declination":
                 self._json({"declination": declination(float(req["lat"]), float(req["lon"]))})
             elif self.path == "/api/lidar":

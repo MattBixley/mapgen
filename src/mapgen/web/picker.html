@@ -7,7 +7,8 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <style>
-  :root { --ink: #1d2a1f; --muted: #5d6b60; --line: #d5dcd6; --accent: #c2410c; --ok: #15803d; }
+  :root { --ink: #1d2a1f; --muted: #5d6b60; --line: #d5dcd6; --accent: #c2410c; --area: #1d4ed8;
+          --ok: #15803d; --bad: #b91c1c; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
          display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
@@ -22,36 +23,58 @@
                           background: #fff; min-width: 0; }
   button { cursor: pointer; background: var(--ink); color: #fff; border: 0; padding: 7px 12px; }
   button.secondary { background: #fff; color: var(--ink); border: 1px solid #b9c3bb; }
+  button.armed { background: var(--area); }
   button:disabled { opacity: .45; cursor: default; }
   .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #b9c3bb; border-radius: 4px;
+           overflow: hidden; margin: 6px 0 4px; }
+  .modes button { border-radius: 0; background: #fff; color: var(--ink); }
+  .modes button.on { background: var(--ink); color: #fff; }
   .stat { display: grid; grid-template-columns: 120px 1fr; gap: 2px 6px; font-variant-numeric: tabular-nums; }
   .stat dt { color: var(--muted); }
   .stat dd { margin: 0; }
+  .yes { color: var(--ok); font-weight: 600; } .no { color: var(--bad); font-weight: 600; }
   #msg { margin-top: 10px; min-height: 20px; }
-  #msg.err { color: #b91c1c; } #msg.ok { color: var(--ok); }
+  #msg.err { color: var(--bad); } #msg.ok { color: var(--ok); }
   pre { background: #1d2a1f; color: #e7efe8; padding: 8px; font-size: 11px; max-height: 260px;
         overflow: auto; white-space: pre-wrap; border-radius: 4px; }
-  #map { height: 100vh; cursor: crosshair; }
+  #map { height: 100vh; }
+  #map.drawing { cursor: crosshair; }
   .areas a { display: inline-block; margin: 2px 6px 2px 0; color: var(--accent); cursor: pointer; }
+  .handle { background: #fff; border: 2px solid var(--area); border-radius: 2px; }
+  .handle.move { border-radius: 50%; background: var(--area); }
+  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 14px; height: 0; margin-right: 4px;
+                         vertical-align: middle; border-top: 2px solid var(--area); }
+  .legend span.frame::before { border-top-color: var(--accent); }
 </style>
 </head>
 <body>
 <aside>
   <h1>Pick a map area</h1>
-  <p class="hint">Click the map to place the paper frame (magnetic north up). Click again to move it.</p>
+  <div class="modes">
+    <button id="mode-draw" class="on">Draw area</button>
+    <button id="mode-point">Paper frame at a point</button>
+  </div>
+  <p class="hint" id="hint"></p>
+  <div class="row" id="draw-tools">
+    <button id="draw">Draw rectangle</button>
+    <button id="clear" class="secondary" disabled>Clear</button>
+  </div>
+  <div class="legend"><span>your area</span><span class="frame">printed map frame (magnetic north up)</span></div>
 
   <h2>Map</h2>
-  <label>Scale <select id="scale"><option>4000</option><option>3000</option><option>5000</option><option>10000</option></select></label>
+  <label>Scale <select id="scale"><option>4000</option><option>3000</option><option>5000</option><option>7500</option><option>10000</option><option>15000</option></select></label>
   <label>Paper <select id="paper"><option>A3</option><option>A4</option><option>A2</option></select></label>
-  <label>Orientation <select id="landscape"><option value="1">Landscape</option><option value="0">Portrait</option></select></label>
-  <label>Frame width mm <input id="width_mm" type="number" min="20" step="5" placeholder="full paper"></label>
-  <label>Frame height mm <input id="height_mm" type="number" min="20" step="5" placeholder="full paper"></label>
+  <label class="point-only">Orientation <select id="landscape"><option value="1">Landscape</option><option value="0">Portrait</option></select></label>
+  <label class="point-only">Frame width mm <input id="width_mm" type="number" min="20" step="5" placeholder="full paper"></label>
+  <label class="point-only">Frame height mm <input id="height_mm" type="number" min="20" step="5" placeholder="full paper"></label>
   <label>Declination ° <input id="declination" type="number" step="0.01" placeholder="looked up"></label>
 
-  <dl class="stat" id="stats"><dt>Frame</dt><dd>–</dd></dl>
+  <dl class="stat" id="stats"><dt>Area</dt><dd>–</dd></dl>
 
   <h2>Data</h2>
-  <label>Lidar <select id="lidar"><option value="">click the map first</option></select></label>
+  <label>Lidar <select id="lidar"><option value="">choose an area first</option></select></label>
   <label>Contours m <input id="contour" type="number" step="0.5" value="2.5"></label>
   <label>Council data <select id="council"><option value="">none</option></select></label>
   <label class="check"><input id="private_land" type="checkbox" checked> Private residential land as olive green (520)</label>
@@ -82,7 +105,11 @@ osm.addTo(map);
 L.control.layers({ "OpenStreetMap": osm, "LINZ aerial": aerial }).addTo(map);
 L.control.scale({ imperial: false }).addTo(map);
 
-let centre = null, frame = null, frameLayer = null, declFor = null, saved = null;
+let mode = "draw";
+let current = null;          // {bbox, note, centre: [lat, lon]} for saving
+let frameLayer = null;       // orange: printed frame
+let rect = null, handles = [], armed = false, start = null;
+let declFor = null, lidarFor = null, saved = null;
 
 function msg(text, kind = "") { $("msg").textContent = text; $("msg").className = kind; }
 
@@ -94,73 +121,200 @@ async function api(path, body) {
   return data;
 }
 
-function params() {
-  return {
-    lat: centre.lat, lon: centre.lng,
-    scale: +$("scale").value, paper: $("paper").value, landscape: $("landscape").value === "1",
-    width_mm: +$("width_mm").value || null, height_mm: +$("height_mm").value || null,
-    declination: +$("declination").value,
-  };
+function setMode(m) {
+  mode = m;
+  $("mode-draw").classList.toggle("on", m === "draw");
+  $("mode-point").classList.toggle("on", m === "point");
+  $("draw-tools").hidden = m !== "draw";
+  document.querySelectorAll(".point-only").forEach((el) => { el.hidden = m !== "point"; });
+  $("hint").textContent = m === "draw"
+    ? "Press “Draw rectangle”, then drag on the map. Drag the corner squares to resize, the dot to move."
+    : "Click the map to place a full paper frame. Click again to move it.";
+  clearAll();
 }
 
-async function update(lookup) {
-  if (!centre) return;
+function clearAll() {
+  if (rect) rect.remove();
+  handles.forEach((h) => h.remove());
+  if (frameLayer) frameLayer.remove();
+  rect = null; handles = []; frameLayer = null; current = null;
+  $("stats").innerHTML = "<dt>Area</dt><dd>–</dd>";
+  $("save").disabled = true; $("clear").disabled = true;
+}
+
+async function ensureDeclination(lat, lon) {
+  const key = lat.toFixed(2) + "," + lon.toFixed(2);
+  const auto = $("declination").value === "" || $("declination").dataset.auto;
+  if (auto && declFor !== key) {
+    const d = await api("/api/declination", { lat, lon });
+    $("declination").value = d.declination.toFixed(2);
+    $("declination").dataset.auto = "1";
+    declFor = key;
+  }
+}
+
+function drawFrame(ring) {
+  if (frameLayer) frameLayer.remove();
+  frameLayer = L.polygon(ring, { color: "#c2410c", weight: 2, fillOpacity: 0.06, interactive: false }).addTo(map);
+}
+
+// ---- draw mode -------------------------------------------------------
+function handleIcon(cls) {
+  return L.divIcon({ className: "handle " + cls, iconSize: cls === "move" ? [14, 14] : [12, 12] });
+}
+
+function placeHandles() {
+  handles.forEach((h) => h.remove());
+  const b = rect.getBounds();
+  const corners = [b.getSouthWest(), b.getNorthWest(), b.getNorthEast(), b.getSouthEast()];
+  handles = corners.map((ll, i) => {
+    const m = L.marker(ll, { draggable: true, icon: handleIcon("corner") }).addTo(map);
+    m.on("drag", (e) => {
+      const opposite = corners[(i + 2) % 4];
+      rect.setBounds(L.latLngBounds(e.target.getLatLng(), opposite));
+    });
+    m.on("dragend", () => { placeHandles(); fit(); });
+    return m;
+  });
+  const mover = L.marker(b.getCenter(), { draggable: true, icon: handleIcon("move") }).addTo(map);
+  let from = null;
+  mover.on("dragstart", () => { from = rect.getBounds(); });
+  mover.on("drag", (e) => {
+    const c = from.getCenter(), to = e.target.getLatLng();
+    const dLat = to.lat - c.lat, dLng = to.lng - c.lng;
+    rect.setBounds([[from.getSouth() + dLat, from.getWest() + dLng], [from.getNorth() + dLat, from.getEast() + dLng]]);
+  });
+  mover.on("dragend", () => { placeHandles(); fit(); });
+  handles.push(mover);
+}
+
+$("draw").onclick = () => {
+  armed = !armed;
+  $("draw").classList.toggle("armed", armed);
+  $("draw").textContent = armed ? "Drag on the map…" : "Draw rectangle";
+  $("map").classList.toggle("drawing", armed);
+  if (armed) map.dragging.disable(); else map.dragging.enable();
+};
+$("clear").onclick = clearAll;
+
+map.on("mousedown", (e) => {
+  if (mode !== "draw" || !armed) return;
+  clearAll();
+  start = e.latlng;
+  rect = L.rectangle([start, start], { color: "#1d4ed8", weight: 2, fillOpacity: 0.08 }).addTo(map);
+});
+map.on("mousemove", (e) => {
+  if (start && rect) rect.setBounds(L.latLngBounds(start, e.latlng));
+});
+map.on("mouseup", () => {
+  if (!start) return;
+  start = null;
+  armed = false;
+  $("draw").classList.remove("armed");
+  $("draw").textContent = "Draw rectangle";
+  $("map").classList.remove("drawing");
+  map.dragging.enable();
+  const b = rect.getBounds();
+  if (map.latLngToContainerPoint(b.getNorthEast()).distanceTo(map.latLngToContainerPoint(b.getSouthWest())) < 8) {
+    clearAll(); msg("Drag to draw a rectangle.", "err"); return;
+  }
+  $("clear").disabled = false;
+  placeHandles();
+  fit();
+});
+
+async function fit() {
+  if (!rect) return;
+  const b = rect.getBounds(), c = b.getCenter();
   try {
-    const key = centre.lat.toFixed(2) + "," + centre.lng.toFixed(2);
-    if ($("declination").value === "" || (lookup && declFor !== key && $("declination").dataset.auto)) {
-      msg("Looking up magnetic declination…");
-      const d = await api("/api/declination", { lat: centre.lat, lon: centre.lng });
-      $("declination").value = d.declination.toFixed(2);
-      $("declination").dataset.auto = "1";
-      declFor = key;
-    }
-    frame = await api("/api/frame", params());
-    if (frameLayer) frameLayer.remove();
-    frameLayer = L.polygon(frame.ring, { color: "#c2410c", weight: 2, fillOpacity: 0.08 }).addTo(map);
-    const [w, h] = frame.frame_mm, [gw, gh] = frame.ground_m;
+    await ensureDeclination(c.lat, c.lng);
+    const f = await api("/api/fit", {
+      south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast(),
+      scale: +$("scale").value, paper: $("paper").value, declination: +$("declination").value,
+    });
+    drawFrame(f.ring);
+    const alt = Object.entries(f.scale_for_paper).filter(([, s]) => s).map(([p, s]) => `${p} 1:${s}`).join(", ");
     $("stats").innerHTML =
-      `<dt>Frame</dt><dd>${w.toFixed(0)} × ${h.toFixed(0)} mm</dd>` +
-      `<dt>Ground</dt><dd>${gw} × ${gh} m (${(gw * gh / 1e6).toFixed(2)} km²)</dd>` +
-      `<dt>Rotation</dt><dd>${frame.grivation_deg.toFixed(2)}° (declination − convergence)</dd>` +
-      `<dt>NZTM bbox</dt><dd>${frame.bbox.join(", ")}</dd>`;
+      `<dt>Your area</dt><dd>${f.size_m[0]} × ${f.size_m[1]} m (${(f.size_m[0] * f.size_m[1] / 1e6).toFixed(2)} km²)</dd>` +
+      `<dt>Printed frame</dt><dd>${f.frame_mm[0]} × ${f.frame_mm[1]} mm on ${$("paper").value}</dd>` +
+      `<dt>Fits paper</dt><dd>${f.fits ? '<span class="yes">yes</span>'
+        : `<span class="no">no</span>: cut to the frame; whole area needs 1:${f.needed_scale}`}</dd>` +
+      `<dt>Fits whole at</dt><dd>${alt || "too big for A2 at 1:15000"}</dd>` +
+      `<dt>Rotation</dt><dd>${f.grivation_deg.toFixed(2)}°</dd>` +
+      `<dt>NZTM bbox</dt><dd>${f.bbox.join(", ")}</dd>`;
+    current = { bbox: f.bbox, centre: f.centre,
+                note: `drawn area ${f.size_m[0]} x ${f.size_m[1]} m; frame ${f.frame_mm[0]} x ${f.frame_mm[1]} mm at 1:${$("scale").value}.` };
     $("save").disabled = false;
-    msg("");
-    if (lookup) lidar();
+    msg(f.fits ? "" : "The area is bigger than the paper at this scale: the build keeps the centre.", f.fits ? "" : "err");
+    lidar(f.bbox);
   } catch (e) { msg(e.message, "err"); }
 }
 
-async function lidar() {
-  const sel = $("lidar");
-  sel.innerHTML = "<option>checking OpenTopography…</option>";
+// ---- point mode (full paper frame at a click) -------------------------
+let pointCentre = null;
+async function framePoint() {
+  if (!pointCentre) return;
   try {
-    const d = await api("/api/lidar", { bbox: frame.bbox });
-    sel.innerHTML = '<option value="">none: use LINZ 1 m DEM if it exists</option>' +
-      d.datasets.map((r) => `<option value="${r.dataset}">${r.dataset} ${r.dates}</option>`).join("");
-    if (d.datasets.length) sel.selectedIndex = 1;
-    msg(d.datasets.length ? `${d.datasets.length} lidar dataset(s) overlap; tiles are checked at build.`
-                          : "No lidar found on OpenTopography here.", d.datasets.length ? "ok" : "");
-  } catch (e) { sel.innerHTML = '<option value="">lookup failed</option>'; msg(e.message, "err"); }
+    await ensureDeclination(pointCentre.lat, pointCentre.lng);
+    const f = await api("/api/frame", {
+      lat: pointCentre.lat, lon: pointCentre.lng, scale: +$("scale").value, paper: $("paper").value,
+      landscape: $("landscape").value === "1", width_mm: +$("width_mm").value || null,
+      height_mm: +$("height_mm").value || null, declination: +$("declination").value,
+    });
+    drawFrame(f.ring);
+    const [w, h] = f.frame_mm, [gw, gh] = f.ground_m;
+    $("stats").innerHTML =
+      `<dt>Frame</dt><dd>${w.toFixed(0)} × ${h.toFixed(0)} mm</dd>` +
+      `<dt>Ground</dt><dd>${gw} × ${gh} m (${(gw * gh / 1e6).toFixed(2)} km²)</dd>` +
+      `<dt>Rotation</dt><dd>${f.grivation_deg.toFixed(2)}°</dd>` +
+      `<dt>NZTM bbox</dt><dd>${f.bbox.join(", ")}</dd>`;
+    current = { bbox: f.bbox, centre: [pointCentre.lat, pointCentre.lng],
+                note: `${w.toFixed(0)} x ${h.toFixed(0)} mm at 1:${$("scale").value}, centre NZTM ${f.centre_nztm.join(", ")}.` };
+    $("save").disabled = false;
+    msg("");
+    lidar(f.bbox);
+  } catch (e) { msg(e.message, "err"); }
 }
+map.on("click", (e) => {
+  if (mode !== "point") return;
+  pointCentre = e.latlng;
+  framePoint();
+});
 
-map.on("click", (e) => { centre = e.latlng; update(true); });
-["scale", "paper", "landscape", "width_mm", "height_mm"].forEach((id) => $(id).addEventListener("change", () => update(false)));
-$("declination").addEventListener("change", () => { delete $("declination").dataset.auto; update(false); });
+// ---- shared -----------------------------------------------------------
+function refresh() { if (mode === "draw") fit(); else framePoint(); }
+["scale", "paper", "landscape", "width_mm", "height_mm"].forEach((id) => $(id).addEventListener("change", refresh));
+$("declination").addEventListener("change", () => { delete $("declination").dataset.auto; refresh(); });
+$("mode-draw").onclick = () => setMode("draw");
+$("mode-point").onclick = () => setMode("point");
 $("name").addEventListener("input", () => {
   $("name").value = $("name").value.toLowerCase().replace(/[^a-z0-9-]/g, "-");
 });
 
+async function lidar(bbox) {
+  const key = bbox.map((v) => Math.round(v / 200)).join(",");
+  if (key === lidarFor) return;
+  lidarFor = key;
+  const sel = $("lidar");
+  sel.innerHTML = "<option>checking OpenTopography…</option>";
+  try {
+    const d = await api("/api/lidar", { bbox });
+    sel.innerHTML = '<option value="">none: use LINZ 1 m DEM if it exists</option>' +
+      d.datasets.map((r) => `<option value="${r.dataset}">${r.dataset} ${r.dates}</option>`).join("");
+    if (d.datasets.length) sel.selectedIndex = 1;
+  } catch (e) { sel.innerHTML = '<option value="">lookup failed</option>'; msg(e.message, "err"); }
+}
+
 $("save").onclick = async () => {
-  if (!frame) return;
-  const p = params();
+  if (!current) return;
   try {
     const d = await api("/api/save", {
       name: $("name").value, title: $("title").value, map: "sprint",
-      scale: p.scale, paper: p.paper, bbox: frame.bbox, declination: p.declination,
-      contour_interval_m: +$("contour").value, lidar_dataset: $("lidar").value,
-      council: $("council").value, private_land: $("private_land").checked,
-      overwrite: $("overwrite").checked,
-      frame_note: `${frame.frame_mm[0].toFixed(0)} x ${frame.frame_mm[1].toFixed(0)} mm at 1:${p.scale}, centre NZTM ${frame.centre_nztm.join(", ")}.`,
-      date_note: new Date().toISOString().slice(0, 10),
+      scale: +$("scale").value, paper: $("paper").value, bbox: current.bbox,
+      declination: +$("declination").value, contour_interval_m: +$("contour").value,
+      lidar_dataset: $("lidar").value, council: $("council").value,
+      private_land: $("private_land").checked, overwrite: $("overwrite").checked,
+      frame_note: current.note, date_note: new Date().toISOString().slice(0, 10),
     });
     saved = $("name").value;
     $("build").disabled = false;
@@ -194,7 +348,7 @@ async function loadAreas() {
   areaLayers.clearLayers();
   $("areas").innerHTML = "";
   for (const a of d.areas) {
-    const poly = L.polygon(a.ring, { color: "#1d4ed8", weight: 1, dashArray: "4 4", fillOpacity: 0 })
+    const poly = L.polygon(a.ring, { color: "#64748b", weight: 1, dashArray: "4 4", fillOpacity: 0, interactive: true })
       .bindTooltip(a.title || a.name).addTo(areaLayers);
     const link = document.createElement("a");
     link.textContent = a.name;
@@ -202,8 +356,12 @@ async function loadAreas() {
     $("areas").append(link);
   }
   const sel = $("council");
+  const keep = sel.value;
   sel.innerHTML = '<option value="">none</option>' + d.councils.map((c) => `<option>${c}</option>`).join("");
+  sel.value = keep;
 }
+
+setMode("draw");
 loadAreas().catch((e) => msg(e.message, "err"));
 </script>
 </body>

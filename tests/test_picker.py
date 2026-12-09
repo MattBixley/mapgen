@@ -17,7 +17,7 @@ from mapgen.fetch.declination import parse_declination
 from mapgen.omap.georef import georef_for_area
 from mapgen.omap.surround import frame_polygon
 from mapgen.web import picker
-from mapgen.web.picker import BuildJob, PickerHandler, area_yaml, frame_for, make_server
+from mapgen.web.picker import BuildJob, PickerHandler, area_yaml, fit_for, frame_for, make_server
 
 CAMPUS = {"lat": -45.8665, "lon": 170.5135, "scale": 4000, "paper": "A3", "declination": 26.41}
 
@@ -105,6 +105,8 @@ def test_server_endpoints(server: str, tmp_path: Path) -> None:
     code, data = _call(server + "/api/areas")
     assert [a["name"] for a in data["areas"]] == ["a"] and "dcc" in data["councils"]
     assert _call(server + "/api/declination", {"lat": -45, "lon": 170})[1] == {"declination": 26.4}
+    code, fitted = _call(server + "/api/fit", {**DRAWN, "paper": "A3"})
+    assert code == 200 and len(fitted["ring"]) == 4 and "Draw rectangle" in page
     code, frame = _call(server + "/api/frame", CAMPUS)
     assert code == 200 and len(frame["ring"]) == 4
     assert _call(server + "/api/lidar", {"bbox": frame["bbox"]})[1]["datasets"][0]["dataset"]
@@ -127,3 +129,29 @@ def test_build_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     job.proc.wait(timeout=120)
     status = job.status()
     assert status["state"] == "failed" and status["area"] == "nowhere"
+
+
+DRAWN = {"south": -45.870, "west": 170.505, "north": -45.863, "east": 170.520, "declination": 26.41}
+
+
+def test_fit_drawn_rectangle_matches_build() -> None:
+    f = fit_for({**DRAWN, "scale": 4000, "paper": "A3"})
+    w, h = f["size_m"]
+    assert 1100 < w < 1250 and 700 < h < 850  # ~0.015 deg lon x 0.007 deg lat at 45.9 S
+    area = area_from_dict({"name": "x", "bbox": f["bbox"], "declination_deg": 26.41})
+    built = frame_polygon(area, georef_for_area(area))
+    shown = Polygon([picker._TO_NZTM.transform(lon, lat) for lat, lon in f["ring"]])
+    assert built.symmetric_difference(shown).area < 0.002 * built.area
+    # A rotated ~1.2 x 0.8 km box needs more than A3 at 1:4000; A2 or 1:5000 fits.
+    assert f["fits"] is False and f["needed_scale"] > 4000
+    assert f["scale_for_paper"]["A2"] == 4000 and f["scale_for_paper"]["A4"] >= 7500
+
+
+def test_fit_small_area_fits_and_bad_input() -> None:
+    small = {**DRAWN, "north": -45.8685, "east": 170.508}
+    f = fit_for({**small, "scale": 4000, "paper": "A4"})
+    assert f["fits"] is True and f["scale_for_paper"]["A4"] == 3000
+    with pytest.raises(ValueError, match="rectangle"):
+        fit_for({**DRAWN, "north": DRAWN["south"]})
+    with pytest.raises(ValueError, match="paper"):
+        fit_for({**DRAWN, "paper": "B5"})
