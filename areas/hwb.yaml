@@ -1,0 +1,17 @@
+# hwb: made with `mapgen pick`.
+# Paper frame drawn area 400 x 329 m; frame 125 x 116 mm at 1:4000.
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-08.
+name: "hwb"
+title: "hwb"
+map: "sprint"
+scale: 4000
+paper: "A4"
+crs: "EPSG:2193"
+bbox: [1402990, 4918587, 1403390, 4918916]
+buffer_m: 100.0
+contour_interval_m: 2.5
+declination_deg: 26.39
+private_land: true
+lidar:
+  source: "opentopography"
+  dataset: "NZ21_OtagoCC"

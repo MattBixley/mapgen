@@ -5,7 +5,8 @@ practice: don't map private yards). Lots come from LINZ NZ Property
 Boundaries: private titles of house-lot size inside residential land,
 excluding public land (reserves, school/hospital/university grounds, parks,
 car parks). Adjacent lots merge into continuous blocks; buildings are drawn
-on top and yard detail is removed by the 520 cleanup step.
+on top and yard detail is removed by the 520 cleanup step, except green
+vegetation, which stays in the draft for the field check.
 """
 
 from __future__ import annotations

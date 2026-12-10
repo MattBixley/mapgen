@@ -128,9 +128,15 @@ def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]
 
 NO_ENTRY = "520"
 # Kept inside 520 (IOF sprint best practice): big buildings, railways, big
-# water, prominent trees, and terrain. Everything else there is left out.
-KEEP_IN_NO_ENTRY = frozenset(
-    {"520", "521", "509.1", "509.2", "301", "302", "417", "101", "102", "201", "601", "900"}
+# water, prominent trees, and terrain. Green vegetation is kept too, so the
+# draft shows both and the field check decides which stays. Everything else
+# there is left out.
+GREENS = frozenset({"406", "408", "410"})
+KEEP_IN_NO_ENTRY = (
+    frozenset(
+        {"520", "521", "509.1", "509.2", "301", "302", "417", "101", "102", "201", "601", "900"}
+    )
+    | GREENS
 )
 
 

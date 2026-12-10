@@ -11,16 +11,19 @@ The shades become the green gradient: 406 slow running, 408 walk, 410
 impassable. Each level is taken cumulatively (everything at least that
 dense), sieved, vectorised and smoothed with round buffers (opening then
 closing), then cut out of the level below so the areas nest without
-overlap. In town, cars, walls and fences also return 0.9-2 m hits, so
-green is kept only where the landcover classes say canopy or shrub.
+overlap. In town, cars, walls and fences also return 0.9-2 m hits; pass
+``landcover`` to keep green only where the landcover classes say canopy or
+shrub. The build passes none, so the draft shows all of pullauta's green.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import numpy.typing as npt
+import pandas as pd
 import rasterio
 from affine import Affine
 from rasterio.enums import Resampling
@@ -114,4 +117,74 @@ def pullauta_greens(bitmap: Path, pgw: Path, landcover: Path | None = None) -> l
             for part in _polygons(own):
                 tags = {"source": "pullauta", "class": symbol, "area_m2": f"{part.area:.0f}"}
                 out.append(MapFeature(symbol, part, tags, [FLAG]))
+    return out
+
+
+# Runnability levels written as shapefiles, light to dark. Codes 0 white,
+# 1 yellow, 2-8 green shades; greens are cumulative (at least that dense).
+LEVEL_NAMES: dict[str, str] = {
+    "401": "open land",
+    "405": "forest, easy running",
+    "406": "slow running",
+    "408": "walk",
+    "410": "impassable",
+}
+GREEN_SYMBOLS = ("406", "408", "410")
+
+
+def vegetation_levels(bitmap: Path, pgw: Path) -> dict[str, list[BaseGeometry]]:
+    """Pullauta's vegetation as non-overlapping 401/405/406/408/410 polygons.
+
+    No landcover mask: the levels match pullauta's vegetation.png. Each level
+    is smoothed like pullauta_greens, then the denser levels are cut out of it.
+    """
+    codes = _read_bitmap(bitmap)
+    transform = read_world_file(pgw)
+    lo = dict(GREEN_LEVELS)
+    raw = {
+        "401": unary_union(_smooth(codes == 1, transform)),
+        "405": unary_union(_smooth(codes == 0, transform)),
+        **{s: unary_union(_smooth(codes >= lo[s], transform)) for s in GREEN_SYMBOLS},
+    }
+    cut = {
+        "401": raw["401"].difference(raw["406"]).difference(raw["405"]),
+        "405": raw["405"].difference(raw["406"]),
+        "406": raw["406"].difference(raw["408"]),
+        "408": raw["408"].difference(raw["410"]),
+        "410": raw["410"],
+    }
+    return {s: _polygons(g) for s, g in cut.items()}
+
+
+def write_level_shapefiles(levels: dict[str, list[BaseGeometry]], folder: Path) -> Path:
+    """One <symbol>.shp per level plus vegetation_levels.shp with all of them (NZTM)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    frames = []
+    for symbol, polys in levels.items():
+        frame = gpd.GeoDataFrame(
+            {
+                "symbol": [symbol] * len(polys),
+                "level": [LEVEL_NAMES[symbol]] * len(polys),
+                "area_m2": [round(p.area) for p in polys],
+            },
+            geometry=list(polys),
+            crs=NZTM,
+        )
+        frame.to_file(folder / f"{symbol}.shp")
+        frames.append(frame)
+    all_levels = gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs=NZTM)
+    all_levels.to_file(folder / "vegetation_levels.shp")
+    return folder
+
+
+def greens_from_shapefiles(folder: Path) -> list[MapFeature]:
+    """The 406/408/410 areas from write_level_shapefiles, as map features."""
+    out: list[MapFeature] = []
+    for symbol in GREEN_SYMBOLS:
+        path = folder / f"{symbol}.shp"
+        if not path.exists():
+            continue
+        for geom in gpd.read_file(path).geometry:
+            tags = {"source": "pullauta", "class": symbol, "area_m2": f"{geom.area:.0f}"}
+            out.append(MapFeature(symbol, geom, tags, [FLAG]))
     return out

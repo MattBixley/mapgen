@@ -45,7 +45,11 @@ from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.landcover import derive_landcover
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.pullauta import run_pullauta
-from mapgen.terrain.pullauta_vege import pullauta_greens
+from mapgen.terrain.pullauta_vege import (
+    greens_from_shapefiles,
+    vegetation_levels,
+    write_level_shapefiles,
+)
 from mapgen.terrain.rasters import hillshade, local_relief, steepness
 from mapgen.tools import TOOLS, locate
 
@@ -379,8 +383,12 @@ def build(
     landcover = src.landcover
     greens: list[MapFeature] = []
     if src.vege_bitmap is not None and src.vege_pgw is not None:
-        greens = pullauta_greens(src.vege_bitmap, src.vege_pgw, src.landcover_tif)
-        log.info("pullauta vegetation: %d green areas", len(greens))
+        # Pullauta vegetation -> level shapefiles (no landcover mask); the
+        # map greens are read back from them, so the .omap matches the .shp.
+        levels = vegetation_levels(src.vege_bitmap, src.vege_pgw)
+        shp_dir = write_level_shapefiles(levels, ws.output / "vegetation")
+        greens = greens_from_shapefiles(shp_dir)
+        log.info("pullauta vegetation: %d green areas -> %s", len(greens), shp_dir)
         # Lidar undergrowth density replaces the landcover shrub patches.
         landcover = [f for f in landcover if f.symbol != "408"]
     features = merge_landcover(features, landcover)

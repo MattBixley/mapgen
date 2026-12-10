@@ -27,7 +27,9 @@ import rasterio
 from rasterio.features import geometry_mask
 from rasterio.io import DatasetReader
 from rasterio.windows import from_bounds
-from shapely import STRtree, clip_by_rect
+from shapely import STRtree, clip_by_rect, get_parts
+from shapely.errors import GEOSException
+from shapely.geometry import box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -78,6 +80,20 @@ def _dominant_class(piece: BaseGeometry, src: DatasetReader | None) -> int:
     return int(np.bincount(values).argmax())
 
 
+def _clip(geom: BaseGeometry, rect: tuple[float, float, float, float]) -> BaseGeometry:
+    """Fast rectangle clip; exact intersection where GEOS's clip fails.
+
+    clip_by_rect can raise on valid polygons whose edges nearly touch inside
+    the box (a collapsed 3-point ring); intersection handles them. Only the
+    polygon parts are kept, as a collection has no boundary.
+    """
+    try:
+        return clip_by_rect(geom, *rect)
+    except GEOSException:
+        cut = geom.intersection(box(*rect))
+        return unary_union([p for p in get_parts(cut) if p.geom_type.endswith("Polygon")])
+
+
 def _assign(
     pieces: list[BaseGeometry],
     features: list[MapFeature],
@@ -97,7 +113,7 @@ def _assign(
         rect = piece.buffer(2 * NEIGHBOUR_TOUCH_M).bounds
         for j in tree.query(piece, predicate="dwithin", distance=NEIGHBOUR_TOUCH_M):
             idx = absorbers[int(j)]
-            near = clip_by_rect(features[idx].geometry, *rect)
+            near = _clip(features[idx].geometry, rect)
             shared = zone.intersection(near.boundary).length
             if shared > best_len:
                 best, best_len = idx, shared

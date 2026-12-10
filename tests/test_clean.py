@@ -162,3 +162,12 @@ def test_lidar_edge_lines_kept_within_two_metres() -> None:
     osm_near = f("515", LineString([(0, 1.5), (20, 1.5)]))
     deep = MapFeature("515", LineString([(2, 10), (18, 10)]), {"source": "lidar"})
     assert simplify_no_entry([lot, near, osm_near, deep]) == [lot, near]
+
+
+def test_simplify_no_entry_keeps_greens() -> None:
+    from mapgen.features.clean import simplify_no_entry
+
+    lot = f("520", box(0, 0, 10, 10))
+    greens = [f(s, box(1, 1, 9, 9)) for s in ("406", "408", "410")]
+    lawn = f("401", box(1, 1, 9, 9))
+    assert simplify_no_entry([lot, *greens, lawn]) == [lot, *greens]
