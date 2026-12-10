@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 import rasterio
 from rasterio.transform import from_origin
 from shapely.geometry import box
@@ -56,3 +57,22 @@ def test_large_gap_without_landcover_is_left_white() -> None:
     frame = box(0, 0, 100, 100)
     out, rep = fill_gaps([MapFeature("520", box(0, 0, 50, 100))], frame)
     assert rep.left_m2 == 5000 and len(out) == 1 and out[0].geometry.area == 5000
+
+
+def test_clip_falls_back_when_geos_clip_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    from shapely.errors import GEOSException
+    from shapely.geometry import MultiPolygon
+    from shapely.geometry import box as rect
+
+    from mapgen.features import gaps
+
+    def broken(*_args: object) -> None:
+        raise GEOSException("Invalid number of points in LinearRing found 3")
+
+    monkeypatch.setattr(gaps, "clip_by_rect", broken)
+    out = gaps._clip(rect(0, 0, 10, 10), (5.0, 5.0, 15.0, 15.0))
+    assert out.equals(rect(5, 5, 10, 10))
+    # A part touching the box edge leaves a line: only the polygon is kept.
+    two = MultiPolygon([rect(0, 0, 10, 10), rect(20, 0, 30, 10)])
+    out = gaps._clip(two, (5.0, 0.0, 20.0, 10.0))
+    assert out.equals(rect(5, 0, 10, 10)) and out.boundary is not None
