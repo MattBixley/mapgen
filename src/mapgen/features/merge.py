@@ -72,8 +72,10 @@ def merge_landcover(
     return out
 
 
-# Green vegetation never covers these: buildings, no-entry, water, paved areas.
-GREEN_BLOCKERS = frozenset({"521", "522", "520", "301", "302", "714"})
+# Green vegetation never covers these: buildings, water, paved areas. Not 520:
+# green stays under private land in the draft so the field check can choose.
+FOREST = "405"
+GREEN_BLOCKERS = frozenset({"521", "522", "301", "302", "714"})
 
 
 def _blocks_green(f: MapFeature) -> bool:
@@ -83,16 +85,33 @@ def _blocks_green(f: MapFeature) -> bool:
 def add_greens(
     mapped: list[MapFeature], greens: list[MapFeature], *, min_area_m2: float = MIN_FILL_AREA_M2
 ) -> list[MapFeature]:
-    """Add green vegetation areas, cut out of buildings, 520, water and paved areas.
+    """Add green vegetation areas, cut out of buildings, water and paved areas.
 
-    Greens may overlap open land and forest: green is drawn above them.
+    Greens may overlap open land (green is drawn above it); forest (405) is
+    cut where green lies, as its white fill is drawn above green.
     """
     blockers = [f.geometry for f in mapped if _blocks_green(f)]
     blocked = unary_union(blockers) if blockers else None
-    out = list(mapped)
+    out = []
+    added = []
     for f in greens:
         rest = f.geometry.difference(blocked) if blocked is not None else f.geometry
         for part in _parts(rest):
             if part.geom_type == "Polygon" and part.area >= min_area_m2:
+                added.append(MapFeature(f.symbol, part, dict(f.tags), list(f.flags)))
+    # 405 is filled with "white over green", drawn above the greens: cut it
+    # where there is green so the green shows.
+    green = unary_union([g.geometry for g in added]) if added else None
+    for f in mapped:
+        if (
+            f.symbol != FOREST
+            or green is None
+            or not _is_area(f)
+            or not f.geometry.intersects(green)
+        ):
+            out.append(f)
+            continue
+        for part in _parts(f.geometry.difference(green)):
+            if part.geom_type == "Polygon" and part.area >= min_area_m2:
                 out.append(MapFeature(f.symbol, part, dict(f.tags), list(f.flags)))
-    return out
+    return out + added

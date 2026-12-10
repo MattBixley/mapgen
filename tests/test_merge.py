@@ -52,3 +52,18 @@ def test_greens_cut_out_of_buildings_and_paved() -> None:
     out = add_greens(mapped, [green])
     assert len(out) == 4 and out[3].geometry.equals(box(20, 0, 30, 10))
     assert out[3].flags == ["f"] and add_greens([], [green])[0].geometry.area == 300
+
+
+def test_greens_overlap_private_land() -> None:
+    lot = MapFeature("520", box(0, 0, 10, 10))
+    green = MapFeature("406", box(0, 0, 10, 10), {"source": "pullauta"})
+    out = add_greens([lot], [green])
+    assert [x.symbol for x in out] == ["520", "406"] and out[1].geometry.area == 100
+
+
+def test_forest_cut_where_green() -> None:
+    forest = MapFeature("405", box(0, 0, 30, 10), {"source": "osm"})
+    green = MapFeature("408", box(0, 0, 10, 10), {"source": "pullauta"})
+    out = add_greens([forest], [green])
+    assert [x.symbol for x in out] == ["405", "408"]
+    assert out[0].geometry.equals(box(10, 0, 30, 10)) and out[1].geometry.area == 100

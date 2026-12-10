@@ -75,3 +75,26 @@ def test_landcover_mask_keeps_green_only_on_vegetation(tmp_path: Path) -> None:
         dst.write(classes, 1)
     feats = pullauta_greens(png, pgw, lc)
     assert feats and all(f.geometry.bounds[2] <= 1036 for f in feats)
+
+
+def test_vegetation_levels_shapefiles_round_trip(tmp_path: Path) -> None:
+    from mapgen.terrain.pullauta_vege import (
+        greens_from_shapefiles,
+        vegetation_levels,
+        write_level_shapefiles,
+    )
+
+    png, pgw = _bitmap(tmp_path, _codes())
+    levels = vegetation_levels(png, pgw)
+    assert set(levels) == {"401", "405", "406", "408", "410"}
+    assert all(levels[s] for s in levels)
+    # Levels don't overlap: total area equals the union's area.
+    from shapely.ops import unary_union
+
+    every = [p for polys in levels.values() for p in polys]
+    assert abs(sum(p.area for p in every) - unary_union(every).area) < 1.0
+    folder = write_level_shapefiles(levels, tmp_path / "vegetation")
+    assert (folder / "vegetation_levels.shp").exists()
+    greens = greens_from_shapefiles(folder)
+    assert sorted({g.symbol for g in greens}) == ["406", "408", "410"]
+    assert all(g.tags["source"] == "pullauta" for g in greens)
