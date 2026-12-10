@@ -1,0 +1,18 @@
+# bethunes: made with `mapgen pick`.
+# Paper frame drawn area 997 x 1350 m; frame 147 x 164 mm at 1:10000.
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-10.
+name: "bethunes"
+title: "bethunes"
+map: "sprint"
+scale: 10000
+paper: "A4"
+crs: "EPSG:2193"
+bbox: [1409558, 4920935, 1410555, 4922285]
+buffer_m: 100.0
+contour_interval_m: 5.0
+declination_deg: 26.39
+private_land: true
+council: "dcc"
+lidar:
+  source: "opentopography"
+  dataset: "NZ21_OtagoCC"
