@@ -1,0 +1,18 @@
+# mac: made with `mapgen pick`.
+# Paper frame drawn area 686 x 1225 m; frame 275 x 348 mm at 1:4000.
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-14.
+name: "mac"
+title: "mac"
+map: "sprint"
+scale: 4000
+paper: "A3"
+crs: "EPSG:2193"
+bbox: [1293579, 5044210, 1294265, 5045435]
+buffer_m: 100.0
+contour_interval_m: 2.5
+declination_deg: 25.07
+council: "qldc"
+private_land: true
+lidar:
+  source: "opentopography"
+  dataset: "NZ22_Wanaka"
