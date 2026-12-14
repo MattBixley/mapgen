@@ -145,11 +145,12 @@ def steep_rock(
             out.append(MapFeature("206", poly.simplify(cell / 2), tags, [OUTCROP_FLAG]))
     faces = keep & ~dilate(wide, 1)
     lines = [ln.simplify(cell / 2) for ln in trace(zhang_suen(faces), t)]
-    existing = _edge_zone(mapped or [], p.duplicate_m)
+    edges = _edges(mapped or [])
+    tree = STRtree(edges) if edges else None
     for line in lines:
         if line.length < p.min_line_m:
             continue
-        if existing is not None and line.intersection(existing).length > 0.5 * line.length:
+        if tree is not None and _along_edges(line, edges, tree, p.duplicate_m):
             continue
         out.append(MapFeature("202", line, {"source": SOURCE}, [FACE_FLAG]))
     log.info(
@@ -159,10 +160,25 @@ def steep_rock(
     return _away_from_buildings(out, mapped or [], p.building_clear_m)
 
 
-def _edge_zone(mapped: list[MapFeature], distance: float) -> BaseGeometry | None:
+def _edges(mapped: list[MapFeature]) -> list[BaseGeometry]:
+    """Existing cliffs, walls and building outlines a rock face may duplicate."""
     edges = [f.geometry for f in mapped if f.symbol in EXISTING_EDGES]
-    edges += [f.geometry.boundary for f in mapped if f.symbol == "521"]
-    return unary_union(edges).buffer(distance) if edges else None
+    return edges + [f.geometry.boundary for f in mapped if f.symbol == "521"]
+
+
+def _along_edges(
+    line: BaseGeometry, edges: list[BaseGeometry], tree: STRtree, distance: float
+) -> bool:
+    """More than half the line lies within ``distance`` of an existing edge.
+
+    Only the edges near this line are buffered and joined: one zone around
+    every building and wall of a suburb took 14 minutes on bayfield.
+    """
+    near = tree.query(line, predicate="dwithin", distance=distance)
+    if not len(near):
+        return False
+    zone = unary_union([edges[int(i)] for i in near]).buffer(distance)
+    return bool(line.intersection(zone).length > 0.5 * line.length)
 
 
 def _away_from_buildings(
