@@ -222,9 +222,9 @@ def uses_lidar(area: Area, lidar: bool) -> bool:
 
 # Forest maps: pullauta green shade limits (white + 406/408/410 from bit codes
 # 2/3/4). Lower than the sprint ini's 0.27|0.81|1.89, which left bethunes too
-# white; 0.2 and 0.5 match the 7-shade ini that bethunes was first drawn with,
-# 1.3 shows more fight than its 2.6 (user, 2026-12-15).
-FOREST_GREENSHADES = "0.2|0.5|1.3"
+# white; 0.15 and 0.4 give more slow run and walk than the 7-shade ini's 0.2 and 0.5,
+# 2.0 keeps fight below its 2.6; 0.2|0.5|1.3 made fight too heavy (2026-12-15).
+FOREST_GREENSHADES = "0.15|0.4|2.0"
 
 
 def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -> Path:
