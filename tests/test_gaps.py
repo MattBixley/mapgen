@@ -133,3 +133,16 @@ def test_clip_falls_back_when_geos_clip_fails(monkeypatch: pytest.MonkeyPatch) -
     two = MultiPolygon([rect(0, 0, 10, 10), rect(20, 0, 30, 10)])
     out = gaps._clip(two, (5.0, 0.0, 20.0, 10.0))
     assert out.equals(rect(5, 0, 10, 10)) and out.boundary is not None
+
+
+def test_clip_keeps_only_polygons(monkeypatch: pytest.MonkeyPatch) -> None:
+    """otago-campus: clip_by_rect returned a GeometryCollection with a line,
+    whose .boundary is None, and gap fill crashed on .length."""
+    from shapely.geometry import GeometryCollection, LineString, box
+
+    from mapgen.features import gaps
+
+    mixed = GeometryCollection([box(0, 0, 1, 1), LineString([(1, 0), (1, 5)])])
+    monkeypatch.setattr(gaps, "clip_by_rect", lambda g, *r: mixed)
+    out = gaps._clip(box(0, 0, 5, 5), (0, 0, 1, 1))
+    assert out.geom_type == "Polygon" and out.boundary is not None

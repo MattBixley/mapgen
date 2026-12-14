@@ -97,10 +97,14 @@ def _clip(geom: BaseGeometry, rect: tuple[float, float, float, float]) -> BaseGe
     polygon parts are kept, as a collection has no boundary.
     """
     try:
-        return clip_by_rect(geom, *rect)
+        cut = clip_by_rect(geom, *rect)
     except GEOSException:
         cut = geom.intersection(box(*rect))
-        return unary_union([p for p in get_parts(cut) if p.geom_type.endswith("Polygon")])
+    if cut.geom_type in ("Polygon", "MultiPolygon"):
+        return cut
+    # clip_by_rect can also return a collection with line parts (an edge lying
+    # on the box side): keep the polygons, a collection's boundary is None.
+    return unary_union([p for p in get_parts(cut) if p.geom_type.endswith("Polygon")])
 
 
 @dataclass(frozen=True)
