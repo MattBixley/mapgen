@@ -18,7 +18,7 @@ import threading
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import requests
 from pyproj import Transformer
@@ -144,11 +144,26 @@ def fit_for(req: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def valid_name(name: object) -> str:
+    """An area name safe as a file name and a CLI argument (no paths, no options)."""
+    text = str(name)
+    if not NAME_RE.fullmatch(text):
+        raise ValueError("name: lowercase letters, digits and dashes (2-41 characters)")
+    return text
+
+
+def _one_line(value: object, limit: int = 200) -> str:
+    """Free text for a YAML comment or value: no line breaks or control characters."""
+    return "".join(c if c.isprintable() else " " for c in str(value))[:limit].strip()
+
+
 def area_yaml(req: dict[str, Any]) -> str:
     """areas/<name>.yaml text; validates by parsing it back into an Area."""
-    name = str(req["name"])
-    if not NAME_RE.match(name):
-        raise ValueError("name: lowercase letters, digits and dashes (2-41 characters)")
+    name = valid_name(req["name"])
+    req = {
+        **req,
+        **{k: _one_line(req[k]) for k in ("title", "frame_note", "date_note") if k in req},
+    }
     data: dict[str, Any] = {
         "name": name,
         "title": str(req.get("title") or name),
@@ -226,6 +241,12 @@ def councils(folder: Path = Path("config/council")) -> list[str]:
     return sorted(p.stem for p in folder.glob("*.yaml"))
 
 
+def _redact(text: str) -> str:
+    """Remove the LINZ Basemaps key from text bound for a log or the page."""
+    key = os.environ.get("LINZ_BASEMAPS_KEY", "")
+    return text.replace(key, "<key>") if key else text
+
+
 @dataclass
 class BuildJob:
     """One background `mapgen build` at a time; log in output/<area>/build.log."""
@@ -235,7 +256,10 @@ class BuildJob:
     area: str = ""
     lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def start(self, area: str, lidar: bool) -> None:
+    def start(self, area: str, lidar: bool, areas_dir: Path = Path("areas")) -> None:
+        area = valid_name(area)
+        if not (areas_dir / f"{area}.yaml").is_file():
+            raise ValueError(f"no saved area {area!r}: save it first")
         with self.lock:
             if self.proc is not None and self.proc.poll() is None:
                 raise RuntimeError(f"a build of {self.area} is still running")
@@ -278,7 +302,22 @@ class PickerHandler(BaseHTTPRequestHandler):
     def _json(self, data: Any, code: int = 200) -> None:
         self._send(code, json.dumps(data).encode())
 
+    def _local_request(self) -> bool:
+        """Only this page may use the API: blocks DNS rebinding (Host) and
+        cross-site requests (Origin, and JSON content type, which a plain
+        cross-site form cannot send without a CORS preflight we never answer).
+        """
+        port = cast("tuple[str, int]", self.server.server_address)[1]
+        allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if self.headers.get("Host", "") not in allowed:
+            return False
+        origin = self.headers.get("Origin")
+        return origin is None or origin in {f"http://{h}" for h in allowed}
+
     def _body(self) -> dict[str, Any]:
+        ctype = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            raise ValueError("expected Content-Type: application/json")
         n = int(self.headers.get("Content-Length") or 0)
         data = json.loads(self.rfile.read(n) or b"{}")
         if not isinstance(data, dict):
@@ -287,6 +326,9 @@ class PickerHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = self.path.partition("?")[0]
+        if not self._local_request():
+            self._json({"error": "forbidden"}, 403)
+            return
         try:
             if path in ("/", "/index.html"):
                 self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
@@ -299,10 +341,13 @@ class PickerHandler(BaseHTTPRequestHandler):
             else:
                 self._json({"error": "not found"}, 404)
         except Exception as err:  # report to the page; the server keeps running
-            log.warning("GET %s failed: %s", path, err)
-            self._json({"error": str(err)}, 500)
+            log.warning("GET %s failed: %s", path, _redact(str(err)))
+            self._json({"error": _redact(str(err))}, 500)
 
     def do_POST(self) -> None:
+        if not self._local_request():
+            self._json({"error": "forbidden"}, 403)
+            return
         try:
             req = self._body()
             if self.path == "/api/frame":
@@ -318,19 +363,19 @@ class PickerHandler(BaseHTTPRequestHandler):
             elif self.path == "/api/save":
                 self._json({"path": str(self._save(req))})
             elif self.path == "/api/build":
-                self.job.start(str(req["name"]), bool(req.get("lidar", True)))
+                self.job.start(req["name"], bool(req.get("lidar", True)), self.areas_dir)
                 self._json(self.job.status())
             else:
                 self._json({"error": "not found"}, 404)
         except (ValueError, KeyError, TypeError, RuntimeError, FileExistsError) as err:
-            self._json({"error": str(err)}, 400)
+            self._json({"error": _redact(str(err))}, 400)
         except Exception as err:  # network errors etc.
-            log.warning("POST %s failed: %s", self.path, err)
-            self._json({"error": str(err)}, 502)
+            log.warning("POST %s failed: %s", self.path, _redact(str(err)))
+            self._json({"error": _redact(str(err))}, 502)
 
     def _save(self, req: dict[str, Any]) -> Path:
         text = area_yaml(req)
-        path = self.areas_dir / f"{req['name']}.yaml"
+        path = self.areas_dir / f"{valid_name(req['name'])}.yaml"
         if path.exists() and not req.get("overwrite"):
             raise FileExistsError(f"{path} exists; tick 'overwrite' to replace it")
         self.areas_dir.mkdir(parents=True, exist_ok=True)
@@ -342,7 +387,15 @@ class PickerHandler(BaseHTTPRequestHandler):
         if not key:
             self._json({"error": "LINZ_BASEMAPS_KEY not set"}, 404)
             return
-        resp = self.http.get(BASEMAPS_URL.format(z=z, x=x, y=y), params={"api": key}, timeout=30)
+        try:
+            resp = self.http.get(
+                BASEMAPS_URL.format(z=z, x=x, y=y), params={"api": key}, timeout=30
+            )
+        except requests.RequestException as err:
+            # The error text holds the request URL, key included: never pass it on.
+            log.warning("basemaps tile %s/%s/%s failed: %s", z, x, y, type(err).__name__)
+            self._json({"error": "basemaps unreachable"}, 502)
+            return
         if resp.status_code != 200:
             self._json({"error": f"basemaps {resp.status_code}"}, resp.status_code)
             return

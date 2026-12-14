@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import requests
 import yaml
 from shapely.geometry import Polygon
 
@@ -124,13 +125,22 @@ def test_server_endpoints(server: str, tmp_path: Path) -> None:
 def test_build_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     job = BuildJob()
-    job.start("nowhere", lidar=False)  # a build of a missing area fails quickly
+    with pytest.raises(ValueError, match="name"):
+        job.start("../../etc", lidar=False)
+    with pytest.raises(ValueError, match="name"):
+        job.start("--help", lidar=False)
+    with pytest.raises(ValueError, match="save it first"):
+        job.start("nowhere", lidar=False)
+    (tmp_path / "areas").mkdir()
+    (tmp_path / "areas" / "nowhere.yaml").write_text("name: nowhere\n")  # invalid area
+    job.start("nowhere", lidar=False)  # a build of a bad area fails quickly
     assert job.proc is not None
     job.proc.wait(timeout=120)
     status = job.status()
     assert status["state"] == "failed" and status["area"] == "nowhere"
 
 
+SAVE: dict[str, Any] = {"name": "ab", "bbox": [0, 0, 1, 1], "declination": 1}
 DRAWN = {"south": -45.870, "west": 170.505, "north": -45.863, "east": 170.520, "declination": 26.41}
 
 
@@ -155,3 +165,48 @@ def test_fit_small_area_fits_and_bad_input() -> None:
         fit_for({**DRAWN, "north": DRAWN["south"]})
     with pytest.raises(ValueError, match="paper"):
         fit_for({**DRAWN, "paper": "B5"})
+
+
+def test_server_rejects_cross_site_requests(server: str) -> None:
+    """Other web pages must not drive the API (CSRF / DNS rebinding)."""
+    body = json.dumps({"name": "evil", "bbox": [0, 0, 1, 1], "declination": 0}).encode()
+
+    def post(headers: dict[str, str]) -> int:
+        req = urllib.request.Request(server + "/api/save", data=body, headers=headers)
+        try:
+            with urllib.request.urlopen(req) as resp:
+                return int(resp.status)
+        except urllib.error.HTTPError as err:
+            return err.code
+
+    assert post({"Content-Type": "application/json", "Origin": "https://evil.example"}) == 403
+    assert post({"Content-Type": "text/plain"}) == 400  # a plain cross-site form
+    port = server.rsplit(":", 1)[1]
+    assert post({"Content-Type": "application/json", "Host": f"evil.example:{port}"}) == 403
+
+
+def test_yaml_text_cannot_inject_keys() -> None:
+    text = area_yaml({**SAVE, "title": "x\ncouncil: evil", "frame_note": "a\nprivate_land: false"})
+    data = yaml.safe_load(text)
+    assert "evil" not in str(data.get("council")) and data["private_land"] is True
+    with pytest.raises(ValueError, match="name"):
+        area_yaml({**SAVE, "name": "abc\n"})
+
+
+def test_tile_error_hides_key(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    secret = "k" * 24
+    monkeypatch.setenv("LINZ_BASEMAPS_KEY", secret)
+
+    class Boom:
+        def get(self, url: str, params: dict[str, str], timeout: int) -> None:
+            raise requests.ConnectionError(f"failed: {url}?api={params['api']}")
+
+    sent: list[tuple[int, bytes]] = []
+    handler = PickerHandler.__new__(PickerHandler)
+    handler.http = Boom()  # type: ignore[assignment]
+    handler._send = lambda code, body, ctype="application/json": sent.append((code, body))  # type: ignore[method-assign]
+    handler._tile("15", "1", "2")
+    assert sent[0][0] == 502 and secret.encode() not in sent[0][1]
+    assert secret not in caplog.text
