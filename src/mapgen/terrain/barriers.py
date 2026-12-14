@@ -12,7 +12,8 @@ walls/fences per km²; bayfield from OSM: ~0). Two sources:
    from 1.5 m, passable (513.1) below. Walls and fences can't be told apart
    at 1 m, so every line is flagged.
 2. Retaining walls: pullauta's lidar cliffs near buildings are mostly garden
-   and street retaining walls, so small ones become 513.2.
+   and street retaining walls, so small ones become 513.2 (unless they run
+   along a mapped wall or a building outline: then they are duplicates).
 
 Detected lines along roads (parked cars look the same), and lines that
 duplicate mapped barriers, are dropped.
@@ -21,6 +22,7 @@ duplicate mapped barriers, are dropped.
 from __future__ import annotations
 
 import logging
+import math
 from pathlib import Path
 
 import numpy as np
@@ -53,7 +55,11 @@ ROAD_CLEARANCE_M = 5.0  # from a road centreline: parked cars, kerbs
 DUPLICATE_M = 1.5
 NEAR_BUILDING_M = 15.0
 BUILDING, CANOPY, SHRUB = 1, 2, 3
-ROAD_LINES = frozenset({"501.8", "501.9", "501.10", "501.19", "501.20", "509.1", "509.2"})
+# Road and rail centrelines where parked cars and kerbs look like walls
+# (ISSprOM 2019 line symbols; review features.md #12: 501.10 is an area and
+# 501.20 does not exist). Footpaths (501.6/501.7) are left out on purpose:
+# real walls and fences run along them.
+ROAD_LINES = frozenset({"501.8", "501.9", "501.16", "501.17", "501.18", "501.19", "509.1", "509.2"})
 MAPPED_BARRIERS = frozenset({"513.1", "513.2", "515", "516", "518", "410.1"})
 FLAG = "lidar barrier: wall or fence? passable? (height in the height_m tag)"
 HEDGE_FLAG = "lidar hedge: impassable? gaps?"
@@ -171,7 +177,7 @@ def _mean_along(line: BaseGeometry, grid: npt.NDArray[np.float32], transform: Af
     for i in range(n + 1):
         p = line.interpolate(i / n, normalized=True)
         c, r = inv @ (p.x, p.y)
-        ri, ci = int(r), int(c)
+        ri, ci = math.floor(r), math.floor(c)  # int() would truncate -0.5 to 0
         if 0 <= ri < grid.shape[0] and 0 <= ci < grid.shape[1]:
             vals.append(float(grid[ri, ci]))
     return float(np.mean(vals)) if vals else 0.0
@@ -219,11 +225,24 @@ def _is_area(f: MapFeature) -> bool:
 
 
 def cliffs_to_retaining_walls(features: list[MapFeature]) -> list[MapFeature]:
-    """Small lidar cliffs (202) within NEAR_BUILDING_M of a building become 513.2."""
+    """Small lidar cliffs (202) within NEAR_BUILDING_M of a building become 513.2.
+
+    A cliff that runs along a mapped wall, fence or hedge, or along a building
+    outline (eaves, steps at the wall), is dropped instead of converted: it is
+    a duplicate, and as 513.2 it would escape the duplicate-cliff cleanup
+    (review features.md #1).
+    """
     buildings = [f.geometry for f in features if f.symbol == "521"]
     if not buildings:
         return features
     tree = STRtree(buildings)
+    edges = [
+        f.geometry
+        for f in features
+        if f.symbol in MAPPED_BARRIERS and f.tags.get("source") != "terrain"
+    ]
+    edges += [b.boundary for b in buildings]
+    edge_zone = unary_union(edges).buffer(DUPLICATE_M)
     out = []
     for f in features:
         if (
@@ -231,6 +250,8 @@ def cliffs_to_retaining_walls(features: list[MapFeature]) -> list[MapFeature]:
             and f.tags.get("source") == "terrain"
             and len(tree.query(f.geometry, predicate="dwithin", distance=NEAR_BUILDING_M))
         ):
+            if f.geometry.intersection(edge_zone).length > 0.5 * f.geometry.length:
+                continue
             out.append(MapFeature("513.2", f.geometry, dict(f.tags), [RETAINING_FLAG]))
         else:
             out.append(f)

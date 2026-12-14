@@ -71,3 +71,19 @@ def test_cliffs_near_buildings_become_retaining_walls() -> None:
     out = cliffs_to_retaining_walls([house, near, far])
     assert [f.symbol for f in out] == ["521", "513.2", "202"]
     assert cliffs_to_retaining_walls([near]) == [near]
+
+
+def test_cliffs_duplicating_walls_or_building_edges_are_dropped() -> None:
+    house = MapFeature("521", box(0, 0, 10, 10))
+    wall = MapFeature("515", LineString([(0, 14), (10, 14)]), {"source": "osm"})
+    along_wall = MapFeature("202", LineString([(0, 14.5), (10, 14.5)]), {"source": "terrain"})
+    eaves = MapFeature("202", LineString([(0, 10.5), (10, 10.5)]), {"source": "terrain"})
+    out = cliffs_to_retaining_walls([house, wall, along_wall, eaves])
+    assert [f.symbol for f in out] == ["521", "515"]  # review features.md #1
+
+
+def test_road_lines_are_real_line_symbols() -> None:
+    from mapgen.terrain.barriers import ROAD_LINES
+
+    assert "501.10" not in ROAD_LINES and "501.20" not in ROAD_LINES
+    assert {"501.8", "501.19", "509.1"} <= ROAD_LINES
