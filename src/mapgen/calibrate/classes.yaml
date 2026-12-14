@@ -1,0 +1,97 @@
+# Symbol classes for `mapgen calibrate`: ISOM 2017-2 and ISSprOM 2019 codes grouped into a
+# few comparable classes. Codes match a symbol exactly ("406") and its variants ("406.1").
+# A code may contain fnmatch wildcards ("2??"). The first class that matches a code wins;
+# codes that match nothing fall into `fallback`.
+#
+# kind:  area  - area objects fill the cell grid (in `priority` order, higher on top);
+#                line objects of these codes are ignored
+#        line  - line objects (and the outlines of area objects) are drawn as lines
+#        both  - areas fill and lines are drawn
+#        point - not rasterised (counted by `density` only)
+# priority:   drawing order; areas are drawn first, then lines over them.
+# width_mm:   line width on paper; buffered in ground metres at the reference map's scale.
+# line_score: score this class with the buffer-tolerance line F1.
+
+background: forest  # every cell no area covers
+fallback: other
+
+classes:
+  - name: other
+    kind: area
+    priority: 1
+    codes: []
+  - name: forest
+    kind: area
+    priority: 2
+    codes: ["405"]
+  - name: open
+    kind: area
+    priority: 3
+    codes: ["401", "402", "403", "404", "412", "413", "414"]
+  - name: green1
+    kind: area
+    priority: 4
+    codes: ["406", "407"]
+  - name: green2
+    kind: area
+    priority: 5
+    codes: ["408", "409"]
+  - name: green3
+    kind: area
+    priority: 6
+    codes: ["410", "411"]
+  - name: water
+    kind: both
+    priority: 7
+    width_mm: 0.25
+    codes: ["301", "302", "304", "305", "306", "307", "308", "309", "310"]
+  - name: paved
+    kind: area
+    priority: 8
+    codes: ["501"]
+  - name: oob
+    kind: area
+    priority: 9
+    codes: ["520", "709"]
+  - name: building
+    kind: area
+    priority: 10
+    codes: ["521", "522"]
+  - name: contour
+    kind: line
+    priority: 11
+    width_mm: 0.14
+    line_score: true
+    codes: ["101", "102", "103"]
+  - name: passable_line
+    kind: line
+    priority: 12
+    width_mm: 0.25
+    line_score: true
+    codes: ["106", "107", "108", "109", "110", "415", "416", "509", "510", "511", "528"]
+  - name: path
+    kind: line
+    priority: 13
+    width_mm: 0.35
+    line_score: true
+    codes: ["502", "503", "504", "505", "506", "507", "508"]
+  - name: impassable_line
+    kind: line
+    priority: 14
+    width_mm: 0.35
+    line_score: true
+    codes: ["201", "202", "513", "514", "515", "516", "517", "518", "529"]
+
+# Object density per km² of the compared region (as in docs/research/terje_lastools_workflow.md
+# section 7). `counts` count objects of any geometry; `lengths` sum line length in km.
+density:
+  counts:
+    vegetation_areas: ["401", "402", "403", "404", "406", "407", "408", "409", "410", "411"]
+    knolls_depressions: ["111", "112", "113", "114"]
+    rock_points: ["203", "204", "205", "206", "207"]
+    buildings: ["521"]
+    tree_points: ["417", "418", "419"]
+  lengths:
+    walls_fences: ["513", "514", "515", "516", "517", "518"]
+    paths: ["505", "506", "507"]
+    contours: ["101", "102", "103"]
