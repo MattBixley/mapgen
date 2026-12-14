@@ -180,7 +180,8 @@ def file_get(url: str) -> dict[str, Any]:
 def test_nir_scene(area: Area, tmp_path: Path, inputs: dict[str, Path]) -> None:
     _, rgb = scene()
     green = (rgb[1] > rgb[0]) & (rgb[1] > 100)
-    nir_value = np.where(green, 200, 60).astype(np.uint8)  # NDVI ~0.5 vs ~-0.4
+    # NDVI ~0.5 on vegetation, ~0.05 elsewhere (asphalt, roofs: not water).
+    nir_value = np.where(green, 200, np.clip(rgb[0] * 1.1 + 2, 0, 255)).astype(np.uint8)
     catalog = nir_catalog(tmp_path, area, nir_value)
     res, cls = run(area, tmp_path, inputs, nir_getter=file_get, nir_catalog_url=str(catalog))
     assert res.greenness_source.startswith("NDVI (Test 0.25m Near-Infrared)")
@@ -319,3 +320,49 @@ def test_to_features_thresholds() -> None:
     nd = np.array([[np.nan, 1.0], [1.0, 1.0]], dtype=np.float32)
     assert lc._height_at(nd, grid, Point(LEFT + 0.5, TOP - 0.5)) == 0.0
     assert lc._height_at(nd, grid, Point(LEFT - 5, TOP)) == 0.0
+
+
+def test_classify_water_from_ndvi_and_lidar_mask() -> None:
+    shape = (3, 4)
+    ndsm = np.zeros(shape, dtype=np.float32)
+    ndsm[:, 3] = np.nan  # DEM/DSM gap over the sea
+    index = np.full(shape, 0.05, dtype=np.float32)  # asphalt: not water
+    index[:, 0] = -0.3  # water absorbs NIR
+    grey = np.full(shape, 0.05, dtype=np.float32)
+    spec = lc.Spectral(
+        np.zeros(shape, bool), np.full(shape, 50.0, np.float32), grey, np.ones(shape, bool),
+        "t", 1.0, index,
+    )  # fmt: skip
+    lidar = np.zeros(shape, dtype=bool)
+    lidar[:, 2:] = True
+    buildings = np.zeros(shape, dtype=bool)
+    buildings[0, 2] = True
+    out = lc.classify(ndsm, np.zeros(shape, np.float32), spec, buildings, lidar)
+    assert out[1].tolist() == [lc.WATER, lc.PAVED, lc.WATER, lc.WATER]
+    assert out[0, 2] == lc.BUILDING
+    feats = lc.to_features({lc.WATER: [box(0, 0, 10, 10), box(0, 0, 5, 5)]})
+    assert [f.symbol for f in feats] == ["301"] and feats[0].flags == [lc.FLAG_WATER]
+    assert lc.CLASS_SYMBOLS[lc.WATER] == "301" and lc.CLASS_SYMBOLS[lc.PAVED] == "501.5"
+
+
+def test_derive_landcover_reads_water_mask(
+    area: Area, tmp_path: Path, inputs: dict[str, Path]
+) -> None:
+    wet = np.zeros((1, N, N), dtype=np.uint8)
+    wet[0, 32:, :18] = 1  # over the paved corner
+    mask = write(tmp_path / "water.tif", wet, TF, 255)
+    res, cls = run(area, tmp_path, inputs, use_nir=False, water=mask)
+    assert cls[35, 10] == lc.WATER
+    assert any(f.symbol == "301" for f in res.features)
+
+
+def test_building_mask_picks_buildings_layer(tmp_path: Path) -> None:
+    grid = lc.Grid(TF, (3, 3))
+    path = tmp_path / "lds.gpkg"
+    gpd.GeoDataFrame(geometry=[box(LEFT + 50, TOP - 51, LEFT + 51, TOP - 50)], crs=2193).to_file(
+        path, layer="parcels"
+    )
+    gpd.GeoDataFrame(geometry=[box(LEFT, TOP - 1, LEFT + 1, TOP)], crs=2193).to_file(
+        path, layer="buildings"
+    )
+    assert lc.building_mask(path, grid)[0, 0]
