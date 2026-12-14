@@ -20,14 +20,16 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import DEFAULT_SCALE, ground_m, ground_m2
 
 PRIVATE_TITLES = frozenset({"Freehold", "Unit", "Cross Lease", "Leasehold"})
 PUBLIC_SOURCES = frozenset({"NZ Primary Parcels - Road", "NZ Primary Parcels - Hydro"})
 MAX_LOT_M2 = 5000.0  # bigger parcels are campuses, schools, commercial blocks
 MIN_RESIDENTIAL_SHARE = 0.5
 MAX_PUBLIC_SHARE = 0.3
-MERGE_GAP_M = 0.6  # close slivers between lots (the 0.15 mm minimum gap)
-MIN_BLOCK_M2 = 20.0
+MERGE_GAP_MM = 0.15  # close slivers between lots: the minimum same-colour gap
+MIN_BLOCK_MM2 = 1.25  # 20 m2 at 1:4000
+
 
 PUBLIC_OSM = {
     "amenity": {"university", "school", "college", "hospital", "kindergarten", "parking"},
@@ -67,9 +69,16 @@ def _share(geom: BaseGeometry, mask: BaseGeometry | None) -> float:
 
 
 def private_land(
-    lds: Path | None, osm: Path | None, *, max_lot_m2: float = MAX_LOT_M2
+    lds: Path | None,
+    osm: Path | None,
+    *,
+    max_lot_m2: float = MAX_LOT_M2,
+    scale: int = DEFAULT_SCALE,
 ) -> list[MapFeature]:
-    """Merged 520 blocks of private residential lots; [] without property data."""
+    """Merged 520 blocks of private residential lots; [] without property data.
+
+    Lots closer than the minimum same-colour gap at `scale` are merged.
+    """
     layers = _layers(lds)
     if "property" not in layers:
         return []
@@ -99,12 +108,13 @@ def private_land(
         keep.append(geom)
     if not keep:
         return []
-    half = MERGE_GAP_M / 2
+    half = ground_m(MERGE_GAP_MM, scale) / 2
     blocks = unary_union([g.buffer(half, join_style="mitre") for g in keep]).buffer(
         -half, join_style="mitre"
     )
+    min_block = ground_m2(MIN_BLOCK_MM2, scale)
     return [
         MapFeature("520", poly, {"source": "property"})
         for poly in getattr(blocks, "geoms", [blocks])
-        if poly.geom_type == "Polygon" and poly.area >= MIN_BLOCK_M2
+        if poly.geom_type == "Polygon" and poly.area >= min_block
     ]

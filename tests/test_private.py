@@ -63,6 +63,32 @@ def test_without_residential_landuse_size_and_title_decide(tmp_path: Path) -> No
     assert sorted(round(f.geometry.area) for f in feats) == [1200]  # park lot excluded
 
 
+def test_public_land_masks_and_share(tmp_path: Path) -> None:
+    lots = [
+        ("NZ Unit of Property", "Freehold", box(0, 0, 20, 30)),  # 10 % facility: kept
+        ("NZ Unit of Property", "Freehold", box(100, 0, 120, 30)),  # 50 % OSM school: out
+        ("NZ Primary Parcels - Hydro", "Freehold", box(200, 0, 220, 30)),  # hydro parcel
+    ]
+    lds = _lds(tmp_path, lots)
+    gpd.GeoDataFrame({"name": ["Hall"]}, geometry=[box(0, 0, 2, 30)], crs=CRS).to_file(
+        lds, layer="facilities"
+    )
+    osm = _osm(tmp_path, [({"amenity": "school"}, box(110, 0, 130, 30))])
+    feats = private_land(lds, osm)
+    assert [round(f.geometry.area) for f in feats] == [600]
+    assert private_land(lds, osm, max_lot_m2=500) == []  # 600 m2 lots are too big
+
+
+def test_lot_merge_gap_scales_with_the_map(tmp_path: Path) -> None:
+    lots = [
+        ("NZ Unit of Property", "Freehold", box(0, 0, 20, 30)),
+        ("NZ Unit of Property", "Freehold", box(20.5, 0, 40, 30)),  # 0.5 m apart
+    ]
+    lds = _lds(tmp_path, lots)
+    assert len(private_land(lds, None)) == 1  # 0.15 mm = 0.6 m at 1:4000: merged
+    assert len(private_land(lds, None, scale=3000)) == 2  # 0.45 m at 1:3000: separate
+
+
 def test_no_property_layer(tmp_path: Path) -> None:
     assert private_land(None, None) == []
     path = tmp_path / "lds.gpkg"
