@@ -173,3 +173,32 @@ changes:
 4. The calibration harness against a real club map, then vegetation density
    (5.1–5.4) tuned with it.
 5. New councils, starting with Christchurch.
+
+## Status (2026-12-15)
+
+Everything above was done on branch `integrate-review`:
+
+- **Security:** S1–S4 fixed.
+- **Map errors:** M1–M10 fixed. Water comes from both lidar and OSM coastline.
+  The frame corners are fixed: data is fetched for the printed frame plus the
+  buffer.
+- **Workflow:** W1–W8 fixed, including cache manifests, `--refresh`, the
+  point-mode `frame_mm`, atomic writes, and catch-alls that report what they
+  catch.
+- **New rules:** the OSM rules from section 4 are added, plus the DCC values
+  and new council classes.
+- **Ideas from other pipelines (section 5):**
+  - 1 m lidar density greens.
+  - Raster cleanup with `coverage_simplify`.
+  - Masked blur and voxel thinning.
+  - Shelterbelts.
+  - Intensity template.
+  - pullauta ini settings.
+  - Steep rock.
+  - Symbol existence tests.
+  - Calibration harness: `mapgen calibrate`, see docs/CALIBRATION.md.
+- **Section 6:** 14 more council and university configs. A district can now
+  use several configs.
+- **Map types:** `map: sprint` (ISSprOM 2019-2) or `map: forest`
+  (ISOM 2017-2, 1:10000 or 1:15000), with their own rules and minimum
+  sizes. bethunes is a 1:10000 forest map.
