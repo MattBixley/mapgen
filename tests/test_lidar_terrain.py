@@ -369,3 +369,22 @@ def test_steep_rock_boulder_outcrop_and_face() -> None:
     assert not steep_rock(r, params=low)
     r.building[5, 5] = 3  # roof returns at the boulder
     assert not steep_mask(r)[10:14, 10:14].any()
+
+
+def test_rock_face_along_existing_edge_is_dropped() -> None:
+    from shapely import STRtree
+    from shapely.geometry import LineString, box
+
+    from mapgen.features.model import MapFeature
+    from mapgen.terrain.rock import _along_edges, _edges
+
+    mapped = [
+        MapFeature("521", box(0, 0, 10, 10)),
+        MapFeature("515", LineString([(0, 50), (40, 50)])),
+    ]
+    edges = _edges(mapped)
+    tree = STRtree(edges)
+    assert _along_edges(LineString([(0, 10.5), (10, 10.5)]), edges, tree, 1.5)  # roof edge
+    assert _along_edges(LineString([(5, 51), (30, 51)]), edges, tree, 1.5)  # wall
+    assert not _along_edges(LineString([(0, 30), (20, 30)]), edges, tree, 1.5)  # open slope
+    assert not _along_edges(LineString([(9, 11), (9, 40)]), edges, tree, 1.5)  # mostly away
