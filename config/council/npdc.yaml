@@ -1,0 +1,149 @@
+# New Plymouth District Council GeoHub (ArcGIS Online, no key):
+# https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/
+#   OpenData_Infrastructure_Parks (item caa45962f00e47cbabfef23b02b760ef),
+#   OpenData_Infrastructure_Transport (item c28e56105e184ccb86a47e598dd9328f),
+#   OpenData_Infrastructure_Stormwater (item b47f398e4d40466aa8f4ff96d7124f4b).
+# Licence (item licenseInfo, checked 2026-12-14), the same on all three items:
+# "Licensed under Creative Commons Attribution 4.0 International License",
+# terms of use at https://geohub.npdc.govt.nz/pages/termsofuse.
+# OSM district: "New Plymouth District" (Overpass is_in at Pukekura Park, 2026-12-14).
+# maxRecordCount 2000. Council parks, reserves and road reserve only.
+# Parks layers carry AssetStage (In Service, Removed and Expired, Temporarily
+# Out of Service, ...): filtered server-side and client-side.
+# Caveats: StructureLine Height is mostly 0 (= unknown); three walls hold
+# millimetres (1120, 1940, 2400), which read as very high walls (515).
+# TreesPoint has no height or maturity (street trees only, BotanicalName).
+# Left out: StructurePoint Step (295 points) and Bridge (86 points) since a
+# point cannot draw a step or bridge line; StructurePolygon (Deck 140, Shelter,
+# Jetty, ...); StructureLine Edging / Ramp / Memorial Strip / Speed Hump,
+# Barrier Hand Rail and Stringline; HardSurfaceLine (path centrelines, no class);
+# NaturalArea Coastal and Coastal Revegetation; road bridges other than
+# Pedestrian Bridge / Suspension.
+credit: "Parks, transport and stormwater assets: New Plymouth District Council (CC BY 4.0)"
+districts: ["New Plymouth District"]
+layers:
+  - name: trees
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/12
+    fields: [AssetStage, BotanicalName]
+    where: "AssetStage <> 'Removed and Expired'"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired]
+    kind: tree
+  # Tree polygons: AssetGroup Reserve 1740, Plantation 5, Orchard 5.
+  - name: tree_groups
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/13
+    fields: [AssetStage, AssetGroup]
+    where: "AssetStage <> 'Removed and Expired'"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired]
+    kind: tree_group
+  - name: natural_areas
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/5
+    fields: [AssetStage, AssetGroup]
+    where: "AssetStage <> 'Removed and Expired'"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired]
+    class_field: AssetGroup
+    classes:
+      tree_group: [Bush Remnant]
+      water: [Water Body]
+  - name: turf
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/2
+    fields: [AssetStage, AssetGroup]
+    where: "AssetStage <> 'Removed and Expired'"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired]
+    class_field: AssetGroup
+    classes:
+      turf: [General Turf, Hydra Mowing, Grazing License]
+      sport: [Sportsfield]
+  - name: gardens
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/11
+    fields: [AssetStage, Type]
+    where: "AssetStage <> 'Removed and Expired'"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired]
+    class_field: Type
+    classes:
+      garden: [Not Applicable, Liners, Mixed, Rose - Std]
+      hedge: [Hedge]
+  - name: hard_surface
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/4
+    fields: [AssetStage, Type, Material]
+    where: "AssetStage <> 'Removed and Expired'"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired]
+    class_field: Type
+    classes:
+      paved: [Paved Area, Carpark, Road, Path, Surface, Walkway and Track]
+      sport: [Court]
+  # Playspace sites (OpenSpaceCategory Neighbourhood, Sports & Recreation, ...).
+  - name: playspaces
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/9
+    fields: [AssetStage, OpenSpaceCategory]
+    where: "AssetStage = 'In Service'"
+    status_field: AssetStage
+    exclude_values: [Expired, Removed and Expired]
+    kind: playground
+  # StructureLine AssetGroup Wall: Type Retaining 168, Restricted Access 40,
+  # Gabion Basket 10 (in service). Height in metres (0 = unknown).
+  - name: park_walls
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/15
+    fields: [AssetStage, AssetGroup, Type, Height]
+    where: "AssetStage <> 'Removed and Expired' AND AssetGroup = 'Wall'"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired]
+    class_field: Type
+    classes:
+      retaining_wall: [Retaining, Gabion Basket]
+      wall: [Restricted Access]
+    height_field: Height
+  # StructureLine Fence (Stock, Restricted Access, Paling, ...), Barrier
+  # (timber rails along reserve edges: Half Round Rail, 10x2 Rail, Double Rail,
+  # Full Round Rail, Slip Rail, Chain; crossable, so drawn as bollard rows) and
+  # the single Step line.
+  - name: park_fences
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/15
+    fields: [AssetStage, AssetGroup, Type]
+    where: "AssetStage <> 'Removed and Expired' AND AssetGroup IN ('Fence', 'Barrier', 'Step') AND (Type IS NULL OR Type NOT IN ('Hand Rail', 'Stringline'))"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired]
+    class_field: AssetGroup
+    classes:
+      fence: [Fence]
+      bollard: [Barrier]
+      steps: [Step]
+  # StructurePoint: Bollard (Post, Sentry, Coastal, ...) and Gate points.
+  - name: park_points
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/14
+    fields: [AssetStage, AssetGroup, Type]
+    where: "AssetStage = 'In Service' AND AssetGroup IN ('Bollard', 'Gate')"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired, Temporarily Out of Service]
+    class_field: AssetGroup
+    classes:
+      bollard: [Bollard]
+      gate: [Gate]
+  # Road-reserve retaining walls, drawn as polygons; HeightMax in metres.
+  - name: road_retaining_walls
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Transport/FeatureServer/11
+    fields: [RetainingWallType, Material, HeightMax]
+    kind: retaining_wall
+    height_field: HeightMax
+    as_lines: true
+  - name: footbridges
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Transport/FeatureServer/0
+    fields: [BridgeTypeDescription]
+    where: "BridgeTypeDescription IN ('Pedestrian Bridge', 'Suspension')"
+    kind: bridge
+  # Stormwater channels: Open Drain 327, Stream 217, Natural 24, Lined Channel 1.
+  - name: stormwater_channels
+    url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Stormwater/FeatureServer/4
+    fields: [AssetStage, Type]
+    where: "AssetStage = 'In Service'"
+    status_field: AssetStage
+    exclude_values: [Removed and Expired, Abandoned in Place]
+    class_field: Type
+    classes:
+      drain: [Open Drain, Lined Channel]
+      watercourse: [Stream, Natural]

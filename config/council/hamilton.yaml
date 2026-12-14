@@ -1,0 +1,82 @@
+# Hamilton City Council (ArcGIS Online, services1.arcgis.com/R6s0QqCMQdwKY6yp, no key).
+# Licence (checked 2026-12-14): the items used here (DigitalTwin_Trees,
+# ips_osa_areas, ips_osa_points, StormwaterChannel, Rivers_and_Lakes,
+# DP_Significant_Trees_Schedule_9D, StormwaterDetentionPond) state no licence.
+# HCC's open data items (owner HamiltonCityCouncil, e.g. "Stormwater Dataset -
+# Hamilton City Council") and HCC_Playgrounds say "Creative Commons Attribution
+# 4.0 International". The same channels are in the CC BY item, but without the
+# UNITTYPE field, so the unlabelled StormwaterChannel service is used.
+# OSM district: "Hamilton City" (Overpass is_in at Hamilton Lake, 2026-12-14).
+# Caveats:
+# - DigitalTwin_Trees: 538k LiDAR tree tops with Height only, private trees
+#   included; Height >= 12 leaves 116k.
+# - Park asset layers ips_osa_areas 3-8 and 16 (turf, sport, paths, structures)
+#   and ips_osa_lines (fences: 1 feature) are empty publicly. "Tree and Garden"
+#   (17) is street-length management units, not plantings: not used.
+# - Hamilton_Bridges, FencesFeatureClass, SportsParkStuffFeatureClass need a token.
+credit: "Trees, parks, stormwater: Hamilton City Council (licence not stated; HCC open data is CC BY 4.0)"
+districts: ["Hamilton City"]
+layers:
+  - name: trees
+    url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/DigitalTwin_Trees/FeatureServer/0
+    fields: [Height]
+    where: "Height >= 12"
+    kind: tree
+    height_field: Height
+  - name: notable_trees
+    url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/DP_Significant_Trees_Schedule_9D/FeatureServer/0
+    fields: [CommonName, Status]
+    kind: notable_tree
+    status_field: Status
+    exclude_values: [Removed]
+  - name: playgrounds
+    url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/ips_osa_areas/FeatureServer/15
+    fields: [AssetDecription]
+    kind: playground
+  # Points. Many are inside Hamilton Zoo enclosures.
+  - name: gates_bollards
+    url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/ips_osa_points/FeatureServer/2
+    fields: [AssetSubTypeDesc]
+    class_field: AssetSubTypeDesc
+    classes:
+      gate:
+        - FenceEntryPoint-Gate-MeshSteel
+        - FenceEntryPoint-Gate-ChainSteel
+        - FenceEntryPoint-Gate-Bar
+        - FenceEntryPoint-Gate-Steel
+        - FenceEntryPoint-Gate-SolidTimber
+        - FenceEntryPoint-Gate-ZooSlidingGate
+        - FenceEntryPoint-Gate-BarDouble
+        - Gate - Metal
+        - Gate - Motorised Sliding
+        - Gate - Timber
+      bollard:
+        - FenceEntryPoint-Bollard-Removable
+        - FenceEntryPoint-Bollard-Retractable
+        - FenceEntryPoint-Bollard-Iron/Steel
+        - FenceEntryPoint-Bollard-Timber
+        - FenceEntryPoint-Bollard-Auto
+  # All 363 are SERVSTAT C (current). UNITTYPE is mostly blank (" "); blank,
+  # null, UNLINED and UNKNOWN are drains. Swales, formed overland flow paths
+  # and planting are left out.
+  - name: channels
+    url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/StormwaterChannel/FeatureServer/0
+    fields: [UNITTYPE]
+    where: "UNITTYPE IS NULL OR UNITTYPE NOT IN ('STREAM', 'SWALER', 'SWALELRGE', 'SWOFP', 'PLANTS')"
+    kind: drain
+  - name: streams
+    url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/StormwaterChannel/FeatureServer/0
+    fields: [UNITTYPE]
+    where: "UNITTYPE = 'STREAM'"
+    kind: watercourse
+  # 74 polygons: Function_ Stream (Waikato River, gully streams) or Lake.
+  - name: rivers_lakes
+    url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/Rivers_and_Lakes/FeatureServer/0
+    fields: [NAME, Function_]
+    kind: water
+  # Permanent and wet ponds only; dry, detention, wetland and rain gardens left out.
+  - name: ponds
+    url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/StormwaterDetentionPond/FeatureServer/0
+    fields: [UNITTYPE]
+    where: "UNITTYPE IN ('POND', 'WETP')"
+    kind: water

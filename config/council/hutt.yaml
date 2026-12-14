@@ -1,0 +1,55 @@
+# Hutt City Council parks and gardens (ArcGIS Online org DlsnLEhGfXazS5Er, public, no key).
+# Licence (checked 2026-12-14): none stated. Items Trees 1834ee32f85140f7b9bf9c49eb1f0c64,
+# PG_Gardens 60235b108f904e5b919e2e7976b3cbd1, PG_Mowing 8d5786fed9c348b6b8f528bc8ed5a929,
+# PG_Hard_Surface_Layer 9250fe7277f54ff9af2cb918d2028ba2: public, licenseInfo and
+# accessInformation empty. Used on the user's decision.
+# OSM district: "Lower Hutt City" (Overpass is_in at -41.212,174.906, 2026-12-14; third
+# try, after two HTTP 502s).
+# Grade fields are integer coded-value domains, so classes use the raw codes (read from
+# each layer's ?f=json domain, 2026-12-14). No walls, fences, steps or drains are
+# published (PG_Assets/13 is park furniture points only).
+# Test bbox: Riddiford Gardens / Lower Hutt CBD, NZTM 1759487,5435657,1760087,5436257.
+credit: "Parks and gardens: Hutt City Council (licence not stated)"
+districts: ["Lower Hutt City"]
+layers:
+  # 18k trees. Grade: 1 New, 2 Semi-Mature <15m, 3 Special value or in decline >15m,
+  # 4 Removed, 5 Notable Tree, 6 Street Tree, 7 Not in Contract, 8 Fruit Tree.
+  # Height is numeric metres (filled on 15.9k). Removed is Y/N/blank. Bbox count 340.
+  - name: trees
+    url: https://services1.arcgis.com/DlsnLEhGfXazS5Er/arcgis/rest/services/Trees/FeatureServer/36
+    fields: [Grade, Height, Removed]
+    where: "Grade <> 4 AND (Removed IS NULL OR Removed <> 'Y')"
+    class_field: Grade
+    classes:
+      tree: ["1", "2", "3", "6", "7", "8"]
+      notable_tree: ["5"]
+    height_field: Height
+  # Grade: 1 Bedding, 2 Roses, 3 Horticultural, 4 General Amenity, 5 Mixed Trees and
+  # Shrub, 6 Wilderness, 7 Tree Pit, 8 Hedge, 9 Wetlands (1 feature, left out),
+  # 10 Not in Contract. Bbox count 161.
+  - name: gardens
+    url: https://services1.arcgis.com/DlsnLEhGfXazS5Er/arcgis/rest/services/PG_Gardens/FeatureServer/16
+    fields: [Grade]
+    class_field: Grade
+    classes:
+      garden: ["1", "2", "3", "4", "5", "6", "7", "10"]
+      hedge: ["8"]
+  # Mown grass. Grade: 1-5 and 10 mowing heights, 6 Sport Park, 7 Synthetic Sport Park,
+  # 8 Private Mowing (left out), 9 Spring Bulbs, 11 Not in Contract. Bbox count 50.
+  - name: mowing
+    url: https://services1.arcgis.com/DlsnLEhGfXazS5Er/arcgis/rest/services/PG_Mowing/FeatureServer/19
+    fields: [Grade]
+    class_field: Grade
+    classes:
+      turf: ["1", "2", "3", "4", "5", "9", "10", "11"]
+      sport: ["6", "7"]
+  # Grade = material: 1 Asphalt, 2 Chip seal, 3 Concrete, 4 Gravel, 5 Cobblestone/brick/
+  # granite/other, 6 Hardcourse/lime, 7 Synthetic, 8 Timber, 9 Natural earth, 10 Metal,
+  # 11 Sand, 12 Not in Contract (9, 11, 12 left out). Bbox count 171.
+  - name: hard_surface
+    url: https://services1.arcgis.com/DlsnLEhGfXazS5Er/arcgis/rest/services/PG_Hard_Surface_Layer/FeatureServer/21
+    fields: [Grade, SurfaceType]
+    class_field: Grade
+    classes:
+      paved: ["1", "2", "3", "4", "5", "6", "8", "10"]
+      sport: ["7"]
