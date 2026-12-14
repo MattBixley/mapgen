@@ -4,6 +4,7 @@ Follows ISSprOM 2019-2 and the IOF "Best practices for sprint mapping"
 (2025): merge touching buildings, keep contours and knolls off buildings and
 paved areas, and report passages narrower than 0.4 mm on paper (1.6 m at
 1:4000) between uncrossable features instead of silently drawing them.
+Paper sizes are converted to ground metres with the map scale.
 """
 
 from __future__ import annotations
@@ -11,22 +12,29 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+import numpy as np
+import shapely
 from shapely import STRtree, make_valid
+from shapely.errors import GEOSException
 from shapely.geometry import Point, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points, unary_union
 
 from mapgen.area import BBox
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import (
+    DEFAULT_SCALE,
+    LIDAR_SOURCES,
+    UNCROSSABLE,
+    ground_m,
+)
 
 BUILDING = "521"
 CONTOUR_SYMBOLS = frozenset({"101", "102", "103"})
 KNOLL_SYMBOLS = frozenset({"109", "110", "111", "112"})
 PAVED_PREFIX = "501"
-# Symbols a runner cannot cross: narrow gaps between them are legibility problems.
-UNCROSSABLE = frozenset(
-    {"521", "515", "518", "520", "410", "410.1", "301", "201", "714", "529", "307"}
-)
+MIN_PASSAGE_MM = 0.4  # ISSprOM 3.3: minimum gap between uncrossable features
+MIN_SAME_COLOUR_GAP_MM = 0.15  # ISSprOM 3.3: minimum gap between same-colour areas
 
 
 @dataclass(frozen=True)
@@ -80,21 +88,47 @@ def prefer_lds_buildings(features: list[MapFeature], overlap: float = 0.5) -> li
     return out
 
 
+def _merged_tags(inputs: list[MapFeature]) -> dict[str, str]:
+    """Tags of a merged feature: each key's distinct input values, joined by ";".
+
+    So the source, osm_id and building_id of every merged outline stay traceable.
+    """
+    keys = sorted({k for f in inputs for k in f.tags})
+    tags: dict[str, str] = {}
+    for key in keys:
+        values = sorted({f.tags[key] for f in inputs if key in f.tags})
+        tags[key] = ";".join(values)
+    return tags
+
+
 def merge_touching(features: list[MapFeature], symbol: str, tolerance_m: float) -> list[MapFeature]:
-    """Union polygons of one symbol that touch or are closer than tolerance."""
+    """Union polygons of one symbol that touch or are closer than tolerance.
+
+    A merged part takes the tags and flags of the inputs it was made from
+    only; a part made from one input is that input, unchanged.
+    """
     same = [f for f in features if f.symbol == symbol]
     if len(same) < 2:
         return features
     rest = [f for f in features if f.symbol != symbol]
     half = tolerance_m / 2
-    merged = unary_union([f.geometry.buffer(half, join_style="mitre") for f in same])
-    flags = sorted({flag for f in same for flag in f.flags})
+    grown = [f.geometry.buffer(half, join_style="mitre") for f in same]
+    merged = unary_union(grown)
+    tree = STRtree(grown)
     out = list(rest)
     for part in _parts(merged):
+        idx = [int(i) for i in tree.query(part, predicate="intersects")]
+        idx = [i for i in idx if grown[i].intersection(part).area > 0]
+        inputs = [same[i] for i in idx]
+        if len(idx) == 1 and grown[idx[0]].difference(part).area < 1e-6:
+            out.append(inputs[0])  # touched nothing: pass through unchanged
+            continue
+        tags = _merged_tags(inputs)
+        flags = sorted({flag for f in inputs for flag in f.flags})
         shrunk = part.buffer(-half, join_style="mitre")
         for p in _parts(shrunk):
             if p.geom_type == "Polygon":
-                out.append(MapFeature(symbol, p, {"source": "merged"}, list(flags)))
+                out.append(MapFeature(symbol, p, dict(tags), list(flags)))
     return out
 
 
@@ -127,10 +161,11 @@ def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]
 
 
 NO_ENTRY = "520"
-# Kept inside 520 (IOF sprint best practice): big buildings, railways, big
-# water, prominent trees, and terrain. Green vegetation is kept too, so the
+# Kept inside 520 (IOF sprint best practice): every building (521), railways,
+# water (301/302), prominent trees (417), contours (101/102), impassable
+# cliffs (201) and the map surround. Green vegetation is kept too, so the
 # draft shows both and the field check decides which stays. Everything else
-# there is left out.
+# there is left out, including knolls, depressions and passable rock (202).
 GREENS = frozenset({"406", "408", "410"})
 KEEP_IN_NO_ENTRY = (
     frozenset(
@@ -161,8 +196,8 @@ def simplify_no_entry(features: list[MapFeature], inside: float = 0.9) -> list[M
             size = g.area if g.geom_type.endswith("Polygon") else g.length
             if g.geom_type.endswith("Polygon"):
                 zone = no_entry
-            else:  # lidar lines sit ~1 m off the LINZ lot edge
-                zone = lidar_interior if f.tags.get("source") == "lidar" else interior
+            else:  # lidar lines (barriers and pullauta cliffs) sit ~1 m off the LINZ lot edge
+                zone = lidar_interior if f.tags.get("source") in LIDAR_SOURCES else interior
             covered = g.intersection(zone)
             part = covered.area if g.geom_type.endswith("Polygon") else covered.length
             if g.geom_type.endswith("Point") or (size > 0 and part / size >= inside):
@@ -171,24 +206,34 @@ def simplify_no_entry(features: list[MapFeature], inside: float = 0.9) -> list[M
     return out
 
 
-LIDAR_CLIFFS = frozenset({"201", "202"})
+# Lidar steps: pullauta cliffs, and the 513.2 retaining walls that
+# terrain/barriers.py converts from them near buildings.
+LIDAR_CLIFFS = frozenset({"201", "202", "513.2"})
 # Mapped man-made edges that lidar also sees as cliffs.
 EDGE_SYMBOLS = frozenset({"521", "515", "513.1", "513.2", "518", "516", "522", "532.6"})
 
 
+def _from_lidar(f: MapFeature) -> bool:
+    return f.tags.get("source") in LIDAR_SOURCES
+
+
 def drop_duplicate_cliffs(features: list[MapFeature], distance_m: float = 2.0) -> list[MapFeature]:
-    """Drop lidar cliffs lying mostly along an already-mapped wall, fence or building edge."""
+    """Drop lidar steps lying mostly along a mapped wall, fence or building edge.
+
+    Only mapped edges (OSM, LINZ, council) count: a lidar-derived 513.2 is
+    never a reference, so it cannot suppress a real lidar 201 beside it.
+    """
     edges = [
         f.geometry.boundary if f.geometry.geom_type.endswith("Polygon") else f.geometry
         for f in features
-        if f.symbol in EDGE_SYMBOLS
+        if f.symbol in EDGE_SYMBOLS and not _from_lidar(f)
     ]
     if not edges:
         return features
     near = unary_union(edges).buffer(distance_m)
     out = []
     for f in features:
-        is_lidar = f.symbol in LIDAR_CLIFFS and f.tags.get("source") == "terrain"
+        is_lidar = f.symbol in LIDAR_CLIFFS and _from_lidar(f)
         if is_lidar and f.geometry.length > 0:
             inside = f.geometry.intersection(near).length / f.geometry.length
             if inside >= 0.6:
@@ -197,8 +242,96 @@ def drop_duplicate_cliffs(features: list[MapFeature], distance_m: float = 2.0) -
     return out
 
 
-def narrow_passages(features: list[MapFeature], min_width_m: float = 1.6) -> list[NarrowPassage]:
-    """Find gaps narrower than min_width_m between separate uncrossable features."""
+TOUCH_M = 0.05  # closer than this counts as touching (a join, not a gap)
+SAMPLE_M = 0.5  # spacing of the outline samples that look for pinches
+
+
+def _outline(g: BaseGeometry) -> BaseGeometry:
+    return g.boundary if g.geom_type.endswith("Polygon") else g
+
+
+def _samples(line: BaseGeometry, step: float) -> list[Point]:
+    """Every vertex of a (multi)line, plus points every `step` along it."""
+    pts: list[Point] = []
+    for part in _parts(line):
+        if part.geom_type != "LineString":
+            continue
+        pts += [Point(c) for c in part.coords]
+        n = int(part.length // step)
+        if n > 0:
+            dist = np.linspace(0, part.length, n + 1)
+            pts += list(shapely.line_interpolate_point(part, dist))
+    return pts
+
+
+def _local(g: BaseGeometry, rect: tuple[float, float, float, float]) -> BaseGeometry:
+    if rect[0] >= rect[2] or rect[1] >= rect[3]:
+        return g
+    try:
+        return shapely.clip_by_rect(g, *rect)
+    except GEOSException:  # nearly collapsed rings; see gaps._clip
+        return g
+
+
+def _pinches(g: BaseGeometry, h: BaseGeometry, min_width: float) -> list[tuple[Point, float]]:
+    """(location, width) of each place narrower than min_width between g and h.
+
+    Samples both outlines where they come within min_width of the other.
+    Near a place where the two touch or overlap (a fence ending on a
+    building), the narrowing is a join, not a passage: samples within
+    min_width of the contact are skipped. Chains of neighbouring hits are
+    one passage, reported at its narrowest sample.
+    """
+    # Work near the pair only (big 520 blocks stay cheap). Every outline point
+    # within min_width of the other feature is at least min_width inside this
+    # box, so the cut edges the clip adds can never look like a pinch.
+    r = 2 * min_width
+    gx0, gy0, gx1, gy1 = g.bounds
+    hx0, hy0, hx1, hy1 = h.bounds
+    rect = (max(gx0, hx0) - r, max(gy0, hy0) - r, min(gx1, hx1) + r, min(gy1, hy1) + r)
+    g, h = _local(g, rect), _local(h, rect)
+    if g.is_empty or h.is_empty:
+        return []
+    contact = g.buffer(TOUCH_M).intersection(h)
+    hits: list[tuple[Point, float]] = []
+    for a, b in ((g, h), (h, g)):
+        ob = _outline(b)
+        near = _outline(a).intersection(b.buffer(min_width))
+        pts = _samples(near, SAMPLE_M)
+        if not pts:
+            continue
+        arr = np.array(pts, dtype=object)
+        dists = shapely.distance(arr, ob)
+        joins = (
+            shapely.distance(arr, contact) if not contact.is_empty else np.full(len(pts), np.inf)
+        )
+        for p, d, j in zip(pts, dists, joins, strict=True):
+            if not (TOUCH_M < d < min_width) or j <= min_width or b.contains(p):
+                continue
+            q = nearest_points(p, ob)[1]
+            hits.append((Point((p.x + q.x) / 2, (p.y + q.y) / 2), float(d)))
+    if not hits:
+        return []
+    # Neighbouring samples of one passage are SAMPLE_M apart: chain them.
+    zones = _parts(unary_union([loc.buffer(SAMPLE_M) for loc, _ in hits]))
+    best: dict[int, tuple[Point, float]] = {}
+    for loc, d in hits:
+        k = next(i for i, z in enumerate(zones) if z.intersects(loc))
+        if k not in best or d < best[k][1]:
+            best[k] = (loc, d)
+    return [best[k] for k in sorted(best)]
+
+
+def narrow_passages(
+    features: list[MapFeature], min_width_m: float | None = None, *, scale: int = DEFAULT_SCALE
+) -> list[NarrowPassage]:
+    """Find gaps narrower than the minimum between separate uncrossable features.
+
+    min_width_m defaults to MIN_PASSAGE_MM on paper at `scale` (1.6 m at
+    1:4000). Features that touch somewhere are still checked elsewhere along
+    their length, and each pinch between a pair is reported.
+    """
+    width = ground_m(MIN_PASSAGE_MM, scale) if min_width_m is None else min_width_m
     hard = [f for f in features if f.symbol in UNCROSSABLE]
     geoms = [f.geometry for f in hard]
     if len(geoms) < 2:
@@ -206,15 +339,12 @@ def narrow_passages(features: list[MapFeature], min_width_m: float = 1.6) -> lis
     tree = STRtree(geoms)
     found: list[NarrowPassage] = []
     for i, g in enumerate(geoms):
-        for j in tree.query(g, predicate="dwithin", distance=min_width_m):
+        for j in tree.query(g, predicate="dwithin", distance=width):
             j = int(j)
             if j <= i:
                 continue
-            d = g.distance(geoms[j])
-            if 0 < d < min_width_m:
-                a, b = nearest_points(g, geoms[j])
-                mid = Point((a.x + b.x) / 2, (a.y + b.y) / 2)
-                found.append(NarrowPassage(mid, round(d, 2), (hard[i].symbol, hard[j].symbol)))
+            for loc, d in _pinches(g, geoms[j], width):
+                found.append(NarrowPassage(loc, round(d, 2), (hard[i].symbol, hard[j].symbol)))
     return found
 
 
@@ -239,17 +369,24 @@ def repair_areas(features: list[MapFeature]) -> list[MapFeature]:
 
 
 def clean(
-    features: list[MapFeature], extent: BBox | BaseGeometry, building_merge_m: float = 0.6
+    features: list[MapFeature],
+    extent: BBox | BaseGeometry,
+    building_merge_m: float | None = None,
+    *,
+    scale: int = DEFAULT_SCALE,
 ) -> tuple[list[MapFeature], list[NarrowPassage]]:
     """Run every cleanup step in order; return features and legibility problems.
 
     building_merge_m: buildings closer than the minimum same-colour gap
-    (0.15 mm = 0.6 m at 1:4000) are merged, as the gap couldn't be printed.
+    (MIN_SAME_COLOUR_GAP_MM on paper at `scale`) are merged, as the gap
+    couldn't be printed. Narrow passages are tested at MIN_PASSAGE_MM.
     """
+    if building_merge_m is None:
+        building_merge_m = ground_m(MIN_SAME_COLOUR_GAP_MM, scale)
     out = prefer_lds_buildings(repair_areas(features))
     out = merge_touching(out, BUILDING, building_merge_m)
     out = repair_areas(clip_to_extent(out, extent))
     out = remove_terrain_on_structures(out)
     out = drop_duplicate_cliffs(out)
     out = simplify_no_entry(out)
-    return out, narrow_passages(out)
+    return out, narrow_passages(out, scale=scale)

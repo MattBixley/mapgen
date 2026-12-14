@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from shapely.geometry import LineString, MultiLineString, Point, box
+from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 
 from mapgen.features.clean import (
     clean,
@@ -58,9 +58,26 @@ def test_merge_touching_buildings_keeps_wide_gaps() -> None:
     buildings = [x for x in out if x.symbol == "521"]
     assert len(buildings) == 2
     assert max(b.geometry.area for b in buildings) == pytest.approx(200)  # gap filled
-    assert all(b.flags == ["a"] for b in buildings)
+    merged = max(buildings, key=lambda b: b.geometry.area)
+    alone = min(buildings, key=lambda b: b.geometry.area)
+    assert merged.flags == ["a"]
+    assert alone is feats[2]  # touched nothing: passed through unchanged, no flag
     assert any(x.symbol == "401" for x in out)
     assert merge_touching(feats[:1], "521", 0.6) == feats[:1]
+
+
+def test_merge_touching_keeps_tags_and_flags_per_part() -> None:
+    """features.md #3: tags and flags of one building never spread to others."""
+    a = MapFeature("521", box(0, 0, 10, 10), {"source": "lds", "building_id": "1"}, ["x"])
+    b = MapFeature("521", box(10.2, 0, 20, 10), {"source": "osm", "osm_id": "7"}, [])
+    far = MapFeature("521", box(100, 0, 110, 10), {"source": "lds", "building_id": "3"}, [])
+    far2 = MapFeature("521", box(200, 0, 210, 10), {"source": "lds", "building_id": "4"}, ["y"])
+    out = merge_touching([a, b, far, far2], "521", 0.6)
+    assert far in out and far2 in out
+    merged = [x for x in out if x not in (far, far2)]
+    assert len(merged) == 1
+    assert merged[0].flags == ["x"]
+    assert merged[0].tags == {"source": "lds;osm", "building_id": "1", "osm_id": "7"}
 
 
 def test_contours_cut_and_knolls_removed() -> None:
@@ -117,6 +134,61 @@ def test_drop_duplicate_cliffs() -> None:
     assert drop_duplicate_cliffs([along]) == [along]
 
 
+def test_lidar_retaining_walls_dropped_along_mapped_walls() -> None:
+    """features.md #1: a 202 converted to 513.2 near a building still duplicates a 515."""
+    from mapgen.features.clean import drop_duplicate_cliffs
+    from mapgen.terrain.barriers import cliffs_to_retaining_walls
+
+    house = f("521", box(0, 5, 10, 15), "lds")
+    wall = f("515", LineString([(0, 0), (20, 0)]))
+    step = MapFeature("202", LineString([(1, 0.5), (19, 0.5)]), {"source": "terrain"})
+    out = drop_duplicate_cliffs(cliffs_to_retaining_walls([house, wall, step]))
+    assert [x.symbol for x in out] == ["521", "515"]
+
+
+def test_lidar_retaining_wall_never_suppresses_a_real_cliff() -> None:
+    from mapgen.features.clean import drop_duplicate_cliffs
+
+    retained = MapFeature("513.2", LineString([(0, 0), (20, 0)]), {"source": "terrain"})
+    cliff = MapFeature("201", LineString([(0, 1), (20, 1)]), {"source": "terrain"})
+    assert drop_duplicate_cliffs([retained, cliff]) == [retained, cliff]
+    detected = MapFeature("515", LineString([(0, 0), (20, 0)]), {"source": "lidar"})
+    assert drop_duplicate_cliffs([detected, cliff]) == [detected, cliff]
+
+
+def test_narrow_passage_between_touching_features() -> None:
+    """features.md #9: a fence touching a building at one end, 1 m off it further on."""
+    building = f("521", box(0, 0, 10, 20))
+    fence = f("518", LineString([(10, 0), (11, 0), (11, 20)]))
+    found = narrow_passages([building, fence])
+    assert len(found) == 1
+    assert found[0].width_m == 1.0 and found[0].location.y > 1
+    corner = f("518", LineString([(10, 5), (20, 5)]))  # meets the wall square on
+    assert narrow_passages([building, corner]) == []
+
+
+def test_each_pinch_is_reported() -> None:
+    a = f("520", box(0, 0, 50, 10))
+    b = f(
+        "520",
+        Polygon([(0, 11), (10, 11), (12, 20), (30, 20), (32, 11), (50, 11), (50, 30), (0, 30)]),
+    )
+    found = narrow_passages([a, b])
+    assert len(found) == 2 and all(p.width_m == 1.0 for p in found)
+
+
+def test_passage_width_scales_with_map_scale() -> None:
+    feats = [f("521", box(0, 0, 10, 10)), f("521", box(11.4, 0, 20, 10))]  # 1.4 m
+    assert len(narrow_passages(feats)) == 1  # 0.4 mm at 1:4000 = 1.6 m
+    assert narrow_passages(feats, scale=3000) == []  # 1.2 m at 1:3000
+    out, _ = clean([f("521", box(0, 0, 10, 10)), f("521", box(10.5, 0, 20, 10))], (-5, -5, 50, 50))
+    assert len([x for x in out if x.symbol == "521"]) == 1  # 0.5 m < 0.6 m: merged
+    out, _ = clean(
+        [f("521", box(0, 0, 10, 10)), f("521", box(10.5, 0, 20, 10))], (-5, -5, 50, 50), scale=3000
+    )
+    assert len([x for x in out if x.symbol == "521"]) == 2  # 0.45 m at 1:3000: kept apart
+
+
 def test_simplify_no_entry() -> None:
     from mapgen.features.clean import simplify_no_entry
 
@@ -162,6 +234,16 @@ def test_lidar_edge_lines_kept_within_two_metres() -> None:
     osm_near = f("515", LineString([(0, 1.5), (20, 1.5)]))
     deep = MapFeature("515", LineString([(2, 10), (18, 10)]), {"source": "lidar"})
     assert simplify_no_entry([lot, near, osm_near, deep]) == [lot, near]
+
+
+def test_terrain_lines_get_the_lidar_edge_tolerance() -> None:
+    """features.md #7: pullauta 202/513.2 are lidar lines too."""
+    from mapgen.features.clean import simplify_no_entry
+
+    lot = f("520", box(0, 0, 20, 20))
+    near = MapFeature("513.2", LineString([(0, 1.5), (20, 1.5)]), {"source": "terrain"})
+    deep = MapFeature("513.2", LineString([(2, 10), (18, 10)]), {"source": "terrain"})
+    assert simplify_no_entry([lot, near, deep]) == [lot, near]
 
 
 def test_simplify_no_entry_keeps_greens() -> None:
