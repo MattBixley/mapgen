@@ -9,6 +9,7 @@ import pytest
 
 from mapgen.area import STANDARDS, Area, area_from_dict, rules_path_for
 from mapgen.features.rules import load_rules
+from mapgen.fetch.council import CLASSES
 from mapgen.omap.symbols import (
     ISOM_ALIASES,
     find_symbol_set,
@@ -21,29 +22,7 @@ RULES = Path(__file__).parent.parent / "rules"
 BASE: dict[str, Any] = {"name": "t", "bbox": [1409558, 4920935, 1410555, 4922285]}
 
 # Council classes (config/council/*.yaml, column cls) every rules file must map.
-COUNCIL_CLASSES = [
-    "tree",
-    "notable_tree",
-    "garden",
-    "turf",
-    "sport",
-    "paved",
-    "playground",
-    "water",
-    "fence",
-    "wall",
-    "hedge",
-    "steps",
-    "retaining_wall",
-    "bollard",
-    "gate",
-    "bridge",
-    "boardwalk",
-    "drain",
-    "tree_group",
-    "softfall",
-    "seawall",
-]
+COUNCIL_CLASSES = sorted(CLASSES)
 
 
 def test_sprint_defaults() -> None:
@@ -117,10 +96,12 @@ def test_symbol_set_for(tmp_path: Path) -> None:
 def test_rules_map_every_council_class(map_type: str) -> None:
     std = STANDARDS[map_type]
     rules = [r for r in load_rules(RULES / std.rules_file) if r.source == "council"]
-    if map_type == "sprint" and not any(r.when.get("cls") == "seawall" for r in rules):
-        pytest.skip("sprint council classes are extended in another branch")
+
+    def covers(cond: object, cls: str) -> bool:
+        return cond == cls or (isinstance(cond, list) and cls in cond)
+
     for cls in COUNCIL_CLASSES:
-        assert any(r.when.get("cls") == cls for r in rules), f"{std.rules_file}: no rule for {cls}"
+        assert any(covers(r.when.get("cls"), cls) for r in rules), f"{std.rules_file}: no {cls}"
 
 
 # --- real OOM symbol sets (need MAPGEN_OOM_SYMBOLS) --------------------------------------------
