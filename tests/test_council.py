@@ -362,7 +362,7 @@ def test_as_lines_layer(tmp_path: Path) -> None:
     df, got = _run(layer, [({}, SQUARE), ({}, multi), ({}, LINE)], tmp_path)
     assert list(df["shape"]) == ["line", "line", "line"]
     assert df.geometry[1].length == pytest.approx(40, abs=0.01)
-    assert [s for s, _ in got] == ["515", "515", "515"]
+    assert [s for s, _ in got] == ["515"] * 4  # the two-part wall is two lines
 
 
 def test_several_councils_share_one_gpkg(tmp_path: Path) -> None:
