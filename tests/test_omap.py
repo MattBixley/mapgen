@@ -108,10 +108,14 @@ def test_find_symbol_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     target.write_text("x")
     assert find_symbol_set(tmp_path, 4000) == target
     other = tmp_path / "x"
-    other.mkdir()
+    (other / "flat").mkdir(parents=True)
+    (other / "flat" / "ISSprOM 2019_4000.omap").write_text("x")
     (other / "ISSprOM 2019_3000.omap").write_text("x")
-    assert find_symbol_set(other, 4000).name == "ISSprOM 2019_3000.omap"
-    with pytest.raises(FileNotFoundError):
+    assert find_symbol_set(other, 4000).name == "ISSprOM 2019_4000.omap"  # any folder
+    # Never another scale's set: the error lists what is there.
+    with pytest.raises(FileNotFoundError, match=r"1:5000 .*ISSprOM 2019_3000\.omap"):
+        find_symbol_set(other, 5000)
+    with pytest.raises(FileNotFoundError, match="ISOM sets found: none"):
         find_symbol_set(tmp_path / "4000", 10000, prefix="ISOM")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MAPGEN_OOM_SYMBOLS", str(tmp_path))

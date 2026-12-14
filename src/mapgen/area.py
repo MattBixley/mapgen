@@ -13,6 +13,53 @@ NZTM = "EPSG:2193"
 WGS84 = "EPSG:4326"
 
 BBox = tuple[float, float, float, float]  # minx, miny, maxx, maxy
+RULES_DIR = Path("rules")
+
+
+@dataclass(frozen=True)
+class MapStandard:
+    """One IOF mapping standard: its scales, contour intervals, rules file and symbol set."""
+
+    map_type: str  # the area YAML's ``map:`` value
+    standard: str  # e.g. "ISSprOM 2019-2"
+    symbol_prefix: str  # OOM symbol-set file prefix, e.g. "ISSprOM 2019"
+    rules_file: str  # under rules/
+    scales: tuple[int, ...]  # allowed map scales, the default first
+    contour_intervals: tuple[float, ...]  # allowed intervals (m), the default first
+    symbol_scales: tuple[tuple[int, int], ...]  # map scale -> symbol-set scale
+
+    @property
+    def default_contour_m(self) -> float:
+        return self.contour_intervals[0]
+
+    def symbol_scale(self, scale: int) -> int:
+        """Scale of the OOM symbol set that a map at ``scale`` uses."""
+        return dict(self.symbol_scales)[scale]
+
+
+# ISSprOM 2019-2: 1:4000, or 1:3000 drawn with the 1:4000 symbol set.
+# ISOM 2017-2: 1:15000; a 1:10000 map enlarges every symbol to 150 %, which is
+# what OOM's "ISOM 2017-2_10000" set holds.
+STANDARDS: dict[str, MapStandard] = {
+    "sprint": MapStandard(
+        map_type="sprint",
+        standard="ISSprOM 2019-2",
+        symbol_prefix="ISSprOM 2019",
+        rules_file="issprom2019.yaml",
+        scales=(4000, 3000),
+        contour_intervals=(2.5, 2.0),
+        symbol_scales=((4000, 4000), (3000, 4000)),
+    ),
+    "forest": MapStandard(
+        map_type="forest",
+        standard="ISOM 2017-2",
+        symbol_prefix="ISOM 2017-2",
+        rules_file="isom2017.yaml",
+        scales=(15000, 10000),
+        contour_intervals=(5.0, 2.5),
+        symbol_scales=((15000, 15000), (10000, 10000)),
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -25,7 +72,7 @@ class LidarSpec:
 class Area:
     name: str
     bbox: BBox  # NZTM metres, the area to map (before buffer)
-    map: str = "sprint"
+    map: str = "sprint"  # a key of STANDARDS: "sprint" or "forest"
     scale: int = 4000
     paper: str = "A3"
     buffer_m: float = 100.0
@@ -43,6 +90,36 @@ class Area:
             raise ValueError(f"area {self.name}: bbox must be minx<maxx, miny<maxy")
         if self.crs != NZTM:
             raise ValueError(f"area {self.name}: only {NZTM} is supported, got {self.crs}")
+        self._check_standard()
+
+    def _check_standard(self) -> None:
+        std = STANDARDS.get(self.map)
+        if std is None:
+            raise ValueError(
+                f"area {self.name}: map must be one of {', '.join(STANDARDS)}, got {self.map!r}"
+            )
+        if self.scale not in std.scales:
+            hint = "".join(
+                f"; 1:{self.scale} is a {o.map_type} scale, use map: {o.map_type}"
+                for o in STANDARDS.values()
+                if o is not std and self.scale in o.scales
+            )
+            scales = " or ".join(f"1:{s}" for s in std.scales)
+            raise ValueError(
+                f"area {self.name}: a {self.map} map ({std.standard}) is {scales}, "
+                f"not 1:{self.scale}{hint}"
+            )
+        if self.contour_interval_m not in std.contour_intervals:
+            allowed = " or ".join(f"{c:g} m" for c in std.contour_intervals)
+            raise ValueError(
+                f"area {self.name}: a {self.map} map uses {allowed} contours, "
+                f"not {self.contour_interval_m:g} m"
+            )
+
+    @property
+    def standard(self) -> MapStandard:
+        """The IOF standard for this area's map type."""
+        return STANDARDS[self.map]
 
     @property
     def buffered_bbox(self) -> BBox:
@@ -64,11 +141,15 @@ def area_from_dict(data: dict[str, Any]) -> Area:
     bbox = data["bbox"]
     if len(bbox) != 4:
         raise ValueError("bbox needs 4 numbers: minx, miny, maxx, maxy")
+    map_type = str(data.get("map", "sprint"))
+    std = STANDARDS.get(map_type)  # unknown types are rejected by Area itself
+    scale = data.get("scale", std.scales[0] if std else 4000)
+    contour = data.get("contour_interval_m", std.default_contour_m if std else 2.5)
     return Area(
         name=str(data["name"]),
         bbox=(float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])),
-        map=str(data.get("map", "sprint")),
-        scale=int(data.get("scale", 4000)),
+        map=map_type,
+        scale=int(scale),
         paper=str(data.get("paper", "A3")),
         buffer_m=float(data.get("buffer_m", 100.0)),
         crs=str(data.get("crs", NZTM)),
@@ -76,7 +157,7 @@ def area_from_dict(data: dict[str, Any]) -> Area:
             float(data["declination_deg"]) if data.get("declination_deg") is not None else None
         ),
         title=str(data.get("title", "")),
-        contour_interval_m=float(data.get("contour_interval_m", 2.5)),
+        contour_interval_m=float(contour),
         council=str(data["council"]) if data.get("council") else None,
         private_land=bool(data.get("private_land", True)),
         lidar=LidarSpec(
@@ -97,3 +178,11 @@ def load_area(name_or_path: str, areas_dir: Path = Path("areas")) -> Area:
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a mapping")
     return area_from_dict(data)
+
+
+def rules_path_for(area: Area, rules_dir: Path = RULES_DIR) -> Path:
+    """The symbol rules file for the area's map type, e.g. rules/isom2017.yaml."""
+    path = rules_dir / area.standard.rules_file
+    if not path.is_file():
+        raise FileNotFoundError(f"no {area.standard.standard} rules file at {path}")
+    return path

@@ -16,8 +16,12 @@ import os
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from lxml import etree
+
+if TYPE_CHECKING:
+    from mapgen.area import Area
 
 OOM_NS = "http://openorienteering.org/apps/mapper/xml/v2"
 NSMAP = {"o": OOM_NS}
@@ -25,6 +29,20 @@ NSMAP = {"o": OOM_NS}
 FRAME_CODE = "900"
 TITLE_TEXT_CODE = "901"
 CREDITS_TEXT_CODE = "902"
+
+# Some pipeline stages (surround, landcover, barriers, cleanup) emit ISSprOM codes.
+# An ISOM 2017-2 set resolves those it lacks to the ISOM equivalent. Codes the
+# ISOM set has with another meaning (e.g. 410.1, 601.1) are never aliased.
+ISOM_ALIASES: dict[str, str] = {
+    "601": "601.1",  # magnetic north line
+    "501.5": "501.1",  # paved area without outline
+    "513.1": "513",  # passable wall
+    "513.2": "513",  # retaining wall: passable wall; the rules flag it
+    "509.1": "509",  # railway
+    "509.2": "509",  # tramway
+    "532.6": "532",  # stairway
+    "714": "709",  # temporary construction / closed area -> out-of-bounds area
+}
 
 
 def q(tag: str) -> str:
@@ -62,6 +80,8 @@ class SymbolSet:
     infos: list[SymbolInfo]
     grid: etree._Element | None = None  # <view><grid> of the source file
     by_code: dict[str, SymbolInfo] = field(default_factory=dict)
+    # Codes this set lacks -> the code to use instead (see ISOM_ALIASES).
+    aliases: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.by_code:
@@ -69,16 +89,25 @@ class SymbolSet:
                 self.by_code.setdefault(info.code, info)  # codes are "not always unique"
 
     def get(self, code: str) -> SymbolInfo | None:
-        return self.by_code.get(code.strip())
+        code = code.strip()
+        info = self.by_code.get(code)
+        if info is None and code in self.aliases:
+            info = self.by_code.get(self.aliases[code])
+        return info
 
     def symbol_element(self, code: str) -> etree._Element | None:
         info = self.get(code)
         return None if info is None else self.symbols[info.index]
 
     def north_line_spacing_um(self, default: int = 30000) -> int:
-        """Spacing of the north-lines pattern (601.1) in 1/1000 mm, or ``default``."""
-        elem = self.symbol_element("601.1")
-        if elem is not None:
+        """Spacing of the north-lines pattern in 1/1000 mm, or ``default``.
+
+        The pattern is 601.1 in ISSprOM 2019 and 601.2 in ISOM 2017-2.
+        """
+        for code in ("601.1", "601.2"):
+            elem = self.symbol_element(code)
+            if elem is None:
+                continue
             pattern = elem.find("o:area_symbol/o:pattern", NSMAP)
             if pattern is not None and pattern.get("line_spacing"):
                 return int(pattern.get("line_spacing", default))
@@ -164,6 +193,8 @@ def load_symbol_set(path: Path, add_extras: bool = True) -> SymbolSet:
         infos=infos,
         grid=copy.deepcopy(grid) if grid is not None else None,
     )
+    if sset.set_id.startswith("ISOM"):
+        sset.aliases = {k: v for k, v in ISOM_ALIASES.items() if k not in sset.by_code}
     if add_extras:
         _add_mapgen_symbols(sset)
     return sset
@@ -189,7 +220,10 @@ def _append_symbol(sset: SymbolSet, code: str, name: str, stype: SymbolType, bod
 
 
 def _add_mapgen_symbols(sset: SymbolSet) -> None:
-    """Frame line and black title/credit text symbols, which the ISSprOM set lacks."""
+    """Frame line and black title/credit text symbols, which the ISSprOM and ISOM sets lack.
+
+    Codes 900-902 are free in both ISSprOM 2019 and ISOM 2017-2.
+    """
     black = sset.black_color_index()
     _append_symbol(
         sset,
@@ -230,13 +264,31 @@ def symbols_dir_from_env() -> Path | None:
 def find_symbol_set(
     symbols_dir: Path | None = None, scale: int = 4000, prefix: str = "ISSprOM"
 ) -> Path:
-    """Find e.g. ``<symbols_dir>/4000/ISSprOM 2019_4000.omap``."""
+    """Find e.g. ``<symbols_dir>/4000/ISSprOM 2019_4000.omap``.
+
+    Only a set made for ``scale`` is accepted: symbol sizes differ between scales,
+    so a set for another scale is never used. The error lists what was found.
+    """
     root = symbols_dir if symbols_dir is not None else symbols_dir_from_env()
     if root is None:
         raise FileNotFoundError("no symbol set directory: set MAPGEN_OOM_SYMBOLS")
-    candidates = sorted((root / str(scale)).glob(f"{prefix}*_{scale}.omap"))
+    pattern = f"{prefix}*_{scale}.omap"
+    candidates = sorted((root / str(scale)).glob(pattern)) or sorted(root.rglob(pattern))
     if not candidates:
-        candidates = sorted(root.rglob(f"{prefix}*.omap"))
-    if not candidates:
-        raise FileNotFoundError(f"no {prefix} symbol set for 1:{scale} under {root}")
+        found = sorted(str(p.relative_to(root)) for p in root.rglob(f"{prefix}*.omap"))
+        listing = ", ".join(found) if found else "none"
+        raise FileNotFoundError(
+            f"no {prefix} symbol set for 1:{scale} under {root} "
+            f"(expected {scale}/{prefix}..._{scale}.omap; {prefix} sets found: {listing})"
+        )
     return candidates[-1]  # the newest revision sorts last
+
+
+def symbol_set_for(area: Area, symbols_dir: Path | None = None) -> Path:
+    """The OOM symbol set for the area's map type and scale.
+
+    Sprint maps use ISSprOM 2019 (1:4000 set, also for 1:3000); forest maps use
+    ISOM 2017-2 at 1:15000, or its 150 % enlarged 1:10000 set.
+    """
+    std = area.standard
+    return find_symbol_set(symbols_dir, std.symbol_scale(area.scale), std.symbol_prefix)
