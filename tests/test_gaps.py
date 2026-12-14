@@ -8,7 +8,7 @@ import rasterio
 from rasterio.transform import from_origin
 from shapely.geometry import box
 
-from mapgen.features.gaps import FLAG, fill_gaps
+from mapgen.features.gaps import FLAG, LANDCOVER_SYMBOL, fill_gaps
 from mapgen.features.model import MapFeature
 
 
@@ -23,6 +23,63 @@ def test_slivers_merge_into_longest_neighbour() -> None:
     assert rep.pieces == 1 and sum(rep.merged.values()) == 1 and rep.left_m2 == 0
     covered = sum(f.geometry.area for f in out)
     assert abs(covered - 1000) < 1e-6
+
+
+def _raster(path: Path, value: int) -> Path:
+    classes = np.full((20, 40), value, dtype=np.uint8)
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        height=20,
+        width=40,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:2193",
+        transform=from_origin(0, 20, 1, 1),
+    ) as dst:
+        dst.write(classes, 1)
+    return path
+
+
+def test_fill_symbols_match_the_landcover_stage() -> None:
+    """features.md #4: one raster class, one symbol, whichever stage draws it."""
+    from mapgen.terrain.landcover import CANOPY, GRASS, PAVED, SHRUB, to_features
+
+    big = box(0, 0, 100, 100)  # above every landcover minimum area and tree size
+    for cls in (CANOPY, SHRUB, GRASS, PAVED):
+        (feat,) = to_features({cls: [big]})
+        assert LANDCOVER_SYMBOL[cls] == feat.symbol, cls
+
+
+def test_shrub_gap_is_408_and_skipped_in_pullauta_builds(tmp_path: Path) -> None:
+    from mapgen.terrain.landcover import SHRUB
+
+    lc = _raster(tmp_path / "landcover.tif", SHRUB)
+    frame = box(0, 0, 40, 20)
+    feats = [MapFeature("520", box(0, 0, 20, 20))]
+    out, rep = fill_gaps(feats, frame, lc)
+    assert rep.filled == {"408": 1} and out[-1].symbol == "408"
+    # Pullauta greens replaced the landcover shrub: a small gap goes to the neighbour.
+    _out, rep = fill_gaps(feats, frame, lc, pullauta_greens=True)
+    assert rep.filled == {} and rep.merged == {"520": 1}
+
+
+def test_slivers_never_grow_impassable_vegetation() -> None:
+    frame = box(0, 0, 100, 10)
+    feats = [MapFeature("410", box(0, 0, 50, 10)), MapFeature("410", box(50.5, 0, 100, 10))]
+    _out, rep = fill_gaps(feats, frame)
+    assert rep.merged == {} and rep.left_m2 == pytest.approx(5)
+
+
+def test_gap_sizes_scale_with_the_map() -> None:
+    frame = box(0, 0, 100, 100)
+    feats = [MapFeature("520", box(0, 0, 100, 60)), MapFeature("401", box(0, 60.4, 100, 100))]
+    # A 40 m2 gap is a sliver at 1:4000 (50 m2) but not at 1:3000 (28 m2).
+    _, rep = fill_gaps(feats, frame)
+    assert sum(rep.merged.values()) == 1
+    _, rep = fill_gaps(feats, frame, scale=3000)
+    assert rep.merged == {} and rep.left_m2 == pytest.approx(40)
 
 
 def test_large_gap_takes_landcover_class(tmp_path: Path) -> None:
