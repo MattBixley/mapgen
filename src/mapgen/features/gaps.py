@@ -135,6 +135,8 @@ def _assign(
         for j in tree.query(piece, predicate="dwithin", distance=NEIGHBOUR_TOUCH_M):
             idx = absorbers[int(j)]
             near = _clip(features[idx].geometry, rect)
+            if near.is_empty:  # no polygon part inside the box: shares no edge
+                continue
             shared = zone.intersection(near.boundary).length
             if shared > best_len:
                 best, best_len = idx, shared

@@ -146,3 +146,18 @@ def test_clip_keeps_only_polygons(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gaps, "clip_by_rect", lambda g, *r: mixed)
     out = gaps._clip(box(0, 0, 5, 5), (0, 0, 1, 1))
     assert out.geom_type == "Polygon" and out.boundary is not None
+
+
+def test_clip_with_no_polygon_part_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    """otago-campus again: a clip with only line parts gave an empty
+    collection (boundary None); _assign must skip it, not crash."""
+    from shapely.geometry import LineString, box
+
+    from mapgen.features import gaps
+
+    monkeypatch.setattr(gaps, "clip_by_rect", lambda g, *r: LineString([(1, 0), (1, 5)]))
+    assert gaps._clip(box(0, 0, 5, 5), (0, 0, 1, 1)).is_empty
+    frame = box(0, 0, 20, 10)
+    feats = [MapFeature("401", box(0, 0, 10, 10))]
+    out, _ = gaps.fill_gaps(feats, frame)  # every neighbour clips to nothing
+    assert out
