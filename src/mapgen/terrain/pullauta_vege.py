@@ -3,21 +3,26 @@
 With ``vege_bitmode=1`` karttapullautin writes ``temp/vegetation_bit.png`` on
 the same 1 m grid as ``vegetation.png``/``.pgw``. Its codes are 0 = white
 (runnable), 1 = yellow (open), and 2.. = green shades, one per
-``greenshades`` threshold (0.2|0.35|0.5|0.7|1.3|2.6|4 -> codes 2-8; see
-karttapullautin src/vegetation.rs). Green measures lidar returns 0.9-2 m
-above ground, i.e. undergrowth that slows running.
+``greenshades`` threshold (karttapullautin src/vegetation.rs). The sprint
+ini has three shades (0.27|0.81|1.89, mapant-germany), so codes 2, 3 and 4
+map one-to-one to 406 slow running, 408 walk and 410 impassable. Green
+measures lidar returns 0.9-2 m above ground, i.e. undergrowth that slows
+running.
 
-The shades become the green gradient: 406 slow running, 408 walk, 410
-impassable. Each level is taken cumulatively (everything at least that
-dense), sieved, vectorised and smoothed with round buffers (opening then
-closing), then cut out of the level below so the areas nest without
-overlap. In town, cars, walls and fences also return 0.9-2 m hits; pass
+``pullauta_greens`` turns the codes into a level raster and generalises it
+in raster space (``generalise``: growing-kernel closing and opening, nested
+island and hole removal, one coverage simplified together), so the areas
+nest without overlap and share their edges. ``lidar_vege.lidar_greens`` is
+the finer 1 m density alternative; this stays as the fallback.
+
+In town, cars, walls and fences also return 0.9-2 m hits; pass
 ``landcover`` to keep green only where the landcover classes say canopy or
 shrub. The build passes none, so the draft shows all of pullauta's green.
 """
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import geopandas as gpd
@@ -27,18 +32,25 @@ import pandas as pd
 import rasterio
 from affine import Affine
 from rasterio.enums import Resampling
+from rasterio.errors import NotGeoreferencedWarning
 from rasterio.features import shapes, sieve
 from rasterio.warp import reproject
-from shapely import prepare
 from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from mapgen.area import NZTM
 from mapgen.features.model import MapFeature
+from mapgen.terrain.generalise import (
+    DEFAULT_CLEANUP,
+    CleanupParams,
+    clean_levels,
+    levels_to_polygons,
+)
 
-# (symbol, lowest bitmap code) from light to dark green.
-GREEN_LEVELS: tuple[tuple[str, int], ...] = (("406", 2), ("408", 4), ("410", 7))
+# (symbol, lowest bitmap code) from light to dark green; one shade each with
+# greenshades=0.27|0.81|1.89 in config/pullauta-sprint.ini.
+GREEN_LEVELS: tuple[tuple[str, int], ...] = (("406", 2), ("408", 3), ("410", 4))
 VEGETATION_CLASSES = (2, 3)  # landcover.tif: canopy, shrub
 MIN_AREA_M2 = 16.0  # 1 mm² at 1:4000; compliance applies per-symbol minimums later
 SMOOTH_M = 2.0  # majority-filter radius (5x5 cells at 1 m)
@@ -53,8 +65,12 @@ def read_world_file(pgw: Path) -> Affine:
 
 
 def _read_bitmap(png: Path) -> npt.NDArray[np.uint8]:
-    with rasterio.open(png) as src:
-        return np.asarray(src.read(1), dtype=np.uint8)
+    # The PNG has no georeferencing of its own (the .pgw gives it), so GDAL's
+    # NotGeoreferencedWarning is expected and only noise.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", NotGeoreferencedWarning)
+        with rasterio.open(png) as src:
+            return np.asarray(src.read(1), dtype=np.uint8)
 
 
 def _vegetation_mask(
@@ -99,24 +115,28 @@ def _polygons(geom: BaseGeometry) -> list[BaseGeometry]:
     return [p for p in parts if p.geom_type == "Polygon" and p.area >= MIN_AREA_M2]
 
 
-def pullauta_greens(bitmap: Path, pgw: Path, landcover: Path | None = None) -> list[MapFeature]:
-    """Smoothed, nested 406/408/410 areas from vegetation_bit.png."""
+def pullauta_greens(
+    bitmap: Path,
+    pgw: Path,
+    landcover: Path | None = None,
+    cleanup: CleanupParams = DEFAULT_CLEANUP,
+) -> list[MapFeature]:
+    """Generalised, nested 406/408/410 areas from vegetation_bit.png."""
     codes = _read_bitmap(bitmap)
     transform = read_world_file(pgw)
     if landcover is not None and landcover.exists():
         codes = np.where(_vegetation_mask(landcover, codes.shape, transform), codes, 0)
-    levels = [(sym, _smooth(codes >= lo, transform)) for sym, lo in GREEN_LEVELS]
+    levels = np.zeros(codes.shape, dtype=np.uint8)
+    for _, lo in GREEN_LEVELS:
+        levels += (codes >= lo).astype(np.uint8)
+    levels = clean_levels(levels, abs(transform.a), cleanup)
+    symbols = [s for s, _ in GREEN_LEVELS]
+    polys = levels_to_polygons(levels, transform, symbols, cleanup)
     out: list[MapFeature] = []
-    for i, (symbol, polys) in enumerate(levels):
-        denser = unary_union(levels[i + 1][1]) if i + 1 < len(levels) else None
-        if denser is not None:
-            prepare(denser)
-        for poly in polys:
-            cut = denser is not None and not denser.is_empty and denser.intersects(poly)
-            own = poly.difference(denser) if cut else poly
-            for part in _polygons(own):
-                tags = {"source": "pullauta", "class": symbol, "area_m2": f"{part.area:.0f}"}
-                out.append(MapFeature(symbol, part, tags, [FLAG]))
+    for symbol in symbols:
+        for part in polys[symbol]:
+            tags = {"source": "pullauta", "class": symbol, "area_m2": f"{part.area:.0f}"}
+            out.append(MapFeature(symbol, part, tags, [FLAG]))
     return out
 
 
