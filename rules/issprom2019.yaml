@@ -43,8 +43,10 @@ rules:
   # Sprint maps: no form lines (user decision 2026-12-08); pullauta runs with formline=0.
   - {source: terrain, layer: contour, when: {kind: [formline, intermediate, index_intermediate]}, symbol: null}
   - {source: terrain, layer: contour, symbol: null}
-  # Lidar "cliffs" on a campus are mostly retaining walls and banks; those
-  # matching OSM walls or building edges are removed in cleanup.
+  # Lidar "cliffs" on a campus are mostly retaining walls and banks. Small ones
+  # near buildings become 513.2 (terrain/barriers.py); cleanup drops lidar
+  # 201, 202 and 513.2 lying along mapped (OSM, LINZ, council) walls, fences
+  # and building edges.
   - source: terrain
     layer: cliff
     when: {kind: [large, large_steep]}
@@ -60,7 +62,7 @@ rules:
   - {source: terrain, layer: knoll, when: {ugly: ["True", "true", "1"]}, symbol: null}
   - {source: terrain, layer: knoll, when: {kind: knoll}, symbol: "109"}
   - {source: terrain, layer: knoll, when: {kind: depression}, symbol: "111"}
-  - {source: terrain, layer: "*", symbol: null}
+  - {source: terrain, layer: "*", symbol: null, report: true}
 
   # ---------------------------------------------------- OSM: points
   # Street furniture: omitted on sprint maps.
@@ -81,23 +83,67 @@ rules:
   - {source: osm, layer: points, when: {man_made: [tower, mast, chimney, water_tower]}, symbol: "524"}
   - {source: osm, layer: points, when: {historic: [memorial, monument, boundary_stone]}, symbol: "526"}
   - {source: osm, layer: points, when: {tourism: artwork}, symbol: "531", flags: ["artwork: keep only if prominent"]}
-  - {source: osm, layer: points, symbol: null}
+  # Picnic tables: prominent man-made feature, as in Mapper's OSM-ISSprOM CRT.
+  - {source: osm, layer: points, when: {leisure: picnic_table}, symbol: "531", flags: ["picnic table: keep only if prominent"]}
+  - {source: osm, layer: points, when: {natural: [shrub, bush]}, symbol: "418", flags: ["bush: prominent?"]}
+  # Playground equipment is mapped in the field from the playground area.
+  - {source: osm, layer: points, when: {playground: "*"}, symbol: null}
+  # Businesses, services, stops and place names: not terrain features.
+  - {source: osm, layer: points, when: {amenity: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {shop: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {office: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {craft: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {healthcare: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {tourism: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {public_transport: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {railway: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {place: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {indoor: "*"}, symbol: null}
+  # Anything else is counted under "Unmapped source features" in the report.
+  - {source: osm, layer: points, symbol: null, report: true}
 
   # ----------------------------------------------------- OSM: lines
+  # Ways that are not at ground level outdoors: indoor corridors, paths on
+  # other floors, and road tunnels.
+  - {source: osm, layer: lines, when: {highway: "*", indoor: [yes, corridor, room, area, level]}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: corridor}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*", level: "<0"}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*", level: ">0"}, symbol: null}
+  # Pedestrian underpasses matter on a sprint map; road tunnels don't.
+  - source: osm
+    layer: lines
+    when: {highway: [footway, path, cycleway, pedestrian, steps], tunnel: [yes, culvert]}
+    symbol: "512.2"
+    flags: ["underpass: passable on race day? check both ends"]
+  - {source: osm, layer: lines, when: {highway: "*", tunnel: [yes, culvert, flooded]}, symbol: null}
+  # Sidewalks and crossings are part of the paved street area (501.x), not
+  # separate paths (StreetO filters them the same way).
+  - {source: osm, layer: lines, when: {highway: "*", footway: [sidewalk, crossing, traffic_island]}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*", cycleway: [sidewalk, crossing]}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*", path: [sidewalk, crossing]}, symbol: null}
+  # Extra field-check flags; the next matching rule picks the symbol.
+  - {source: osm, layer: lines, when: {highway: "*", tunnel: building_passage}, continue: true, flags: ["passage through building: canopy (522) or passage?"]}
+  - {source: osm, layer: lines, when: {highway: "*", covered: yes}, continue: true, flags: ["covered way: canopy (522) above?"]}
+  - {source: osm, layer: lines, when: {highway: "*", bridge: "*"}, continue: true, flags: ["bridge: draw bridge edges (512)?"]}
+  - {source: osm, layer: lines, when: {highway: "*", access: [private, no]}, continue: true, flags: ["access=private: forbidden route (709) or out of bounds (520)?"]}
+  - {source: osm, layer: lines, when: {highway: "*", foot: [private, no]}, continue: true, flags: ["foot=no: forbidden route (709) or out of bounds (520)?"]}
+  - {source: osm, layer: lines, when: {highway: service, service: driveway}, continue: true, flags: ["private driveway: keep?"]}
   - source: osm
     layer: lines
     when: {highway: steps}
     symbol: "532.6"
     flags: ["stairs: at least 3 steps? dead-end or forbidden stairs become 520"]
+  # Tracks are 2 m wide whatever their surface; checked before the unpaved paths.
+  - {source: osm, layer: lines, when: {highway: track, surface: [asphalt, paved, concrete, paving_stones, sett, "concrete:plates"]}, symbol: "501.7"}
+  - {source: osm, layer: lines, when: {highway: track}, symbol: "505.2"}
   # Paths with an unpaved surface.
   - source: osm
     layer: lines
-    when: {highway: [footway, path, cycleway, bridleway, track], surface: [unpaved, gravel, fine_gravel, compacted, dirt, earth, ground, grass, sand, mud, woodchips]}
+    when: {highway: [footway, path, cycleway, bridleway], surface: [unpaved, gravel, fine_gravel, compacted, dirt, earth, ground, grass, sand, mud, woodchips]}
     symbol: "505.1"
-  - {source: osm, layer: lines, when: {highway: [footway, pedestrian, cycleway, corridor]}, symbol: "501.6"}
-  - {source: osm, layer: lines, when: {highway: path, surface: [asphalt, paved, concrete, paving_stones, sett, concrete:plates]}, symbol: "501.6"}
+  - {source: osm, layer: lines, when: {highway: [footway, pedestrian, cycleway]}, symbol: "501.6"}
+  - {source: osm, layer: lines, when: {highway: path, surface: [asphalt, paved, concrete, paving_stones, sett, "concrete:plates"]}, symbol: "501.6"}
   - {source: osm, layer: lines, when: {highway: [path, bridleway]}, symbol: "505.1"}
-  - {source: osm, layer: lines, when: {highway: track}, symbol: "505.2"}
   - {source: osm, layer: lines, when: {highway: service}, symbol: "501.8"}
   - {source: osm, layer: lines, when: {highway: [residential, unclassified, living_street]}, symbol: "501.9"}
   - source: osm
@@ -105,8 +151,9 @@ rules:
     when: {highway: [tertiary, tertiary_link]}
     symbol: "501.9"
     flags: ["street: heavy traffic (501.10+) on race day?"]
-  - {source: osm, layer: lines, when: {highway: [trunk, trunk_link, primary, primary_link, secondary, secondary_link]}, symbol: "501.19"}
-  - {source: osm, layer: lines, when: {highway: "*"}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: [motorway, motorway_link, trunk, trunk_link, primary, primary_link, secondary, secondary_link]}, symbol: "501.19"}
+  - {source: osm, layer: lines, when: {highway: [construction, proposed, platform, elevator, bus_stop, raceway]}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*"}, symbol: null, report: true}
 
   - {source: osm, layer: lines, when: {railway: [rail, light_rail, narrow_gauge], tunnel: "!yes"}, symbol: "509.1"}
   - {source: osm, layer: lines, when: {railway: tram}, symbol: "509.2"}
@@ -134,14 +181,36 @@ rules:
     flags: ["retaining wall: passable? high ones are 201/515"]
   - {source: osm, layer: lines, when: {barrier: hedge}, symbol: "410.1", flags: ["hedge: gaps?"]}
   - {source: osm, layer: lines, when: {barrier: [kerb, bollard, gate, lift_gate, chain, cable_barrier]}, symbol: null}
-  - {source: osm, layer: lines, when: {barrier: "*"}, symbol: null}
+  - {source: osm, layer: lines, when: {barrier: "*"}, symbol: null, report: true}
 
   - {source: osm, layer: lines, when: {natural: cliff}, symbol: "201", flags: ["cliff: height and passability"]}
+  - {source: osm, layer: lines, when: {man_made: embankment}, symbol: "104", flags: ["earth bank: height and passability?"]}
+  - {source: osm, layer: lines, when: {natural: earth_bank}, symbol: "104", flags: ["earth bank: height and passability?"]}
+  - {source: osm, layer: lines, when: {natural: tree_row}, symbol: "410.1", flags: ["tree row: hedge or shelterbelt (410.1), or separate trees?"]}
+  # The sea: features/water.py turns coastlines (sea on the right) into a 301
+  # area over the map extent; the lines themselves are never drawn.
+  - {source: osm, layer: lines, when: {natural: coastline}, symbol: "301", keep_tags: [natural]}
+  # Above-ground pipelines (CRT: overhead 528, overground 529); buried ones are not drawn.
+  - {source: osm, layer: lines, when: {man_made: pipeline, location: overhead}, symbol: "528", flags: ["pipeline: overhead, passable underneath?"]}
+  - {source: osm, layer: lines, when: {man_made: pipeline, location: [overground, above_ground]}, symbol: "529", flags: ["pipeline: impassable (529) or crossable (528)?"]}
+  - {source: osm, layer: lines, when: {man_made: pipeline}, symbol: null}
+  - {source: osm, layer: lines, when: {man_made: pier}, symbol: "501.7", flags: ["pier: footprint width, or a 501.5 area?"]}
+  - {source: osm, layer: lines, when: {man_made: [breakwater, groyne]}, symbol: "515", flags: ["breakwater: impassable wall (515), cliff (201) or paved?"]}
+  # Culverted and underground watercourses are not visible.
+  - {source: osm, layer: lines, when: {waterway: "*", tunnel: "*"}, symbol: null}
+  - {source: osm, layer: lines, when: {waterway: "*", location: underground}, symbol: null}
+  - {source: osm, layer: lines, when: {waterway: weir}, symbol: "515", flags: ["weir: impassable wall (515), passable (513.1) or omit?"]}
+  - {source: osm, layer: lines, when: {waterway: dam}, symbol: "515", flags: ["dam: impassable wall (515) or passable?"]}
   - {source: osm, layer: lines, when: {waterway: stream}, symbol: "305"}
   - {source: osm, layer: lines, when: {waterway: [ditch, drain]}, symbol: "306"}
   # Rivers are drawn from their water polygons.
-  - {source: osm, layer: lines, when: {waterway: "*"}, symbol: null}
-  - {source: osm, layer: lines, symbol: null}
+  - {source: osm, layer: lines, when: {waterway: [river, canal, riverbank]}, symbol: null}
+  - {source: osm, layer: lines, when: {waterway: "*"}, symbol: null, report: true}
+  # Admin boundaries, platform edges and other non-terrain lines.
+  - {source: osm, layer: lines, when: {boundary: "*"}, symbol: null}
+  - {source: osm, layer: lines, when: {route: "*"}, symbol: null}
+  - {source: osm, layer: lines, when: {indoor: "*"}, symbol: null}
+  - {source: osm, layer: lines, symbol: null, report: true}
 
   # -------------------------------------------------- OSM: polygons
   # Buildings come from LINZ; OSM buildings are a fallback, merged later.
@@ -151,13 +220,25 @@ rules:
   - {source: osm, layer: polygons, when: {building: "*"}, symbol: "521", min_area_m2: 2}
   - {source: osm, layer: polygons, when: {"building:part": "*"}, symbol: null}
 
-  - {source: osm, layer: polygons, when: {natural: water}, symbol: "301"}
-  - {source: osm, layer: polygons, when: {waterway: [riverbank, river, canal]}, symbol: "301"}
-  - {source: osm, layer: polygons, when: {water: "*"}, symbol: "301"}
+  # Water. Like council water, every water area gets a crossability flag.
+  # Outdoor swimming pools are uncrossable water (301); indoor ones are in buildings.
+  - {source: osm, layer: polygons, when: {leisure: swimming_pool, indoor: [yes, "true"]}, symbol: null}
+  - {source: osm, layer: polygons, when: {leisure: swimming_pool, covered: yes}, symbol: null}
+  - {source: osm, layer: polygons, when: {leisure: swimming_pool, location: [indoor, roof, underground]}, symbol: null}
+  - {source: osm, layer: polygons, when: {leisure: swimming_pool}, symbol: "301", flags: ["swimming pool: fenced (518 around)?"]}
+  - {source: osm, layer: polygons, when: {natural: water}, symbol: "301", flags: ["water: crossable?"]}
+  - {source: osm, layer: polygons, when: {natural: bay}, symbol: "301", flags: ["water: sea/bay outline; check the shoreline"]}
+  - {source: osm, layer: polygons, when: {waterway: [riverbank, river, canal]}, symbol: "301", flags: ["water: crossable?"]}
+  - {source: osm, layer: polygons, when: {water: "*"}, symbol: "301", flags: ["water: crossable?"]}
   - {source: osm, layer: polygons, when: {natural: wetland}, symbol: "308"}
+  # Bridge decks and piers: paved, drawn over the water or road below.
+  - {source: osm, layer: polygons, when: {man_made: bridge}, symbol: "501.5", flags: ["bridge: draw bridge edges (512)?"]}
+  - {source: osm, layer: polygons, when: {man_made: pier}, symbol: "501.5", flags: ["pier: paved deck?"]}
 
   - {source: osm, layer: polygons, when: {landuse: construction}, symbol: "714", flags: ["construction: still closed?"]}
 
+  # Indoor areas (corridors, rooms, levels) are inside buildings.
+  - {source: osm, layer: polygons, when: {indoor: [yes, corridor, room, area, level]}, symbol: null}
   - {source: osm, layer: polygons, when: {"area:highway": [primary, secondary, trunk]}, symbol: "501.11"}
   - {source: osm, layer: polygons, when: {"area:highway": "*"}, symbol: "501.5"}
   - {source: osm, layer: polygons, when: {highway: [pedestrian, footway, service, platform]}, symbol: "501.5"}
@@ -166,23 +247,37 @@ rules:
   - {source: osm, layer: polygons, when: {amenity: parking}, symbol: "501.5"}
 
   - {source: osm, layer: polygons, when: {leisure: pitch, surface: [asphalt, concrete, tartan, acrylic, paved, artificial_turf]}, symbol: "501.5"}
-  - {source: osm, layer: polygons, when: {leisure: [pitch, park, common, recreation_ground]}, symbol: "401"}
-  - {source: osm, layer: polygons, when: {landuse: [grass, recreation_ground, village_green, meadow]}, symbol: "401"}
-  # Gardens and flower beds: area that shall not be entered (user decision 2026-12-08).
+  - {source: osm, layer: polygons, when: {leisure: pitch}, symbol: "401"}
+  # Parks, commons and recreation grounds are site boundaries, not ground
+  # cover: lidar canopy, grass and paths inside them must show (see below).
+  - {source: osm, layer: polygons, when: {leisure: [park, common, recreation_ground]}, symbol: null}
+  - {source: osm, layer: polygons, when: {landuse: recreation_ground}, symbol: null}
+  - {source: osm, layer: polygons, when: {landuse: [grass, village_green, meadow]}, symbol: "401"}
+  - {source: osm, layer: polygons, when: {golf: [green, tee, fairway]}, symbol: "401"}
+  - {source: osm, layer: polygons, when: {golf: bunker}, symbol: "213"}
+  # Gardens, flower beds and planters: area that shall not be entered (user decision 2026-12-08).
   - {source: osm, layer: polygons, when: {leisure: garden}, symbol: "520"}
   - {source: osm, layer: polygons, when: {landuse: flowerbed}, symbol: "520"}
-  - {source: osm, layer: polygons, when: {leisure: playground}, symbol: "401", flags: ["playground: equipment and edges"]}
+  - {source: osm, layer: polygons, when: {man_made: planter}, symbol: "520"}
+  - {source: osm, layer: polygons, when: {natural: [shrubbery, shrub]}, symbol: "520", flags: ["shrubbery: garden bed (520) or impassable shrubs (410)?"]}
+  # Same symbol and flag as council playgrounds, so overlapping sources agree.
+  - {source: osm, layer: polygons, when: {leisure: playground}, symbol: "501.5", flags: ["playground: map equipment (529/530) or out of bounds?"]}
 
   - {source: osm, layer: polygons, when: {natural: [wood]}, symbol: "405"}
   - {source: osm, layer: polygons, when: {landuse: forest}, symbol: "405"}
   - {source: osm, layer: polygons, when: {natural: scrub}, symbol: "408", flags: ["vegetation: runnability"]}
   - {source: osm, layer: polygons, when: {natural: [heath, grassland]}, symbol: "403"}
   - {source: osm, layer: polygons, when: {natural: bare_rock}, symbol: "214"}
+  - {source: osm, layer: polygons, when: {natural: shingle}, symbol: "210", flags: ["shingle: stony ground (210) or open sand (213)?"]}
   - {source: osm, layer: polygons, when: {natural: [sand, beach]}, symbol: "213"}
   - {source: osm, layer: polygons, when: {barrier: hedge}, symbol: "410"}
 
   # Land-use and site boundaries cover whole blocks: not map features.
   - {source: osm, layer: polygons, when: {landuse: "*"}, symbol: null}
   - {source: osm, layer: polygons, when: {amenity: "*"}, symbol: null}
-  - {source: osm, layer: polygons, when: {leisure: "*"}, symbol: null}
-  - {source: osm, layer: polygons, symbol: null}
+  - {source: osm, layer: polygons, when: {leisure: "*"}, symbol: null, report: true}
+  - {source: osm, layer: polygons, when: {"building:part": "*"}, symbol: null}
+  - {source: osm, layer: polygons, when: {indoor: "*"}, symbol: null}
+  - {source: osm, layer: polygons, when: {place: "*"}, symbol: null}
+  - {source: osm, layer: polygons, when: {boundary: "*"}, symbol: null}
+  - {source: osm, layer: polygons, symbol: null, report: true}
