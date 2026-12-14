@@ -172,6 +172,8 @@ def test_lidar_area_builds_without_dem(tmp_path: Path, monkeypatch: pytest.Monke
         laz = tmp_path / "points.laz"
 
     monkeypatch.setattr(pl, "prepare_points", lambda *a, **k: Points())
+    gridded: list[Path] = []
+    monkeypatch.setattr(pl, "_lidar_grid", lambda pts, w, src: gridded.append(pts))
     ran: list[Path] = []
 
     def fake_pullauta(laz: Path, w: object, exe: Path, ini: Path) -> PullautaOutputs:
@@ -186,6 +188,7 @@ def test_lidar_area_builds_without_dem(tmp_path: Path, monkeypatch: pytest.Monke
     assert src.skipped == ["LINZ 1 m DEM skipped: no nz-elevation dem covers area c"]
     assert src.credits[0].startswith("Lidar 2021: LINZ")
     assert ran and "contour_interval=2.5" in ran[0].read_text()
+    assert gridded == [tmp_path / "points.laz"]  # one lidar grid feeds water, greens and rock
 
 
 def test_landcover_failure_is_logged_and_reported(
@@ -199,7 +202,7 @@ def test_landcover_failure_is_logged_and_reported(
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
     monkeypatch.setattr(pl, "fetch_dem", lambda *a, **k: tmp_path / "dsm.tif")
 
-    def bug(*_a: object) -> None:
+    def bug(*_a: object, **_k: object) -> None:
         raise TypeError("bad argument")
 
     monkeypatch.setattr(pl, "derive_landcover", bug)
@@ -334,3 +337,12 @@ def test_isom_lines_recodes_hedge_lines_only() -> None:
     area = MapFeature("410.1", box(0, 0, 1, 1))
     out = isom_lines([line, area, MapFeature("405", box(0, 0, 2, 2))])
     assert [f.symbol for f in out] == ["410.4", "410.1", "405"]
+
+
+def test_lidar_grid_failure_is_reported(tmp_path: Path) -> None:
+    from mapgen.cache import Workspace
+    from mapgen.pipeline import Sources, _lidar_grid
+
+    src = Sources()
+    _lidar_grid(tmp_path / "missing.laz", Workspace("c", tmp_path / "c", tmp_path / "o"), src)
+    assert src.grid is None and src.skipped[0].startswith("lidar grid skipped:")

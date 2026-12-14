@@ -40,7 +40,7 @@ from shapely.ops import unary_union
 
 from mapgen.features.model import MapFeature
 from mapgen.features.symbols import ABSORBERS, DEFAULT_SCALE, ground_m2
-from mapgen.terrain.landcover import CANOPY, GRASS, PAVED, SHRUB
+from mapgen.terrain.landcover import CLASS_SYMBOLS, SHRUB
 
 log = logging.getLogger(__name__)
 
@@ -49,8 +49,9 @@ MAX_MERGE_MM2 = 62.5  # 1000 m2 at 1:4000; larger unclassified gaps are left whi
 SLIVER_M2 = ground_m2(SLIVER_MM2)
 MAX_MERGE_M2 = ground_m2(MAX_MERGE_MM2)
 MIN_GAP_M2 = 0.5  # ignore numerical dust
-# Landcover raster class -> symbol: the symbols terrain/landcover.py gives each class.
-LANDCOVER_SYMBOL = {CANOPY: "405", SHRUB: "408", GRASS: "401", PAVED: "501.5"}
+# Landcover raster class -> symbol: the same table terrain/landcover.py uses
+# (water included, so a gap on the harbour is filled with water, never paved).
+LANDCOVER_SYMBOL = dict(CLASS_SYMBOLS)
 NEIGHBOUR_TOUCH_M = 0.05
 FLAG = "gap filled automatically; check what is here"
 

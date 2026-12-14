@@ -54,11 +54,13 @@ from mapgen.omap.georef import Georef, georef_for_area
 from mapgen.omap.surround import build_surround, frame_polygon
 from mapgen.omap.symbols import load_symbol_set, symbol_set_for
 from mapgen.omap.writer import Template, WriteReport, write_omap
-from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers
+from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, detect_shelterbelts
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.landcover import derive_landcover
 from mapgen.terrain.lastools import prepare_points
+from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
+from mapgen.terrain.lidar_vege import lidar_greens
 from mapgen.terrain.pullauta import run_pullauta
 from mapgen.terrain.pullauta_vege import (
     greens_from_shapefiles,
@@ -66,6 +68,8 @@ from mapgen.terrain.pullauta_vege import (
     write_level_shapefiles,
 )
 from mapgen.terrain.rasters import hillshade, local_relief, steepness
+from mapgen.terrain.rock import steep_rock
+from mapgen.terrain.water import ndvi_on_grid, water_mask, write_water_mask
 from mapgen.tools import TOOLS, locate
 
 log = logging.getLogger(__name__)
@@ -117,6 +121,10 @@ class Sources:
     landcover_tif: Path | None = None
     credits: list[str] = field(default_factory=list)
     extent: BBox | None = None  # NZTM bbox everything was fetched for (frame + buffer)
+    grid: LidarRasters | None = None  # lidar point grids (density, canopy, DEM, intensity)
+    water: Bool2D | None = None  # water mask on the lidar grid
+    water_tif: Path | None = None
+    intensity: Path | None = None  # lidar intensity template
     skipped: list[str] = field(default_factory=list)  # "<stage> skipped: <reason>", for report.md
 
 
@@ -191,7 +199,7 @@ def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
         dsm = fetch_dem(area, ws, kind="dsm")
         if src.aerial is None:
             raise RuntimeError("no aerial imagery")
-        result = derive_landcover(area, ws, dem, dsm, src.aerial, src.lds)
+        result = derive_landcover(area, ws, dem, dsm, src.aerial, src.lds, water=src.water_tif)
     except Exception as err:  # the map builds without landcover; the report says why
         reason = f"landcover skipped: {type(err).__name__}: {err}"
         if isinstance(err, EXPECTED_LANDCOVER_ERRORS):
@@ -316,7 +324,6 @@ def fetch_all(
         dem = None
     if dem is not None:
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
-        _landcover(darea, ws, dem, src)
         src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
         src.relief = local_relief(dem, ws.cache("terrain") / "local-relief.tif")
     if lidar_terrain:
@@ -341,6 +348,7 @@ def fetch_all(
         src.pullauta_map = outputs.png.get("pullautus")
         src.vege_bitmap = outputs.png.get("vegetation_bit")
         src.vege_pgw = outputs.pgw.get("vegetation")
+        _lidar_grid(points.laz, ws, src)
     elif dem is not None:
         pullauta = _tool("karttapullautin")
         ini = pullauta_ini(area, ws)
@@ -350,10 +358,30 @@ def fetch_all(
         log.info("terrain: karttapullautin (DEM)")
         outputs = run_pullauta(xyz, ws, pullauta, ini)
         # No vegetation template: a bare DEM has no canopy returns.
-    else:
-        return src
-    src.terrain = read_terrain(outputs, darea, ws)
+    if dem is not None:  # after lidar, so landcover can use the lidar water mask
+        _landcover(darea, ws, dem, src)
+    if lidar_terrain or dem is not None:
+        src.terrain = read_terrain(outputs, darea, ws)
     return src
+
+
+def _lidar_grid(points: Path, ws: Workspace, src: Sources) -> None:
+    """Grid the point cloud once: water mask, vegetation density, intensity,
+    shelterbelts and steep rock all read it. Skipped (with a report line) on error."""
+    try:
+        grid = grid_lidar(points, ws.cache("terrain") / "grid", _tool("las2las"))
+    except Exception as err:  # the map still builds from pullauta alone
+        reason = f"lidar grid skipped: {type(err).__name__}: {err}"
+        log.exception("%s", reason)
+        src.skipped.append(reason)
+        return
+    src.grid = grid
+    nir = ws.cache("landcover") / "nir.tif"  # from an earlier build's landcover, if any
+    ndvi = ndvi_on_grid(nir, grid.transform, grid.returns.shape) if nir.exists() else None
+    src.water = water_mask(grid, ndvi)
+    src.water_tif = write_water_mask(src.water, grid.transform, ws.cache("terrain") / "water.tif")
+    src.intensity = write_intensity_template(grid, ws.cache("terrain") / "intensity.tif")
+    log.info("lidar grid: %.1f returns/m2, water %d cells", grid.density, int(src.water.sum()))
 
 
 def _explode(features: list[MapFeature]) -> list[MapFeature]:
@@ -534,7 +562,19 @@ def build(
         features += private
     landcover = src.landcover
     greens: list[MapFeature] = []
-    if src.vege_bitmap is not None and src.vege_pgw is not None:
+    if src.grid is not None:
+        # Lidar undergrowth density on a 1 m grid (Trier NDVD); pullauta's
+        # undergrowth uses 18 m cells, too coarse for 1:4000.
+        nir = ws.cache("landcover") / "nir.tif"
+        greens = lidar_greens(
+            src.grid,
+            landcover=src.landcover_tif,
+            nir=nir if nir.exists() else None,
+            water=src.water,
+        )
+        log.info("lidar density vegetation: %d green areas", len(greens))
+        landcover = [f for f in landcover if f.symbol != "408"]
+    elif src.vege_bitmap is not None and src.vege_pgw is not None:
         # Pullauta vegetation -> level shapefiles (no landcover mask); the
         # map greens are read back from them, so the .omap matches the .shp.
         levels = vegetation_levels(src.vege_bitmap, src.vege_pgw)
@@ -545,12 +585,20 @@ def build(
         landcover = [f for f in landcover if f.symbol != "408"]
     features = merge_landcover(features, landcover, scale=scale, extent=src.extent)
     features = add_greens(features, greens, **_scale_kw(add_greens, scale))
+    if src.grid is not None:
+        belts = detect_shelterbelts(src.grid, features)
+        log.info("lidar shelterbelts and tall hedges: %d", len(belts))
+        features += belts
     features = cliffs_to_retaining_walls(features, **_scale_kw(cliffs_to_retaining_walls, scale))
     if src.landcover_tif is not None and src.landcover_tif.with_name("ndsm.tif").exists():
         ndsm = src.landcover_tif.with_name("ndsm.tif")
         features += detect_barriers(
             ndsm, src.landcover_tif, features, **_scale_kw(detect_barriers, scale)
         )
+    if src.grid is not None:
+        rock = steep_rock(src.grid, features)
+        log.info("lidar steep rock: %d features", len(rock))
+        features += rock
     features, passages = clean(features, frame, **_scale_kw(clean, scale))
     features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
@@ -576,6 +624,7 @@ def build(
             (_copy_template(src.landcover_tif, out), False, 0.6),
             (_copy_template(src.vegetation, out), False, 0.6),
             (_copy_template(src.pullauta_map, out), False, 0.6),
+            (_copy_template(src.intensity, out), False, 0.6),
         ]
         if p is not None
     ]
