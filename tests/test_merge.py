@@ -61,6 +61,21 @@ def test_greens_overlap_private_land() -> None:
     assert [x.symbol for x in out] == ["520", "406"] and out[1].geometry.area == 100
 
 
+def test_greens_never_cover_sand_rock_marsh_or_water() -> None:
+    """features.md #13: GREEN_BLOCKERS includes 213, 214 and 308."""
+    for symbol in ("213", "214", "308", "301", "210"):
+        out = add_greens([MapFeature(symbol, box(0, 0, 10, 10))], [lc("406", box(0, 0, 20, 10))])
+        assert out[1].geometry.equals(box(10, 0, 20, 10)), symbol
+
+
+def test_fill_minimum_scales_with_the_map() -> None:
+    piece = lc("401", box(0, 0, 4, 5))  # 20 m2: below 25 m2 at 1:4000, above 14 m2 at 1:3000
+    assert merge_landcover([], [piece]) == []
+    assert len(merge_landcover([], [piece], scale=3000)) == 1
+    assert add_greens([], [lc("406", box(0, 0, 4, 5))]) == []
+    assert len(add_greens([], [lc("406", box(0, 0, 4, 5))], scale=3000)) == 1
+
+
 def test_forest_cut_where_green() -> None:
     forest = MapFeature("405", box(0, 0, 30, 10), {"source": "osm"})
     green = MapFeature("408", box(0, 0, 10, 10), {"source": "pullauta"})
