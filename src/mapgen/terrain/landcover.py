@@ -20,11 +20,17 @@ code  class     rule
 4     grass     nDSM < 0.3 m and green
 5     paved     nDSM < 0.3 m, not green, grey or dark, slope < 8 degrees
 6     other     everything else (bare soil, coloured surfaces, cars...)
+7     water     lidar water mask (class 9 returns, voids, dark sparse
+                returns; see ``water.py``), or NDVI < 0, low and flat
 ====  ========  =========================================================
+
+Water is tested before paved: dark, grey, flat water used to come out as
+paved (review M1, 33 ha of Otago Harbour at bayfield).
 
 Specks are sieved out, the classes vectorised and turned into MapFeatures:
 small canopy blobs become single trees (418 / 417), large ones white forest
-(405); shrub areas 408, grass 401 and paved candidates 501.5. All are drafts
+(405); shrub areas 408, grass 401, paved candidates 501.5 and water 301
+(``CLASS_SYMBOLS``). All are drafts
 for field check; OSM / LINZ area features take precedence when merged.
 
 Imagery: Toitū Te Whenua LINZ, CC BY 4.0.
@@ -80,7 +86,7 @@ ByteArray = np.ndarray[Any, np.dtype[np.uint8]]
 IMAGERY_CATALOG_URL = "https://nz-imagery.s3.ap-southeast-2.amazonaws.com/catalog.json"
 
 # Class codes in landcover.tif.
-NODATA, BUILDING, CANOPY, SHRUB, GRASS, PAVED, OTHER = range(7)
+NODATA, BUILDING, CANOPY, SHRUB, GRASS, PAVED, OTHER, WATER = range(8)
 CLASS_NAMES = {
     NODATA: "nodata",
     BUILDING: "building",
@@ -89,6 +95,17 @@ CLASS_NAMES = {
     GRASS: "grass",
     PAVED: "paved",
     OTHER: "other",
+    WATER: "water",
+}
+# Area symbol for each class code, for every stage that turns codes into map
+# areas (gap fill should use this too; review features.md #4). Canopy is 405
+# here; small canopy blobs become single trees in to_features.
+CLASS_SYMBOLS: dict[int, str] = {
+    CANOPY: "405",
+    SHRUB: "408",
+    GRASS: "401",
+    PAVED: "501.5",
+    WATER: "301",
 }
 PALETTE = {
     NODATA: (0, 0, 0, 0),
@@ -98,6 +115,7 @@ PALETTE = {
     GRASS: (255, 220, 90, 255),
     PAVED: (200, 170, 130, 255),
     OTHER: (255, 255, 255, 255),
+    WATER: (0, 160, 230, 255),
 }
 
 # Heights above ground (nDSM), metres. Terje's bands are 0.3 / 1.3 / 4 m; the
@@ -109,6 +127,8 @@ CANOPY_ROUGHNESS_M = 0.5  # 3x3 nDSM std: tree crowns are rough, roofs smooth
 
 # Greenness. NDVI from RGBNIR; chromatic excess green (2g - r - b) from RGB.
 NDVI_GREEN = 0.2
+NDVI_WATER = 0.0  # water absorbs near-infrared; asphalt and roofs sit at or above 0
+WATER_MAX_SLOPE_DEG = 5.0
 EXG_GREEN = 0.05
 # Spectral tests on 0-255 RGB: brightness = max(R,G,B), saturation = (max-min)/max.
 SHADOW_MAX_BRIGHTNESS = 60.0  # darker than this: greenness is unreliable
@@ -130,11 +150,13 @@ LARGE_TREE_MAX_M2 = 150.0  # below: 417 prominent large tree; above: 405 forest
 SHRUB_MIN_AREA_M2 = 25.0
 GRASS_MIN_AREA_M2 = 30.0
 PAVED_MIN_AREA_M2 = 30.0
+WATER_MIN_AREA_M2 = 50.0
 
 FLAG_CANOPY = "vegetation: canopy from lidar; runnable underneath?"
 FLAG_SHRUB = "vegetation: shrubs from lidar/aerial; runnability?"
 FLAG_PAVED = "paved? (from aerial + lidar)"
 FLAG_TREE = "tree from lidar canopy; prominent?"
+FLAG_WATER = "water from lidar/NDVI: shoreline? crossable?"
 
 
 @dataclass
@@ -162,6 +184,7 @@ class Spectral:
     valid: BoolArray
     source: str  # human-readable, for the report
     nir_fraction: float = 0.0  # share of cells whose greenness came from NIR
+    ndvi: FloatArray | None = None  # NaN where there is no NIR
 
 
 @dataclass
@@ -178,8 +201,10 @@ class LandcoverResult:
 # --- raster inputs -----------------------------------------------------------
 
 
-def _read_on_grid(path: Path, grid: Grid, band: int = 1) -> FloatArray:
-    """One band resampled onto the grid (bilinear), NaN where missing."""
+def _read_on_grid(
+    path: Path, grid: Grid, band: int = 1, resampling: Resampling = Resampling.bilinear
+) -> FloatArray:
+    """One band resampled onto the grid (bilinear by default), NaN where missing."""
     dest = np.full(grid.shape, np.nan, dtype=np.float32)
     with rasterio.open(path) as src:
         reproject(
@@ -189,7 +214,7 @@ def _read_on_grid(path: Path, grid: Grid, band: int = 1) -> FloatArray:
             dst_transform=grid.transform,
             dst_crs=NZTM,
             dst_nodata=np.nan,
-            resampling=Resampling.bilinear,
+            resampling=resampling,
         )
     return dest
 
@@ -215,7 +240,10 @@ def roughness(ndsm: FloatArray) -> FloatArray:
 def building_mask(buildings: Path | None, grid: Grid) -> BoolArray:
     if buildings is None or not buildings.exists():
         return np.zeros(grid.shape, dtype=bool)
-    df = gpd.read_file(buildings)
+    # lds.gpkg holds several layers; name it, or a change in fetch order would
+    # turn parcels into the building mask (review outputs.md, W6).
+    layer = "buildings" if "buildings" in set(gpd.list_layers(buildings)["name"]) else None
+    df = gpd.read_file(buildings, layer=layer)
     if df.empty:
         return np.zeros(grid.shape, dtype=bool)
     if df.crs is not None and df.crs.to_epsg() != 2193:
@@ -405,6 +433,7 @@ def spectral_layers(rgb: FloatArray, nir: FloatArray | None, source: str) -> Spe
     valid = ~np.isnan(rgb).any(axis=0)
     nir_cells = np.zeros(green.shape, dtype=bool)
     spec_rgb = rgb
+    index: FloatArray | None = None
     if nir is not None:
         nir_cells = ~np.isnan(nir).any(axis=0)
         index = ndvi(nir[0], nir[3])
@@ -414,7 +443,7 @@ def spectral_layers(rgb: FloatArray, nir: FloatArray | None, source: str) -> Spe
         valid = valid | nir_cells
     brightness, saturation = _brightness_saturation(spec_rgb)
     frac = float(nir_cells.mean()) if nir_cells.size else 0.0
-    return Spectral(green & valid, brightness, saturation, valid, source, frac)
+    return Spectral(green & valid, brightness, saturation, valid, source, frac, index)
 
 
 # --- classification ----------------------------------------------------------
@@ -425,8 +454,14 @@ def classify(
     slope: FloatArray,
     spec: Spectral,
     buildings: BoolArray,
+    water: BoolArray | None = None,
 ) -> ByteArray:
-    """Per-cell class codes (see module docstring)."""
+    """Per-cell class codes (see module docstring).
+
+    ``water``: a lidar water mask on the grid (``water.water_mask``); it wins
+    over every class but buildings, also where the DEM or DSM is missing.
+    Without it, low flat cells with NDVI < 0 are water when NIR is present.
+    """
     known = ~np.isnan(ndsm)
     h = np.nan_to_num(ndsm)
     green = spec.green
@@ -441,8 +476,15 @@ def classify(
     out[low & green] = GRASS
     out[(h >= SHRUB_MIN_M) & (h < TREE_MIN_M) & green] = SHRUB
     out[(h >= TREE_MIN_M) & (green | (shadow & rough))] = CANOPY
+    wet = np.zeros(ndsm.shape, dtype=bool)
+    if spec.ndvi is not None:
+        dark_nir = np.nan_to_num(spec.ndvi, nan=1.0) < NDVI_WATER
+        wet = low & known & dark_nir & (slope < WATER_MAX_SLOPE_DEG)
+    if water is not None:
+        wet |= water
+    out[wet] = WATER
     out[buildings] = BUILDING
-    out[~known] = NODATA
+    out[~known & ~wet] = NODATA
     return out
 
 
@@ -467,8 +509,9 @@ def clean(classes: ByteArray, cell_m2: float = 1.0) -> ByteArray:
 
 def vectorise(classes: ByteArray, grid: Grid) -> dict[int, list[BaseGeometry]]:
     """Polygons per class code (EPSG:2193), unsimplified."""
-    wanted = np.isin(classes, [CANOPY, SHRUB, GRASS, PAVED])
-    out: dict[int, list[BaseGeometry]] = {CANOPY: [], SHRUB: [], GRASS: [], PAVED: []}
+    kinds = [CANOPY, SHRUB, GRASS, PAVED, WATER]
+    wanted = np.isin(classes, kinds)
+    out: dict[int, list[BaseGeometry]] = {k: [] for k in kinds}
     for geom, value in shapes(classes, mask=wanted, connectivity=4, transform=grid.transform):
         out[int(value)].append(shape(geom))
     return out
@@ -476,7 +519,7 @@ def vectorise(classes: ByteArray, grid: Grid) -> dict[int, list[BaseGeometry]]:
 
 def _height_at(ndsm: FloatArray, grid: Grid, pt: Point) -> float:
     col, row = ~grid.transform @ (pt.x, pt.y)
-    r, c = int(row), int(col)
+    r, c = math.floor(row), math.floor(col)  # int() truncates -0.5 to 0
     if 0 <= r < grid.shape[0] and 0 <= c < grid.shape[1] and not np.isnan(ndsm[r, c]):
         return float(ndsm[r, c])
     return 0.0
@@ -501,7 +544,7 @@ def to_features(
     for poly in polygons.get(CANOPY, []):
         a = poly.area
         if a >= LARGE_TREE_MAX_M2:
-            area_feature("405", "canopy", poly, [FLAG_CANOPY])
+            area_feature(CLASS_SYMBOLS[CANOPY], "canopy", poly, [FLAG_CANOPY])
             continue
         pt = poly.centroid
         extra = []
@@ -511,13 +554,16 @@ def to_features(
         feats.append(MapFeature(symbol, pt, tags("tree", a, extra), [FLAG_TREE]))
     for poly in polygons.get(SHRUB, []):
         if poly.area >= SHRUB_MIN_AREA_M2:
-            area_feature("408", "shrub", poly, [FLAG_SHRUB])
+            area_feature(CLASS_SYMBOLS[SHRUB], "shrub", poly, [FLAG_SHRUB])
     for poly in polygons.get(GRASS, []):
         if poly.area >= GRASS_MIN_AREA_M2:
-            area_feature("401", "grass", poly, [])
+            area_feature(CLASS_SYMBOLS[GRASS], "grass", poly, [])
     for poly in polygons.get(PAVED, []):
         if poly.area >= PAVED_MIN_AREA_M2:
-            area_feature("501.5", "paved", poly, [FLAG_PAVED])
+            area_feature(CLASS_SYMBOLS[PAVED], "paved", poly, [FLAG_PAVED])
+    for poly in polygons.get(WATER, []):
+        if poly.area >= WATER_MIN_AREA_M2:
+            area_feature(CLASS_SYMBOLS[WATER], "water", poly, [FLAG_WATER])
     return feats
 
 
@@ -564,8 +610,12 @@ def derive_landcover(
     use_nir: bool = True,
     nir_getter: JsonGetter | None = None,
     nir_catalog_url: str = IMAGERY_CATALOG_URL,
+    water: Path | None = None,
 ) -> LandcoverResult:
     """Classify land cover on the DEM grid and return draft MapFeatures.
+
+    ``water``: optional lidar water mask GeoTIFF (1 = water), as written by
+    ``water.write_water_mask``; it is resampled onto the DEM grid.
 
     Writes ``landcover/landcover.tif`` (uint8 class codes with a palette) and
     ``landcover/ndsm.tif`` (float32 metres), both usable as OOM templates.
@@ -600,7 +650,10 @@ def derive_landcover(
     if nir is not None and spec.nir_fraction < 1.0:
         spec.source += f", RGB excess green for {1 - spec.nir_fraction:.0%} of cells"
 
-    classes = classify(ndsm, slope, spec, building_mask(buildings, grid))
+    wet = None
+    if water is not None and water.exists():
+        wet = np.nan_to_num(_read_on_grid(water, grid, resampling=Resampling.nearest)) >= 0.5
+    classes = classify(ndsm, slope, spec, building_mask(buildings, grid), wet)
     classes = clean(classes, grid.cell_m2)
 
     folder = ws.cache("landcover")
