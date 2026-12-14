@@ -3,8 +3,10 @@
 Everything is laid out on paper (OOM map coordinates, magnetic north up) and converted back
 to NZTM, so the writer draws surround features like any other. The frame is the paper-aligned
 rectangle around the area bbox; because the map is turned to magnetic north, it is larger than
-the bbox itself. North lines (ISSprOM 601) are vertical on paper, i.e. along magnetic north,
-spaced as the symbol set's 601.1 pattern (30 mm at 1:4000).
+the bbox itself. An area may instead give its frame size on paper (``frame_mm``, set by the
+picker's point mode); that frame is centred on the bbox centre. North lines (ISSprOM 601)
+are vertical on paper, i.e. along magnetic north, spaced as the symbol set's 601.1 pattern
+(30 mm at 1:4000).
 """
 
 from __future__ import annotations
@@ -30,13 +32,31 @@ TEXT_GAP_UM = 2000  # between frame and text
 
 
 TEXT_BAND_MM = 8.0  # kept free above and below the frame for title and credits
+ENVELOPE_TOL_M = 2.0  # a bbox this close to the frame's ground envelope was made from the frame
+
+
+def _frame_mm(area: Area) -> tuple[float, float] | None:
+    """The explicit frame size on paper (width, height) in mm, if the area sets one."""
+    value = getattr(area, "frame_mm", None)
+    if value is None:
+        return None
+    w, h = (float(v) for v in value)
+    if not (w > 0 and h > 0 and math.isfinite(w) and math.isfinite(h)):
+        raise ValueError(f"area {area.name}: frame_mm must be two positive numbers, got {value}")
+    return w, h
 
 
 def _bbox_rect_um(area: Area, georef: Georef, margin_mm: float) -> tuple[int, int, int, int]:
     """Paper-aligned box around the area's bbox, in map coords (1/1000 mm, y down)."""
+    m = round(margin_mm * 1000)
+    explicit = _frame_mm(area)
+    if explicit is not None:
+        # Centred on the map's reference point, which is the bbox centre.
+        cx, cy = georef.to_map(*_bbox_centre(area))
+        w, h = round(explicit[0] * 1000), round(explicit[1] * 1000)
+        return cx - w // 2 - m, cy - h // 2 - m, cx - w // 2 + w + m, cy - h // 2 + h + m
     minx, miny, maxx, maxy = area.bbox
     corners = georef.to_map_array([[minx, miny], [minx, maxy], [maxx, maxy], [maxx, miny]])
-    m = round(margin_mm * 1000)
     return (
         int(corners[:, 0].min()) - m,
         int(corners[:, 1].min()) - m,
@@ -45,9 +65,23 @@ def _bbox_rect_um(area: Area, georef: Georef, margin_mm: float) -> tuple[int, in
     )
 
 
+def _bbox_centre(area: Area) -> tuple[float, float]:
+    minx, miny, maxx, maxy = area.bbox
+    return (minx + maxx) / 2, (miny + maxy) / 2
+
+
+def paper_mm(area: Area) -> tuple[float, float]:
+    """(long, short) side of the area's paper in mm; an unknown paper is an error."""
+    try:
+        return PAPER_MM[area.paper.upper()]
+    except KeyError:
+        known = ", ".join(PAPER_MM)
+        raise ValueError(f"area {area.name}: unknown paper {area.paper!r} (use {known})") from None
+
+
 def usable_paper_um(area: Area, landscape: bool) -> tuple[int, int]:
     """Largest frame (width, height) that fits the paper with print margins and text bands."""
-    long_mm, short_mm = PAPER_MM.get(area.paper.upper(), PAPER_MM["A3"])
+    long_mm, short_mm = paper_mm(area)
     w, h = (long_mm, short_mm) if landscape else (short_mm, long_mm)
     w -= 2 * PRINT_MARGIN_MM
     h -= 2 * PRINT_MARGIN_MM + 2 * TEXT_BAND_MM
@@ -57,9 +91,10 @@ def usable_paper_um(area: Area, landscape: bool) -> tuple[int, int]:
 def frame_rect_um(area: Area, georef: Georef, margin_mm: float = 0.0) -> tuple[int, int, int, int]:
     """(left, top, right, bottom) of the map frame in map coords (1/1000 mm, y down).
 
-    The frame is the box around the area's bbox, cut down to what fits the
-    paper (orientation chosen to match the area's shape), centred on the area.
-    Everything outside the frame is clipped off the map.
+    The frame is the box around the area's bbox (or the area's explicit
+    ``frame_mm``), cut down to what fits the paper (orientation chosen to match
+    the area's shape), centred on the area. Everything outside the frame is
+    clipped off the map.
     """
     left, top, right, bottom = _bbox_rect_um(area, georef, margin_mm)
     w, h = right - left, bottom - top
@@ -83,12 +118,30 @@ def frame_size_mm(area: Area, georef: Georef, margin_mm: float = 0.0) -> tuple[f
     return (right - left) / 1000.0, (bottom - top) / 1000.0
 
 
+def _bbox_is_frame_envelope(area: Area, georef: Georef, margin_mm: float) -> bool:
+    """Whether the bbox is the ground envelope of the (cut) frame.
+
+    The picker's point mode saved the bbox as the envelope of the turned
+    frame. Its corners lie outside the frame on purpose, so cutting them off
+    loses nothing the user chose.
+    """
+    env = frame_polygon(area, georef, margin_mm).bounds
+    return all(abs(a - b) <= ENVELOPE_TOL_M for a, b in zip(env, area.bbox, strict=True))
+
+
 def fits_paper(area: Area, georef: Georef, margin_mm: float = 0.0) -> bool:
-    """Whether the whole area bbox fits the paper, so no part of it is cut off."""
+    """Whether the selected area fits the paper, so no part of it is cut off.
+
+    The selected area is the explicit ``frame_mm`` when set, else the bbox. A
+    bbox that is just the ground envelope of the frame (older point-mode
+    areas) fits too.
+    """
     left, top, right, bottom = _bbox_rect_um(area, georef, margin_mm)
     w, h = right - left, bottom - top
     max_w, max_h = usable_paper_um(area, landscape=w >= h)
-    return w <= max_w and h <= max_h
+    if w <= max_w and h <= max_h:
+        return True
+    return _frame_mm(area) is None and _bbox_is_frame_envelope(area, georef, margin_mm)
 
 
 def _line(georef: Georef, pts: list[tuple[int, int]]) -> LineString:
