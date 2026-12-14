@@ -64,7 +64,8 @@
   <div class="legend"><span>your area</span><span class="frame">printed map frame (magnetic north up)</span></div>
 
   <h2>Map</h2>
-  <label>Scale <select id="scale"><option>4000</option><option>3000</option><option>5000</option><option>7500</option><option>10000</option><option>15000</option></select></label>
+  <label>Map type <select id="maptype"><option value="sprint">Sprint (ISSprOM 2019-2)</option><option value="forest">Forest (ISOM 2017-2)</option></select></label>
+  <label>Scale <select id="scale"></select></label>
   <label>Paper <select id="paper"><option>A3</option><option>A4</option><option>A2</option></select></label>
   <label class="point-only">Orientation <select id="landscape"><option value="1">Landscape</option><option value="0">Portrait</option></select></label>
   <label class="point-only">Frame width mm <input id="width_mm" type="number" min="20" step="5" placeholder="full paper"></label>
@@ -75,7 +76,7 @@
 
   <h2>Data</h2>
   <label>Lidar <select id="lidar"><option value="">choose an area first</option></select></label>
-  <label>Contours m <input id="contour" type="number" step="0.5" value="2.5"></label>
+  <label>Contours m <select id="contour"></select></label>
   <label>Council data <select id="council"><option value="">none</option></select></label>
   <p class="hint" id="council-note"></p>
   <label class="check"><input id="private_land" type="checkbox" checked> Private residential land as olive green (520)</label>
@@ -111,8 +112,40 @@ let current = null;          // {bbox, note, centre: [lat, lon]} for saving
 let frameLayer = null;       // orange: printed frame
 let rect = null, handles = [], armed = false, start = null;
 let declFor = null, lidarFor = null, saved = null;
+let lidarBusy = 0;           // lookups in flight; Save waits for them
+
+// Map types: scales (default first) and contour intervals (default first), as in area.py.
+const MAP_TYPES = {
+  sprint: { scales: [4000, 3000], contours: [2.5, 2] },
+  forest: { scales: [15000, 10000], contours: [5, 2.5] },
+};
 
 function msg(text, kind = "") { $("msg").textContent = text; $("msg").className = kind; }
+
+// Text for innerHTML: server and remote values are escaped.
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function setOptions(sel, values) {
+  sel.replaceChildren(...values.map((v) => new Option(String(v), String(v))));
+}
+
+function setMapType() {
+  const t = MAP_TYPES[$("maptype").value];
+  setOptions($("scale"), t.scales);
+  setOptions($("contour"), t.contours);
+}
+
+function updateSave() { $("save").disabled = !current || lidarBusy > 0; }
+
+// The declination to send: never a blank (which would be 0).
+function declValue() {
+  const v = $("declination").value.trim();
+  if (v === "" || !Number.isFinite(+v)) throw new Error("Declination is not set yet: wait for the lookup or type it.");
+  return +v;
+}
 
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} :
@@ -140,7 +173,7 @@ function clearAll() {
   if (frameLayer) frameLayer.remove();
   rect = null; handles = []; frameLayer = null; current = null;
   $("stats").innerHTML = "<dt>Area</dt><dd>–</dd>";
-  $("save").disabled = true; $("clear").disabled = true;
+  updateSave(); $("clear").disabled = true;
 }
 
 async function ensureDeclination(lat, lon) {
@@ -231,21 +264,22 @@ async function fit() {
     await ensureDeclination(c.lat, c.lng);
     const f = await api("/api/fit", {
       south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast(),
-      scale: +$("scale").value, paper: $("paper").value, declination: +$("declination").value,
+      map: $("maptype").value, scale: +$("scale").value, paper: $("paper").value, declination: declValue(),
     });
     drawFrame(f.ring);
     const alt = Object.entries(f.scale_for_paper).filter(([, s]) => s).map(([p, s]) => `${p} 1:${s}`).join(", ");
+    const largest = Math.max(...MAP_TYPES[$("maptype").value].scales);
     $("stats").innerHTML =
-      `<dt>Your area</dt><dd>${f.size_m[0]} × ${f.size_m[1]} m (${(f.size_m[0] * f.size_m[1] / 1e6).toFixed(2)} km²)</dd>` +
-      `<dt>Printed frame</dt><dd>${f.frame_mm[0]} × ${f.frame_mm[1]} mm on ${$("paper").value}</dd>` +
+      `<dt>Your area</dt><dd>${esc(f.size_m[0])} × ${esc(f.size_m[1])} m (${esc((f.size_m[0] * f.size_m[1] / 1e6).toFixed(2))} km²)</dd>` +
+      `<dt>Printed frame</dt><dd>${esc(f.frame_mm[0])} × ${esc(f.frame_mm[1])} mm on ${esc($("paper").value)}</dd>` +
       `<dt>Fits paper</dt><dd>${f.fits ? '<span class="yes">yes</span>'
-        : `<span class="no">no</span>: cut to the frame; whole area needs 1:${f.needed_scale}`}</dd>` +
-      `<dt>Fits whole at</dt><dd>${alt || "too big for A2 at 1:15000"}</dd>` +
-      `<dt>Rotation</dt><dd>${f.grivation_deg.toFixed(2)}°</dd>` +
-      `<dt>NZTM bbox</dt><dd>${f.bbox.join(", ")}</dd>`;
+        : `<span class="no">no</span>: cut to the frame; whole area needs 1:${esc(f.needed_scale)}`}</dd>` +
+      `<dt>Fits whole at</dt><dd>${esc(alt || `too big for A2 at 1:${largest}`)}</dd>` +
+      `<dt>Rotation</dt><dd>${esc(f.grivation_deg.toFixed(2))}°</dd>` +
+      `<dt>NZTM bbox</dt><dd>${esc(f.bbox.join(", "))}</dd>`;
     current = { bbox: f.bbox, centre: f.centre,
                 note: `drawn area ${f.size_m[0]} x ${f.size_m[1]} m; frame ${f.frame_mm[0]} x ${f.frame_mm[1]} mm at 1:${$("scale").value}.` };
-    $("save").disabled = false;
+    updateSave();
     msg(f.fits ? "" : "The area is bigger than the paper at this scale: the build keeps the centre.", f.fits ? "" : "err");
     lidar(f.bbox);
     council(f.centre[0], f.centre[1]);
@@ -259,20 +293,20 @@ async function framePoint() {
   try {
     await ensureDeclination(pointCentre.lat, pointCentre.lng);
     const f = await api("/api/frame", {
-      lat: pointCentre.lat, lon: pointCentre.lng, scale: +$("scale").value, paper: $("paper").value,
-      landscape: $("landscape").value === "1", width_mm: +$("width_mm").value || null,
-      height_mm: +$("height_mm").value || null, declination: +$("declination").value,
+      lat: pointCentre.lat, lon: pointCentre.lng, map: $("maptype").value, scale: +$("scale").value,
+      paper: $("paper").value, landscape: $("landscape").value === "1", width_mm: +$("width_mm").value || null,
+      height_mm: +$("height_mm").value || null, declination: declValue(),
     });
     drawFrame(f.ring);
     const [w, h] = f.frame_mm, [gw, gh] = f.ground_m;
     $("stats").innerHTML =
-      `<dt>Frame</dt><dd>${w.toFixed(0)} × ${h.toFixed(0)} mm</dd>` +
-      `<dt>Ground</dt><dd>${gw} × ${gh} m (${(gw * gh / 1e6).toFixed(2)} km²)</dd>` +
-      `<dt>Rotation</dt><dd>${f.grivation_deg.toFixed(2)}°</dd>` +
-      `<dt>NZTM bbox</dt><dd>${f.bbox.join(", ")}</dd>`;
+      `<dt>Frame</dt><dd>${esc(w.toFixed(0))} × ${esc(h.toFixed(0))} mm</dd>` +
+      `<dt>Ground</dt><dd>${esc(gw)} × ${esc(gh)} m (${esc((gw * gh / 1e6).toFixed(2))} km²)</dd>` +
+      `<dt>Rotation</dt><dd>${esc(f.grivation_deg.toFixed(2))}°</dd>` +
+      `<dt>NZTM bbox</dt><dd>${esc(f.bbox.join(", "))}</dd>`;
     current = { bbox: f.bbox, centre: [pointCentre.lat, pointCentre.lng],
                 note: `${w.toFixed(0)} x ${h.toFixed(0)} mm at 1:${$("scale").value}, centre NZTM ${f.centre_nztm.join(", ")}.` };
-    $("save").disabled = false;
+    updateSave();
     msg("");
     lidar(f.bbox);
     council(pointCentre.lat, pointCentre.lng);
@@ -287,7 +321,12 @@ map.on("click", (e) => {
 // ---- shared -----------------------------------------------------------
 function refresh() { if (mode === "draw") fit(); else framePoint(); }
 ["scale", "paper", "landscape", "width_mm", "height_mm"].forEach((id) => $(id).addEventListener("change", refresh));
-$("declination").addEventListener("change", () => { delete $("declination").dataset.auto; refresh(); });
+$("maptype").addEventListener("change", () => { setMapType(); refresh(); });
+$("declination").addEventListener("change", () => {
+  delete $("declination").dataset.auto;
+  if ($("declination").value.trim() === "") declFor = null;  // blank = look it up again
+  refresh();
+});
 $("mode-draw").onclick = () => setMode("draw");
 $("mode-point").onclick = () => setMode("point");
 $("name").addEventListener("input", () => {
@@ -317,22 +356,27 @@ async function lidar(bbox) {
   if (key === lidarFor) return;
   lidarFor = key;
   const sel = $("lidar");
-  sel.innerHTML = "<option>checking OpenTopography…</option>";
+  // The placeholder has value "" so it can never be saved as a dataset; Save waits anyway.
+  sel.replaceChildren(new Option("checking OpenTopography…", ""));
+  lidarBusy += 1; updateSave();
   try {
     const d = await api("/api/lidar", { bbox });
-    sel.innerHTML = '<option value="">none: use LINZ 1 m DEM if it exists</option>' +
-      d.datasets.map((r) => `<option value="${r.dataset}">${r.dataset} ${r.dates}</option>`).join("");
+    if (key !== lidarFor) return;  // the area moved on; a newer lookup fills the list
+    sel.replaceChildren(new Option("none: use LINZ 1 m DEM if it exists", ""),
+      ...d.datasets.map((r) => new Option(`${r.dataset} ${r.dates}`, r.dataset)));
     if (d.datasets.length) sel.selectedIndex = 1;
-  } catch (e) { sel.innerHTML = '<option value="">lookup failed</option>'; msg(e.message, "err"); }
+  } catch (e) {
+    if (key === lidarFor) { sel.replaceChildren(new Option("lookup failed", "")); msg(e.message, "err"); }
+  } finally { lidarBusy -= 1; updateSave(); }
 }
 
 $("save").onclick = async () => {
-  if (!current) return;
+  if (!current || lidarBusy > 0) return;
   try {
     const d = await api("/api/save", {
-      name: $("name").value, title: $("title").value, map: "sprint",
+      name: $("name").value, title: $("title").value, map: $("maptype").value,
       scale: +$("scale").value, paper: $("paper").value, bbox: current.bbox,
-      declination: +$("declination").value, contour_interval_m: +$("contour").value,
+      declination: declValue(), contour_interval_m: +$("contour").value,
       lidar_dataset: $("lidar").value, council: $("council").value,
       private_land: $("private_land").checked, overwrite: $("overwrite").checked,
       frame_note: current.note, date_note: new Date().toISOString().slice(0, 10),
@@ -378,10 +422,11 @@ async function loadAreas() {
   }
   const sel = $("council");
   const keep = sel.value;
-  sel.innerHTML = '<option value="">none</option>' + d.councils.map((c) => `<option>${c}</option>`).join("");
+  sel.replaceChildren(new Option("none", ""), ...d.councils.map((c) => new Option(c, c)));
   sel.value = keep;
 }
 
+setMapType();
 setMode("draw");
 loadAreas().catch((e) => msg(e.message, "err"));
 </script>

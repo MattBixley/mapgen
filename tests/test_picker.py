@@ -152,9 +152,12 @@ def test_fit_drawn_rectangle_matches_build() -> None:
     built = frame_polygon(area, georef_for_area(area))
     shown = Polygon([picker._TO_NZTM.transform(lon, lat) for lat, lon in f["ring"]])
     assert built.symmetric_difference(shown).area < 0.002 * built.area
-    # A rotated ~1.2 x 0.8 km box needs more than A3 at 1:4000; A2 or 1:5000 fits.
+    # A rotated ~1.2 x 0.8 km box needs more than A3 at 1:4000; A2 fits. Only
+    # sprint scales are offered, so A4 has none; a forest map fits it at 1:10000.
     assert f["fits"] is False and f["needed_scale"] > 4000
-    assert f["scale_for_paper"]["A2"] == 4000 and f["scale_for_paper"]["A4"] >= 7500
+    assert f["scale_for_paper"]["A2"] == 4000 and f["scale_for_paper"]["A4"] is None
+    forest = fit_for({**DRAWN, "map": "forest", "scale": 10000, "paper": "A4"})
+    assert forest["fits"] is True and forest["scale_for_paper"]["A4"] == 10000
 
 
 def test_fit_small_area_fits_and_bad_input() -> None:
@@ -210,3 +213,53 @@ def test_tile_error_hides_key(
     handler._tile("15", "1", "2")
     assert sent[0][0] == 502 and secret.encode() not in sent[0][1]
     assert secret not in caplog.text
+
+
+def test_map_type_sets_scales_contours_and_saved_map() -> None:
+    data = yaml.safe_load(area_yaml({**SAVE, "map": "forest"}))
+    assert (data["map"], data["scale"], data["contour_interval_m"]) == ("forest", 15000, 5.0)
+    data = yaml.safe_load(
+        area_yaml({**SAVE, "map": "forest", "scale": 10000, "contour_interval_m": 2.5})
+    )
+    assert (data["scale"], data["contour_interval_m"]) == (10000, 2.5)
+    data = yaml.safe_load(area_yaml(SAVE))
+    assert (data["map"], data["scale"], data["contour_interval_m"]) == ("sprint", 4000, 2.5)
+    with pytest.raises(ValueError, match="use map: forest"):
+        area_yaml({**SAVE, "scale": 10000})
+    with pytest.raises(ValueError, match="map must be one of"):
+        area_yaml({**SAVE, "map": "trail"})
+    with pytest.raises(ValueError, match="use map: sprint"):
+        frame_for({**CAMPUS, "map": "forest"})  # CAMPUS is 1:4000
+    f = frame_for({**CAMPUS, "map": "forest", "scale": 10000, "paper": "A4"})
+    assert f["ground_m"][0] > 2000  # 1:10000 on A4
+
+
+@pytest.mark.parametrize("decl", [None, "", "  ", "nan", float("inf"), 400])
+def test_declination_is_required(decl: Any) -> None:
+    def without(req: dict[str, Any]) -> dict[str, Any]:
+        out = {k: v for k, v in req.items() if k != "declination"}
+        return out if decl is None else {**out, "declination": decl}
+
+    with pytest.raises(ValueError, match="declination"):
+        area_yaml(without(SAVE))
+    with pytest.raises(ValueError, match="declination"):
+        fit_for(without(DRAWN))
+    with pytest.raises(ValueError, match="declination"):
+        frame_for(without(CAMPUS))
+
+
+def test_paper_and_lidar_dataset_validated() -> None:
+    with pytest.raises(ValueError, match="paper must be one of"):
+        area_yaml({**SAVE, "paper": "A5"})
+    assert yaml.safe_load(area_yaml({**SAVE, "paper": "a4"}))["paper"] == "A4"
+    with pytest.raises(ValueError, match="not an OpenTopography dataset"):
+        area_yaml({**SAVE, "lidar_dataset": "checking OpenTopography…"})
+    assert yaml.safe_load(area_yaml({**SAVE, "lidar_dataset": ""}))["lidar"] == {"source": "none"}
+
+
+def test_page_escapes_remote_text_and_waits_for_lidar() -> None:
+    page = picker.PAGE.read_text(encoding="utf-8")
+    assert "new Option(`${r.dataset} ${r.dates}`, r.dataset)" in page
+    assert 'new Option("checking OpenTopography…", "")' in page
+    assert "lidarBusy > 0" in page and "declFor = null" in page
+    assert 'map: $("maptype").value' in page

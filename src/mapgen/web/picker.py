@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import subprocess
@@ -23,7 +24,7 @@ from typing import Any, cast
 import requests
 from pyproj import Transformer
 
-from mapgen.area import NZTM, Area, area_from_dict, load_area
+from mapgen.area import NZTM, STANDARDS, Area, MapStandard, area_from_dict, load_area
 from mapgen.cache import session
 from mapgen.fetch.council import council_for_district, district_at
 from mapgen.fetch.declination import declination
@@ -41,6 +42,7 @@ log = logging.getLogger(__name__)
 
 PAGE = Path(__file__).with_name("picker.html")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
+DATASET_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")  # e.g. "NZ21_OtagoCC"
 BASEMAPS_URL = "https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/{z}/{x}/{y}.webp"
 TILE_RE = re.compile(r"^/tiles/aerial/(\d{1,2})/(\d{1,7})/(\d{1,7})$")
 WGS84 = "EPSG:4326"
@@ -57,6 +59,46 @@ def _lonlat(points: list[tuple[float, float]]) -> list[list[float]]:
     return out
 
 
+def _standard(req: dict[str, Any]) -> MapStandard:
+    """The map type ("sprint" or "forest") of a request."""
+    map_type = str(req.get("map") or "sprint")
+    if map_type not in STANDARDS:
+        raise ValueError(f"map must be one of {', '.join(STANDARDS)}")
+    return STANDARDS[map_type]
+
+
+def _paper(req: dict[str, Any]) -> str:
+    paper = str(req.get("paper") or "A3").upper()
+    if paper not in PAPER_MM:
+        raise ValueError(f"paper must be one of {', '.join(sorted(PAPER_MM))}")
+    return paper
+
+
+def _declination(req: dict[str, Any]) -> float:
+    """The declination the page looked up or the user typed: required, never a 0 default."""
+    value = req.get("declination")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise ValueError("declination is required (degrees east; looked up if left blank)")
+    decl = float(value)
+    if not math.isfinite(decl) or abs(decl) > 90:
+        raise ValueError(f"declination must be a number of degrees, got {value!r}")
+    return decl
+
+
+def _probe(req: dict[str, Any], bbox: tuple[float, float, float, float], paper: str) -> Area:
+    """A throwaway Area with the request's map type, scale and paper."""
+    std = _standard(req)
+    scale = int(req.get("scale") or std.scales[0])
+    return Area(
+        name="pick",
+        bbox=bbox,
+        map=std.map_type,
+        scale=scale,
+        paper=paper,
+        contour_interval_m=std.default_contour_m,
+    )
+
+
 def frame_for(req: dict[str, Any]) -> dict[str, Any]:
     """The paper frame centred on (lat, lon): ground ring, bbox and sizes.
 
@@ -64,14 +106,12 @@ def frame_for(req: dict[str, Any]) -> dict[str, Any]:
     build's frame (box around bbox, cut to the paper, centred) matches it.
     """
     lat, lon = float(req["lat"]), float(req["lon"])
-    scale = int(req.get("scale", 4000))
-    paper = str(req.get("paper", "A3")).upper()
-    if paper not in PAPER_MM:
-        raise ValueError(f"paper must be one of {sorted(PAPER_MM)}")
+    paper = _paper(req)
     landscape = bool(req.get("landscape", True))
-    decl = float(req.get("declination", 0.0))
+    decl = _declination(req)
     e, n = _TO_NZTM.transform(lon, lat)
-    probe = Area(name="pick", bbox=(e - 1, n - 1, e + 1, n + 1), scale=scale, paper=paper)
+    probe = _probe(req, (e - 1, n - 1, e + 1, n + 1), paper)
+    scale = probe.scale
     georef = georef_for_area(probe, declination_deg=decl)
     max_w, max_h = usable_paper_um(probe, landscape)
     w = min(round(float(req.get("width_mm") or max_w / 1000) * 1000), max_w)
@@ -90,9 +130,6 @@ def frame_for(req: dict[str, Any]) -> dict[str, Any]:
         "grivation_deg": georef.grivation_deg,
         "centre_nztm": [round(e), round(n)],
     }
-
-
-STANDARD_SCALES = (3000, 4000, 5000, 7500, 10000, 15000)
 
 
 def _needed_scale(area: Area, georef: Georef) -> float:
@@ -115,22 +152,20 @@ def fit_for(req: dict[str, Any]) -> dict[str, Any]:
     north, east = float(req["north"]), float(req["east"])
     if not (south < north and west < east):
         raise ValueError("draw a rectangle with some size")
-    scale = int(req.get("scale", 4000))
-    paper = str(req.get("paper", "A3")).upper()
-    if paper not in PAPER_MM:
-        raise ValueError(f"paper must be one of {sorted(PAPER_MM)}")
+    paper = _paper(req)
+    decl = _declination(req)
     xs, ys = _TO_NZTM.transform([west, west, east, east], [south, north, north, south])
     bbox = (round(min(xs)), round(min(ys)), round(max(xs)), round(max(ys)))
-    area = Area(name="pick", bbox=bbox, scale=scale, paper=paper)
-    georef = georef_for_area(area, declination_deg=float(req.get("declination", 0.0)))
+    area = _probe(req, bbox, paper)
+    georef = georef_for_area(area, declination_deg=decl)
     frame = frame_polygon(area, georef)
     w_mm, h_mm = frame_size_mm(area, georef)
     needed = _needed_scale(area, georef)
     options = {}
     for size in PAPER_MM:
-        a = Area(name="pick", bbox=bbox, scale=scale, paper=size)
-        need = _needed_scale(a, georef)
-        options[size] = next((s for s in STANDARD_SCALES if s >= need), None)
+        need = _needed_scale(_probe(req, bbox, size), georef)
+        # Only the scales this map type allows (sprint 1:3000/1:4000, forest 1:10000/1:15000).
+        options[size] = next((s for s in sorted(area.standard.scales) if s >= need), None)
     return {
         "bbox": list(bbox),
         "size_m": [bbox[2] - bbox[0], bbox[3] - bbox[1]],
@@ -164,22 +199,26 @@ def area_yaml(req: dict[str, Any]) -> str:
         **req,
         **{k: _one_line(req[k]) for k in ("title", "frame_note", "date_note") if k in req},
     }
+    std = _standard(req)
+    dataset = str(req.get("lidar_dataset") or "")
+    if dataset and not DATASET_RE.fullmatch(dataset):
+        raise ValueError(f"lidar dataset {dataset!r} is not an OpenTopography dataset name")
     data: dict[str, Any] = {
         "name": name,
         "title": str(req.get("title") or name),
-        "map": str(req.get("map", "sprint")),
-        "scale": int(req.get("scale", 4000)),
-        "paper": str(req.get("paper", "A3")).upper(),
+        "map": std.map_type,
+        "scale": int(req.get("scale") or std.scales[0]),
+        "paper": _paper(req),
         "crs": NZTM,
         "bbox": [int(v) for v in req["bbox"]],
         "buffer_m": float(req.get("buffer_m", 100)),
-        "contour_interval_m": float(req.get("contour_interval_m", 2.5)),
-        "declination_deg": round(float(req["declination"]), 2),
-        "lidar": {"source": "opentopography" if req.get("lidar_dataset") else "none"},
+        "contour_interval_m": float(req.get("contour_interval_m") or std.default_contour_m),
+        "declination_deg": round(_declination(req), 2),
+        "lidar": {"source": "opentopography" if dataset else "none"},
         "private_land": bool(req.get("private_land", True)),
     }
-    if req.get("lidar_dataset"):
-        data["lidar"]["dataset"] = str(req["lidar_dataset"])
+    if dataset:
+        data["lidar"]["dataset"] = dataset
     if req.get("council"):
         data["council"] = str(req["council"])
     area_from_dict(data)  # raises on a bad bbox or setting
