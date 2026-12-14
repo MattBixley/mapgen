@@ -1,9 +1,10 @@
 # bethunes: made with `mapgen pick`.
+# Forest map (ISOM 2017-2, 1:10000 enlarged symbols, 5 m contours).
 # Paper frame drawn area 997 x 1350 m; frame 147 x 164 mm at 1:10000.
 # Declination: WMM2025 (BGS) at the frame centre, 2026-12-10.
 name: "bethunes"
 title: "bethunes"
-map: "sprint"
+map: "forest"
 scale: 10000
 paper: "A4"
 crs: "EPSG:2193"
