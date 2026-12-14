@@ -290,3 +290,24 @@ Features per area from `mapgen topo50` (clipped to the buffered bbox; `resultTyp
 | 50341 | Shelter belt centrelines | 2 | 0 |
 | 50251, 50255, 50305, 50335 | Canal, cemetery, mud, sand polygons | 1 each | 0 |
 | 50293, 50369 | Lake polygon, water race | 0 | 1 each |
+
+## 6. District council open data (checked 2026-12-14)
+
+`mapgen pick` looks up the district at the area centre (OSM boundary,
+admin_level 6) and selects the `config/council/*.yaml` whose `districts`
+lists it. Each config maps its own field values to common classes (tree,
+notable_tree, garden, turf, sport, paved, playground, water, fence, wall,
+hedge); `rules/issprom2019.yaml` has one set of council rules on those classes.
+
+| District | Config | Source | Licence | What there is |
+|---|---|---|---|---|
+| Dunedin City | dcc | apps.dunedin.govt.nz ArcGIS (Public/Recreation) | CC BY 4.0 (on DCC maps) | street trees (height), park areas, park lines |
+| Queenstown-Lakes District | qldc | ArcGIS Online item ee6454c046504704a2cd64706850416b "QLDC Parks Assets" | CC BY 4.0 | trees (size class), gardens, community planting, grass, carparks, water, playgrounds, sports areas, fences/walls, hedges |
+| Central Otago District | codc | data.codc.govt.nz GeoServer WFS | CC BY 4.0 (portal) | District Plan notable trees only (28). No park assets or street trees are published, on ArcGIS or GeoServer |
+
+QLDC also serves the same data at gis.qldc.govt.nz/server/rest/services/OpenSpaces/Parks_VIEWER,
+labelled only "Suitable for Public Viewing", so the CC BY copy is used.
+Only QLDC trees in the Large (12-20 m) and Very Large (>20 m) size classes
+are fetched: Wanaka alone has 9000+ trees.
+To add a council: write `config/council/<name>.yaml` with `districts`, its
+layers and a `classes` mapping; no rule changes are needed.

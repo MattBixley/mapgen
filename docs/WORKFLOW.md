@@ -41,7 +41,7 @@ Downloads are cached in `data/cache/<name>/`, so rebuilds take minutes.
 
 | Stage | Sources |
 |---|---|
-| Fetch | OSM (Overpass), LINZ buildings/property/facilities/reserves, LINZ aerial 0.3 m, LINZ 1 m DEM + DSM, LINZ near-infrared imagery, OpenTopography lidar, council open data |
+| Fetch | OSM (Overpass), LINZ buildings/property/facilities/reserves, LINZ aerial 0.3 m, LINZ 1 m DEM + DSM, LINZ near-infrared imagery, OpenTopography lidar, council open data (DCC, QLDC, CODC; `mapgen pick` picks the council from the district) |
 | Terrain | LAStools (las2las) + karttapullautin: 2.5 m contours, cliffs, knolls; no form lines |
 | Landcover | DSM − DEM heights + NDVI: canopy, shrub, grass, paved candidates |
 | Classify | `rules/issprom2019.yaml`: first matching rule wins |

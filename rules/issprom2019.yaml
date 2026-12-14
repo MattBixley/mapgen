@@ -17,20 +17,25 @@ rules:
   - {source: lds, layer: facilities, symbol: null}
   - {source: lds, layer: reserves, symbol: null}
 
-  # ------------------------------------- council open data (e.g. DCC)
+  # ------------------------------------- council open data (config/council/*.yaml)
+  # Each council config maps its own values to common classes (column cls);
+  # trees also get tree_height (m) and mature ("yes").
   # Street trees: only prominent ones (sprint best practice).
-  - {source: council, layer: street_trees, when: {HEIGHT: ">=15"}, symbol: "417"}
-  - {source: council, layer: street_trees, when: {HEIGHT: null, MATURITY: [Mature, Old Mature]}, symbol: "417", flags: ["tree: height unknown; prominent?"]}
-  - {source: council, layer: street_trees, symbol: null}
+  - {source: council, layer: "*", when: {cls: tree, tree_height: ">=15"}, symbol: "417"}
+  - {source: council, layer: "*", when: {cls: tree, tree_height: null, mature: "yes"}, symbol: "417", flags: ["tree: height unknown; prominent?"]}
+  - {source: council, layer: "*", when: {cls: notable_tree}, symbol: "417", flags: ["notable tree (District Plan): prominent?"]}
+  - {source: council, layer: "*", when: {cls: tree}, symbol: null}
   # Garden beds are out of bounds (user decision 2026-12-08).
-  - {source: council, layer: park_areas, when: {Asset_Type: [Amenity Planting, Ornamental - Bedding, Volunteer Planting]}, symbol: "520"}
-  - {source: council, layer: park_areas, when: {Asset_Type: [Amenity Turf, Ornamental Turf, Informal/Wayside Turf, Cricket Block (Turf)]}, symbol: "401"}
-  - {source: council, layer: park_areas, when: {Asset_Type: [Hard Surface, Pedestrian Accessway, Vehicle Accessway, Safety Surface, Artificial Sports Surface, Artificial Cricket Strip]}, symbol: "501.5"}
-  - {source: council, layer: park_areas, when: {Asset_Type: Streams/Ponds}, symbol: "301", flags: ["water: crossable?"]}
-  - {source: council, layer: park_areas, symbol: null}
-  - {source: council, layer: park_lines, when: {Asset_Type: [Fences & Walls, Boundary Fences & Walls]}, symbol: "518", flags: ["fence/wall: impassable (518/515) or crossable (516/513.1)?"]}
-  - {source: council, layer: park_lines, when: {Asset_Type: Hedge/Shelterbelt}, symbol: "410.1", flags: ["hedge: gaps?"]}
-  - {source: council, layer: park_lines, symbol: null}
+  - {source: council, layer: "*", when: {cls: garden}, symbol: "520"}
+  - {source: council, layer: "*", when: {cls: turf}, symbol: "401"}
+  - {source: council, layer: "*", when: {cls: sport}, symbol: "401"}
+  - {source: council, layer: "*", when: {cls: paved}, symbol: "501.5"}
+  - {source: council, layer: "*", when: {cls: playground}, symbol: "501.5", flags: ["playground: map equipment (529/530) or out of bounds?"]}
+  - {source: council, layer: "*", when: {cls: water}, symbol: "301", flags: ["water: crossable?"]}
+  - {source: council, layer: "*", when: {cls: fence}, symbol: "518", flags: ["fence/wall: impassable (518/515) or crossable (516/513.1)?"]}
+  - {source: council, layer: "*", when: {cls: wall}, symbol: "515", flags: ["wall: impassable (515) or passable (513.1)?"]}
+  - {source: council, layer: "*", when: {cls: hedge}, symbol: "410.1", flags: ["hedge: gaps?"]}
+  - {source: council, layer: "*", symbol: null}
 
   # ------------------------------------------- lidar terrain (pullauta)
   - {source: terrain, layer: contour, when: {kind: index}, symbol: "102", min_length_m: 5}
