@@ -219,6 +219,8 @@ def area_yaml(req: dict[str, Any]) -> str:
     }
     if dataset:
         data["lidar"]["dataset"] = dataset
+    if req.get("frame_mm"):  # point mode: the paper frame, centred on the bbox
+        data["frame_mm"] = [round(float(v), 1) for v in req["frame_mm"]]
     if req.get("council"):
         data["council"] = str(req["council"])
     area_from_dict(data)  # raises on a bad bbox or setting

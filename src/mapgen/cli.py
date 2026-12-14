@@ -16,7 +16,6 @@ REFRESH_HELP = (
     "Refetch every source, ignoring the cache (lidar tiles already downloaded are kept). "
     "Caches are also refetched by themselves when the area's extent or settings change."
 )
-DEFAULT_RULES = Path("rules/issprom2019.yaml")
 
 app = typer.Typer(help="Generate draft orienteering maps from NZ lidar, LINZ and OSM data.")
 
@@ -59,7 +58,9 @@ def build(
     lidar: bool = typer.Option(
         True, help="Lidar terrain; --no-lidar derives terrain from the LINZ 1 m DEM."
     ),
-    rules: Path = typer.Option(DEFAULT_RULES, help="Symbol rules file."),
+    rules: Path | None = typer.Option(
+        None, help="Symbol rules file (default: by map type, e.g. rules/isom2017.yaml)."
+    ),
     refresh: bool = typer.Option(False, "--refresh", help=REFRESH_HELP),
 ) -> None:
     """Fetch (cached), classify, clean and write output/<area>/<area>.omap."""

@@ -33,7 +33,7 @@ from rasterio.errors import RasterioError
 from shapely.geometry.base import BaseGeometry
 
 from mapgen.aids import AccessNote, access_notes, property_template
-from mapgen.area import Area, BBox
+from mapgen.area import Area, BBox, rules_path_for
 from mapgen.cache import Workspace, atomic_write_text
 from mapgen.extent import data_area
 from mapgen.features.clean import NarrowPassage, clean
@@ -51,7 +51,7 @@ from mapgen.fetch.lidar import METADATA_FILE, fetch_lidar
 from mapgen.fetch.osm import fetch_osm
 from mapgen.omap.georef import Georef, georef_for_area
 from mapgen.omap.surround import build_surround, frame_polygon
-from mapgen.omap.symbols import find_symbol_set, load_symbol_set
+from mapgen.omap.symbols import load_symbol_set, symbol_set_for
 from mapgen.omap.writer import Template, WriteReport, write_omap
 from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers
 from mapgen.terrain.demxyz import dem_to_xyz
@@ -69,7 +69,6 @@ from mapgen.tools import TOOLS, locate
 
 log = logging.getLogger(__name__)
 
-DEFAULT_RULES = Path("rules/issprom2019.yaml")
 DEFAULT_PULLAUTA_INI = Path("config/pullauta-sprint.ini")
 DEFAULT_LDS_LAYERS = Path("config/lds_layers.yaml")
 
@@ -444,6 +443,22 @@ PRINTING = [
 ]
 
 
+# ISOM 2017-2 hedge: stages emit the ISSprOM line code 410.1, which in ISOM is
+# an area symbol with another meaning, so it can't be aliased by code alone.
+ISOM_LINE_CODES = {"410.1": "410.4"}
+
+
+def isom_lines(features: list[MapFeature]) -> list[MapFeature]:
+    """Recode ISSprOM line symbols to ISOM 2017-2 for forest maps (lines only)."""
+    out = []
+    for f in features:
+        code = ISOM_LINE_CODES.get(f.symbol)
+        if code and f.geometry.geom_type in ("LineString", "MultiLineString"):
+            f = MapFeature(code, f.geometry, dict(f.tags), list(f.flags))
+        out.append(f)
+    return out
+
+
 def write_report(
     path: Path,
     area: Area,
@@ -494,7 +509,7 @@ def build(
     area: Area,
     ws: Workspace,
     *,
-    rules_path: Path = DEFAULT_RULES,
+    rules_path: Path | None = None,
     symbols_dir: Path | None = None,
     lidar: bool = True,
     sources: Sources | None = None,
@@ -504,9 +519,11 @@ def build(
     # before minutes of downloads, not after.
     georef = georef_for_area(area)
     frame = frame_polygon(area, georef)
-    symbol_set = load_symbol_set(find_symbol_set(symbols_dir, area.scale))
+    symbol_set = load_symbol_set(symbol_set_for(area, symbols_dir))
     src = sources or fetch_all(area, ws, lidar=lidar, refresh=refresh, georef=georef)
-    features, rule_report = classify_sources(src, load_rules(rules_path), area.contour_interval_m)
+    features, rule_report = classify_sources(
+        src, load_rules(rules_path or rules_path_for(area)), area.contour_interval_m
+    )
 
     scale = area.scale
     if area.private_land:
@@ -533,9 +550,11 @@ def build(
             ndsm, src.landcover_tif, features, **_scale_kw(detect_barriers, scale)
         )
     features, passages = clean(features, frame, **_scale_kw(clean, scale))
-    features, compliance = check_compliance(features, scale, frame)
+    features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
     features, _gaps = fill_gaps(features, frame, src.landcover_tif, **_scale_kw(fill_gaps, scale))
+    if area.map == "forest":
+        features = isom_lines(features)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
 
     extent = src.extent if src.extent is not None else data_area(area, georef).buffered_bbox

@@ -83,6 +83,8 @@ class Area:
     # config/council/<name>.yaml: "dcc", or several, e.g. ["dcc", "uoo"] (see councils)
     council: str | tuple[str, ...] | None = None
     private_land: bool = True  # private residential lots as 520 (urban sprint)
+    # Point-mode paper frame (w, h) in mm, centred on the bbox; None = fit the bbox.
+    frame_mm: tuple[float, float] | None = None
     title: str = ""
 
     def __post_init__(self) -> None:
@@ -113,7 +115,7 @@ class Area:
         if self.contour_interval_m not in std.contour_intervals:
             allowed = " or ".join(f"{c:g} m" for c in std.contour_intervals)
             raise ValueError(
-                f"area {self.name}: a {self.map} map uses {allowed} contours, "
+                f"area {self.name}: contour_interval_m: a {self.map} map uses {allowed} contours, "
                 f"not {self.contour_interval_m:g} m"
             )
 
@@ -178,6 +180,7 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         contour_interval_m=float(contour),
         council=_council(data.get("council")),
         private_land=bool(data.get("private_land", True)),
+        frame_mm=_frame_mm(data.get("frame_mm")),
         lidar=LidarSpec(
             source=str(lidar.get("source", "opentopography")),
             dataset=lidar.get("dataset"),
@@ -196,6 +199,17 @@ def load_area(name_or_path: str, areas_dir: Path = Path("areas")) -> Area:
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a mapping")
     return area_from_dict(data)
+
+
+def _frame_mm(value: Any) -> tuple[float, float] | None:
+    if value is None:
+        return None
+    if not isinstance(value, list | tuple) or len(value) != 2:
+        raise ValueError(f"frame_mm must be [width, height] in mm, got {value!r}")
+    w, h = float(value[0]), float(value[1])
+    if w <= 0 or h <= 0:
+        raise ValueError(f"frame_mm must be positive, got {value!r}")
+    return (w, h)
 
 
 def rules_path_for(area: Area, rules_dir: Path = RULES_DIR) -> Path:

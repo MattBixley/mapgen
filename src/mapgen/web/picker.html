@@ -304,7 +304,7 @@ async function framePoint() {
       `<dt>Ground</dt><dd>${esc(gw)} × ${esc(gh)} m (${esc((gw * gh / 1e6).toFixed(2))} km²)</dd>` +
       `<dt>Rotation</dt><dd>${esc(f.grivation_deg.toFixed(2))}°</dd>` +
       `<dt>NZTM bbox</dt><dd>${esc(f.bbox.join(", "))}</dd>`;
-    current = { bbox: f.bbox, centre: [pointCentre.lat, pointCentre.lng],
+    current = { bbox: f.bbox, centre: [pointCentre.lat, pointCentre.lng], frame_mm: f.frame_mm,
                 note: `${w.toFixed(0)} x ${h.toFixed(0)} mm at 1:${$("scale").value}, centre NZTM ${f.centre_nztm.join(", ")}.` };
     updateSave();
     msg("");
@@ -379,6 +379,7 @@ $("save").onclick = async () => {
       declination: declValue(), contour_interval_m: +$("contour").value,
       lidar_dataset: $("lidar").value, council: $("council").value,
       private_land: $("private_land").checked, overwrite: $("overwrite").checked,
+      frame_mm: current.frame_mm || null,
       frame_note: current.note, date_note: new Date().toISOString().slice(0, 10),
     });
     saved = $("name").value;

@@ -322,3 +322,15 @@ def test_load_lds_layers(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         load_lds_layers(cfg)
     assert isinstance(load_lds_layers(), list)  # repo config parses
+
+
+def test_isom_lines_recodes_hedge_lines_only() -> None:
+    from shapely.geometry import LineString, box
+
+    from mapgen.features.model import MapFeature
+    from mapgen.pipeline import isom_lines
+
+    line = MapFeature("410.1", LineString([(0, 0), (5, 0)]))
+    area = MapFeature("410.1", box(0, 0, 1, 1))
+    out = isom_lines([line, area, MapFeature("405", box(0, 0, 2, 2))])
+    assert [f.symbol for f in out] == ["410.4", "410.1", "405"]
