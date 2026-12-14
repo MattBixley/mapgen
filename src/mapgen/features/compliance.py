@@ -67,6 +67,7 @@ AREA_RULES: dict[str, AreaRule] = {
     "301": AreaRule(0.5, "flag", note="uncrossable water; spec: blue inside 0.5 mm²; kept"),
     "302": AreaRule(0.5, "convert", "303", note="crossable water; spec: 0.5 mm² -> waterhole"),
     "308": AreaRule(0.25, "convert", "308.1", note="marsh; spec: 2 lines wide = 308.1 footprint"),
+    "210": AreaRule(1.0, "drop", note="stony ground; derived from 213/214, not spec"),
     "213": AreaRule(1.0, "drop", note="open sandy ground; spec: min 1 mm²"),
     "214": AreaRule(1.0, "drop", note="bare rock; spec: min 1 mm²"),
     "401": AreaRule(0.5, "drop", note="open land; spec: min 0.5 mm²"),
