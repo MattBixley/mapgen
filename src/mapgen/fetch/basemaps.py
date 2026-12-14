@@ -33,7 +33,14 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
 from mapgen.area import NZTM, Area
-from mapgen.cache import Workspace, env_key, session
+from mapgen.cache import (
+    Workspace,
+    atomic_write_bytes,
+    atomic_write_json,
+    atomic_write_text,
+    env_key,
+    session,
+)
 from mapgen.fetch.osm import Sleep, request_with_retry
 
 log = logging.getLogger(__name__)
@@ -137,7 +144,7 @@ def _load_matrices(
         sleep=sleep,
     )
     matrices = parse_tile_matrices(resp.content)
-    cached.write_text(json.dumps([asdict(m) for m in matrices], indent=1))
+    atomic_write_json(cached, [asdict(m) for m in matrices], indent=1)
     return matrices
 
 
@@ -160,12 +167,10 @@ def _fetch_tile(
         )
     except RuntimeError as exc:
         if "HTTP 404" in str(exc) or "HTTP 204" in str(exc):
-            dest.write_bytes(b"")  # remember the gap
+            atomic_write_bytes(dest, b"")  # remember the gap
             return None
         raise
-    tmp = dest.with_name(dest.name + ".part")
-    tmp.write_bytes(resp.content)
-    tmp.replace(dest)
+    atomic_write_bytes(dest, resp.content)
     return dest
 
 
@@ -243,8 +248,8 @@ def fetch_aerial(
         jpeg_quality=90,
     ) as dst:
         dst.write(crop)
-    tmp.replace(out)
     _write_world_file(out.with_suffix(".tfw"), res, transform.c, transform.f)
+    tmp.replace(out)
     return out
 
 
@@ -252,4 +257,4 @@ def _write_world_file(path: Path, res: float, left: float, top: float) -> None:
     """World file so OOM (and anything else) can place the image without GeoTIFF tags."""
     # World files give the centre of the top-left pixel.
     lines = [res, 0.0, 0.0, -res, left + res / 2, top - res / 2]
-    path.write_text("\n".join(f"{v:.10f}" for v in lines) + "\n")
+    atomic_write_text(path, "\n".join(f"{v:.10f}" for v in lines) + "\n")

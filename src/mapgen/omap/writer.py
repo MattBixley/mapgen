@@ -37,6 +37,7 @@ from lxml import etree
 from shapely.geometry import LinearRing, LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry, BaseMultipartGeometry
 
+from mapgen.cache import atomic_write_text
 from mapgen.features.model import MapFeature
 from mapgen.omap.georef import EPSG_CODE, MAX_COORD, Georef
 from mapgen.omap.symbols import OOM_NS, SymbolInfo, SymbolSet, SymbolType
@@ -367,5 +368,5 @@ def write_omap(
         features, symbol_set, georef, templates or [], path.parent, surround, notes, report
     )
     body = etree.tostring(tree.getroot(), encoding="unicode")
-    path.write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n{body}\n', encoding="utf-8")
+    atomic_write_text(path, f'<?xml version="1.0" encoding="UTF-8"?>\n{body}\n')
     return report

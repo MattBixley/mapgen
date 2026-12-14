@@ -36,7 +36,7 @@ from rasterio.warp import Resampling, reproject
 from rasterio.windows import from_bounds
 
 from mapgen.area import NZTM, Area
-from mapgen.cache import Workspace, session
+from mapgen.cache import Workspace, atomic_write_json, session
 
 log = logging.getLogger(__name__)
 
@@ -114,13 +114,15 @@ def _json_getter(folder: Path, http: requests.Session) -> JsonGetter:
         rel = url[len(prefix) :] if url.startswith(prefix) else re.sub(r"\W+", "_", url)
         path = folder / "stac" / rel
         if path.exists():
-            data: dict[str, Any] = json.loads(path.read_text())
-            return data
+            try:
+                data: dict[str, Any] = json.loads(path.read_text())
+                return data
+            except ValueError:
+                log.warning("STAC cache %s is unreadable; fetching it again", rel)
         resp = http.get(url, timeout=60)
         resp.raise_for_status()
         data = resp.json()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data))
+        atomic_write_json(path, data)
         return data
 
     return get
@@ -299,12 +301,13 @@ def fetch_dem(
         predictor=3,
     ) as dst:
         dst.write(dem, 1)
-    tmp.replace(out)
     meta = {
         "kind": kind,
         "bbox": [left, top - height, left + width, top],
         "missing": missing,
         "sources": used,
     }
-    out.with_suffix(".json").write_text(json.dumps(meta, indent=1))
+    # The sources first: a crash then leaves no <kind>.tif, never one without credits.
+    atomic_write_json(out.with_suffix(".json"), meta, indent=1)
+    tmp.replace(out)
     return out
