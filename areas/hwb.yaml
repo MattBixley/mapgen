@@ -11,6 +11,7 @@ bbox: [1402990, 4918587, 1403390, 4918916]
 buffer_m: 100.0
 contour_interval_m: 2.5
 declination_deg: 26.39
+council: "dcc"
 private_land: true
 lidar:
   source: "opentopography"
