@@ -19,22 +19,47 @@ rules:
 
   # ------------------------------------- council open data (config/council/*.yaml)
   # Each council config maps its own values to common classes (column cls);
-  # trees also get tree_height (m) and mature ("yes").
+  # height_m is a height in metres (any class), mature is "yes" for mature
+  # trees, and shape is point, line or area (after the layer's as_lines).
   # Street trees: only prominent ones (sprint best practice).
-  - {source: council, layer: "*", when: {cls: tree, tree_height: ">=15"}, symbol: "417"}
-  - {source: council, layer: "*", when: {cls: tree, tree_height: null, mature: "yes"}, symbol: "417", flags: ["tree: height unknown; prominent?"]}
+  - {source: council, layer: "*", when: {cls: tree, height_m: ">=15"}, symbol: "417"}
+  - {source: council, layer: "*", when: {cls: tree, height_m: null, mature: "yes"}, symbol: "417", flags: ["tree: height unknown; prominent?"]}
   - {source: council, layer: "*", when: {cls: notable_tree}, symbol: "417", flags: ["notable tree (District Plan): prominent?"]}
   - {source: council, layer: "*", when: {cls: tree}, symbol: null}
+  - {source: council, layer: "*", when: {cls: tree_group, shape: area}, symbol: "405", flags: ["tree group: forest (405), or open land with scattered trees (402)?"]}
+  # Area classes some councils publish as points (UoO gardens): no shape to draw.
+  - {source: council, layer: "*", when: {cls: [tree_group, garden, turf, sport, paved, playground, softfall, water, bridge, boardwalk], shape: point}, symbol: null}
   # Garden beds are out of bounds (user decision 2026-12-08).
   - {source: council, layer: "*", when: {cls: garden}, symbol: "520"}
   - {source: council, layer: "*", when: {cls: turf}, symbol: "401"}
   - {source: council, layer: "*", when: {cls: sport}, symbol: "401"}
   - {source: council, layer: "*", when: {cls: paved}, symbol: "501.5"}
   - {source: council, layer: "*", when: {cls: playground}, symbol: "501.5", flags: ["playground: map equipment (529/530) or out of bounds?"]}
-  - {source: council, layer: "*", when: {cls: water}, symbol: "301", flags: ["water: crossable?"]}
+  - {source: council, layer: "*", when: {cls: softfall, shape: area}, symbol: "501.5", flags: ["softfall (playground surface): map equipment (529/530) or out of bounds?"]}
+  # Water: drains and races are lines (305/306); ponds and lakes are areas.
+  - {source: council, layer: "*", when: {cls: watercourse, shape: line}, symbol: "305", flags: ["watercourse: crossable? wide ones are 301"]}
+  - {source: council, layer: "*", when: {cls: [drain, water], shape: line}, symbol: "306", flags: ["drain: crossable? wide ones are 305/301"]}
+  - {source: council, layer: "*", when: {cls: [drain, watercourse], shape: area}, symbol: "302", flags: ["channel: crossable (302) or uncrossable (301)?"]}
+  - {source: council, layer: "*", when: {cls: water, shape: area}, symbol: "301", flags: ["water: crossable?"]}
+  # Barriers. A wall or retaining wall 1.5 m or higher is impassable (515).
   - {source: council, layer: "*", when: {cls: fence}, symbol: "518", flags: ["fence/wall: impassable (518/515) or crossable (516/513.1)?"]}
+  - {source: council, layer: "*", when: {cls: [wall, retaining_wall], height_m: ">=1.5"}, symbol: "515", flags: ["wall 1.5 m or higher: impassable wall (515) or cliff (201)?"]}
+  - {source: council, layer: "*", when: {cls: wall, height_m: "<1.5"}, symbol: "513.1"}
   - {source: council, layer: "*", when: {cls: wall}, symbol: "515", flags: ["wall: impassable (515) or passable (513.1)?"]}
+  - {source: council, layer: "*", when: {cls: retaining_wall, height_m: "<1.5"}, symbol: "513.2"}
+  - {source: council, layer: "*", when: {cls: retaining_wall}, symbol: "513.2", flags: ["retaining wall: height unknown; impassable (515) if 1.5 m or higher"]}
+  - {source: council, layer: "*", when: {cls: seawall}, symbol: "515", flags: ["seawall: impassable wall (515) or cliff (201)?"]}
   - {source: council, layer: "*", when: {cls: hedge}, symbol: "410.1", flags: ["hedge: gaps?"]}
+  # Gates are openings: a crossing point, or a gap when the gate stands open.
+  - {source: council, layer: "*", when: {cls: gate, shape: point}, symbol: "519", flags: ["gate: open on race day? else close the fence"]}
+  - {source: council, layer: "*", when: {cls: gate, shape: line}, symbol: "516", flags: ["gate: open (leave a gap in the fence) or locked (518)?"]}
+  # Bollards are street furniture; ISSprOM has no bollard symbol.
+  - {source: council, layer: "*", when: {cls: bollard, shape: point}, symbol: "531", flags: ["bollard: keep only if prominent (531); drop, or join a row into 516/518"]}
+  - {source: council, layer: "*", when: {cls: bollard, shape: line}, symbol: "516", flags: ["bollard row / barrier: passable (516), impassable (518) or drop?"]}
+  - {source: council, layer: "*", when: {cls: steps, shape: line}, symbol: "532.6", flags: ["stairs: at least 3 steps? dead-end or forbidden stairs become 520"]}
+  - {source: council, layer: "*", when: {cls: bridge, shape: line}, symbol: "512.1", flags: ["bridge: footprint and edges (512)"]}
+  - {source: council, layer: "*", when: {cls: [bridge, boardwalk], shape: area}, symbol: "501.5", flags: ["bridge/boardwalk deck: add edges (512) where it spans water or a drop"]}
+  - {source: council, layer: "*", when: {cls: boardwalk, shape: line}, symbol: "501.6"}
   - {source: council, layer: "*", symbol: null}
 
   # ------------------------------------------- lidar terrain (pullauta)

@@ -25,7 +25,7 @@ from pyproj import Transformer
 
 from mapgen.area import NZTM, Area, area_from_dict, load_area
 from mapgen.cache import session
-from mapgen.fetch.council import council_for_district, district_at
+from mapgen.fetch.council import council_for_district, district_at, load_council
 from mapgen.fetch.declination import declination
 from mapgen.fetch.lidar import query_catalog
 from mapgen.omap.georef import Georef, georef_for_area
@@ -200,12 +200,12 @@ def council_at(
     http: requests.Session | None = None,
     folder: Path = Path("config/council"),
 ) -> dict[str, Any]:
-    """The district at a point and the council config that covers it (None if none)."""
+    """The district at a point and the council configs that cover it. "council"
+    joins them with commas ("dcc,uoo"; None if none), as the page's select and
+    the area file's `council:` take them."""
     district = district_at(lat, lon, http)
-    return {
-        "district": district,
-        "council": council_for_district(district, folder) if district else None,
-    }
+    names = council_for_district(district, folder) if district else []
+    return {"district": district, "council": ",".join(names) or None, "councils": names}
 
 
 def existing_areas(folder: Path = Path("areas")) -> list[dict[str, Any]]:
@@ -223,7 +223,13 @@ def existing_areas(folder: Path = Path("areas")) -> list[dict[str, Any]]:
 
 
 def councils(folder: Path = Path("config/council")) -> list[str]:
-    return sorted(p.stem for p in folder.glob("*.yaml"))
+    """Each config, plus "a,b" for districts that several configs cover."""
+    names = sorted(p.stem for p in folder.glob("*.yaml"))
+    by_district: dict[str, list[str]] = {}
+    for name in names:
+        for district in load_council(name, folder).districts:
+            by_district.setdefault(district, []).append(name)
+    return names + sorted({",".join(v) for v in by_district.values() if len(v) > 1})
 
 
 @dataclass
