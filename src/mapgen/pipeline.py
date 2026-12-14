@@ -36,13 +36,14 @@ from mapgen.aids import AccessNote, access_notes, property_template
 from mapgen.area import Area, BBox, rules_path_for
 from mapgen.cache import Workspace, atomic_write_text
 from mapgen.extent import data_area
-from mapgen.features.clean import NarrowPassage, clean
+from mapgen.features.clean import MIN_PASSAGE_MM, NarrowPassage, clean
 from mapgen.features.compliance import ComplianceReport, check_compliance
 from mapgen.features.gaps import fill_gaps
 from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
+from mapgen.features.symbols import ground_m
 from mapgen.fetch.basemaps import TARGET_RES_M, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
@@ -487,7 +488,8 @@ def write_report(
         lines += [f"- {k}: {n}" for k, n in write.skipped.most_common()]
     lines += ["", "## Field-check flags", ""]
     lines += [f"- {k}: {n}" for k, n in flags.most_common()]
-    lines += ["", f"## Narrow passages (< 1.6 m): {len(passages)}", ""]
+    min_gap = ground_m(MIN_PASSAGE_MM, area.scale)
+    lines += ["", f"## Narrow passages (< {min_gap:g} m): {len(passages)}", ""]
     lines += [
         f"- {p.width_m} m between {p.symbols[0]} and {p.symbols[1]} "
         f"at E{p.location.x:.0f} N{p.location.y:.0f}"
@@ -541,7 +543,7 @@ def build(
         log.info("pullauta vegetation: %d green areas -> %s", len(greens), shp_dir)
         # Lidar undergrowth density replaces the landcover shrub patches.
         landcover = [f for f in landcover if f.symbol != "408"]
-    features = merge_landcover(features, landcover, **_scale_kw(merge_landcover, scale))
+    features = merge_landcover(features, landcover, scale=scale, extent=src.extent)
     features = add_greens(features, greens, **_scale_kw(add_greens, scale))
     features = cliffs_to_retaining_walls(features, **_scale_kw(cliffs_to_retaining_walls, scale))
     if src.landcover_tif is not None and src.landcover_tif.with_name("ndsm.tif").exists():
@@ -552,7 +554,9 @@ def build(
     features, passages = clean(features, frame, **_scale_kw(clean, scale))
     features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
-    features, _gaps = fill_gaps(features, frame, src.landcover_tif, **_scale_kw(fill_gaps, scale))
+    features, _gaps = fill_gaps(
+        features, frame, src.landcover_tif, scale=scale, pullauta_greens=bool(greens)
+    )
     if area.map == "forest":
         features = isom_lines(features)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
