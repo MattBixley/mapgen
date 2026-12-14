@@ -4,13 +4,16 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+from affine import Affine
 from rasterio.transform import from_origin
 from shapely.geometry import LineString, box
 
 from mapgen.features.model import MapFeature
+from mapgen.terrain import lidar_grid as lg
 from mapgen.terrain.barriers import (
     cliffs_to_retaining_walls,
     detect_barriers,
+    detect_shelterbelts,
     ridge_mask,
     thin_mask,
     trace,
@@ -87,3 +90,37 @@ def test_road_lines_are_real_line_symbols() -> None:
 
     assert "501.10" not in ROAD_LINES and "501.20" not in ROAD_LINES
     assert {"501.8", "501.19", "509.1"} <= ROAD_LINES
+
+
+SX0, SY0 = 1000.0, 2040.0
+TS1 = Affine(1, 0, SX0, 0, -1, SY0)
+TS05 = Affine(0.5, 0, SX0, 0, -0.5, SY0)
+
+
+def test_shelterbelts_and_tall_hedges() -> None:
+    shape = (60, 60)
+    chm = np.zeros(shape, dtype=np.float32)
+    below = np.zeros(shape, dtype=np.int32)
+    band = np.zeros(shape, dtype=np.int32)
+    chm[5:9, 5:50] = 12.0  # pine belt, open underneath
+    below[5:9, 5:50], band[5:9, 5:50] = 4, 1
+    chm[20:22, 5:50] = 5.0  # 2 m wide macrocarpa hedge, dense to the ground
+    below[20:22, 5:50], band[20:22, 5:50] = 1, 10
+    chm[35:40, 5:50] = 6.0  # 5 m wide dense belt
+    below[35:40, 5:50], band[35:40, 5:50] = 1, 10
+    chm[50:58, 50:58] = 9.0  # a block, not a belt
+    zi = np.zeros(shape, dtype=np.int32)
+    zf = np.zeros((120, 120), dtype=np.float32)
+    r = lg.LidarRasters(
+        TS1, TS05, zi, zi, zi, zi, zi, below, band, chm, np.zeros(shape, np.float32),
+        zf, np.ones((120, 120), bool), zf,
+    )  # fmt: skip
+    feats = detect_shelterbelts(r)
+    symbols = sorted(f.symbol for f in feats)
+    assert symbols == ["405", "410", "410.1"]
+    pine = next(f for f in feats if f.symbol == "405")
+    assert pine.tags["kind"] == "shelterbelt" and float(pine.tags["ground_share"]) > 0.7
+    hedge = next(f for f in feats if f.symbol == "410.1")
+    assert hedge.geometry.length > 40 and hedge.flags
+    mapped = [MapFeature("405", box(SX0, SY0 - 10, SX0 + 60, SY0 - 4))]
+    assert "405" not in {f.symbol for f in detect_shelterbelts(r, mapped)}
