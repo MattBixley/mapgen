@@ -198,3 +198,11 @@ def test_error_message_hides_url() -> None:
             http, "GET", "https://x/;key=SECRET/wfs", what="LDS", sleep=lambda _s: None
         )
     assert "SECRET" not in str(err.value)
+
+
+def test_retry_after_is_capped() -> None:
+    sleeps: list[float] = []
+    replies = iter([(503, b"", {"Retry-After": "3600"}), (200, b"{}", {})])
+    http = FakeSession(lambda _m, _u, _k: next(replies))
+    osm.request_with_retry(http, "GET", "https://x/", what="thing", sleep=sleeps.append)
+    assert sleeps == [osm.MAX_RETRY_AFTER_S]

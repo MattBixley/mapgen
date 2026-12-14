@@ -3,6 +3,9 @@
 OpenTopography serves LINZ point clouds from a public bucket, no key needed:
 
 1. otCatalog (bbox search) names the dataset, unless the area file sets one.
+   The catalogue is only asked when needed: a dataset the area names and whose
+   metadata is already cached is used offline. Good cached metadata is never
+   replaced by the empty stub used when the catalogue is unreachable.
 2. ``<NAME>_TileIndex.zip`` (a zipped shapefile, EPSG:2193) lists every tile
    with its bounds, ``file_name`` and download ``URL``.
 3. The tiles that touch the buffered bbox are downloaded into the lidar cache.
@@ -15,7 +18,9 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import re
+import time
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +31,10 @@ import requests
 from shapely.geometry import box
 
 from mapgen.area import NZTM, Area
-from mapgen.cache import TIMEOUT_S, Workspace, download, session
+from mapgen.cache import TIMEOUT_S, Workspace, atomic_write_json, download, session
+from mapgen.fetch.osm import Sleep, request_with_retry
+
+log = logging.getLogger(__name__)
 
 CATALOG_URL = "https://portal.opentopography.org/API/otCatalog"
 BULK_URL = "https://opentopography.s3.sdsc.edu/pc-bulk"
@@ -45,8 +53,14 @@ def query_catalog(
     bbox_wgs84: tuple[float, float, float, float],
     *,
     http: requests.Session | None = None,
+    retries: int = 3,
+    sleep: Sleep = time.sleep,
 ) -> list[dict[str, Any]]:
-    """Point-cloud datasets on OpenTopography that overlap the bbox (no key)."""
+    """Point-cloud datasets on OpenTopography that overlap the bbox (no key).
+
+    Retries connection errors and 429/5xx; raises RuntimeError when the
+    catalogue stays unreachable or does not answer JSON.
+    """
     minx, miny, maxx, maxy = bbox_wgs84
     params = {
         "productFormat": "PointCloud",
@@ -58,9 +72,20 @@ def query_catalog(
         "outputFormat": "json",
     }
     client = http or session()
-    resp = client.get(CATALOG_URL, params=params, timeout=TIMEOUT_S)
-    resp.raise_for_status()
-    data = resp.json()
+    resp = request_with_retry(
+        client,
+        "GET",
+        CATALOG_URL,
+        what="OpenTopography catalogue",
+        retries=retries,
+        sleep=sleep,
+        params=params,
+        timeout=TIMEOUT_S,
+    )
+    try:
+        data = resp.json()
+    except ValueError:
+        raise RuntimeError("OpenTopography catalogue: reply was not JSON") from None
     out: list[dict[str, Any]] = []
     for item in data.get("Datasets", []):
         ds = item.get("Dataset", item)
@@ -122,6 +147,53 @@ def dataset_metadata(ds: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _good_metadata(meta: dict[str, Any] | None, dataset: str | None = None) -> bool:
+    """Metadata from a real catalogue entry (not the offline stub), for ``dataset`` if given."""
+    if not meta or not meta.get("name") or not meta.get("dataset"):
+        return False
+    return dataset is None or meta["dataset"] == dataset
+
+
+def _read_metadata(path: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def resolve_dataset(
+    area: Area,
+    cached: dict[str, Any] | None,
+    *,
+    http: requests.Session,
+    refresh: bool = False,
+    sleep: Sleep = time.sleep,
+) -> dict[str, Any]:
+    """Metadata of the dataset to use, asking the catalogue only when needed.
+
+    - A dataset the area names, with good cached metadata: no network.
+    - Otherwise the catalogue (with retries). If it is unreachable and the area
+      names a dataset, the cached metadata (or a stub) is used, so a rebuild
+      works offline. Unnamed datasets need the catalogue.
+    - Good metadata is never replaced by a stub.
+    """
+    wanted = area.lidar.dataset
+    if wanted and not refresh and cached is not None and _good_metadata(cached, wanted):
+        return cached
+    try:
+        catalog = query_catalog(area.bbox_wgs84(buffered=True), http=http, sleep=sleep)
+    except RuntimeError as err:
+        if not wanted:
+            raise
+        log.warning("lidar: %s; using dataset %s without catalogue metadata", err, wanted)
+        catalog = []
+    meta = dataset_metadata(choose_dataset(catalog, wanted))
+    if cached is not None and not _good_metadata(meta) and _good_metadata(cached, meta["dataset"]):
+        return cached  # keep the real citation rather than the stub
+    return meta
+
+
 def select_tiles(index: gpd.GeoDataFrame, bbox: tuple[float, float, float, float]) -> list[str]:
     """URLs of tiles whose footprint intersects the bbox (NZTM)."""
     if index.crs is not None and index.crs.to_epsg() != 2193:
@@ -130,8 +202,19 @@ def select_tiles(index: gpd.GeoDataFrame, bbox: tuple[float, float, float, float
     return sorted(str(u) for u in hits["URL"])
 
 
-def fetch_lidar(area: Area, ws: Workspace, *, http: requests.Session | None = None) -> LidarFetch:
-    """Download the lidar tiles covering area.buffered_bbox (cached)."""
+def fetch_lidar(
+    area: Area,
+    ws: Workspace,
+    *,
+    http: requests.Session | None = None,
+    force: bool = False,
+    sleep: Sleep = time.sleep,
+) -> LidarFetch:
+    """Download the lidar tiles covering area.buffered_bbox (cached).
+
+    ``force`` asks the catalogue again and re-downloads the tile index; tiles
+    already downloaded are kept (a tile's content never changes for its name).
+    """
     client = http or session()
     folder = ws.cache("lidar")
     meta_path = folder / METADATA_FILE
@@ -139,14 +222,14 @@ def fetch_lidar(area: Area, ws: Workspace, *, http: requests.Session | None = No
     if area.lidar.source != "opentopography":
         raise ValueError(f"lidar source {area.lidar.source!r} is not supported")
 
-    catalog = query_catalog(area.bbox_wgs84(buffered=True), http=client)
-    ds = choose_dataset(catalog, area.lidar.dataset)
-    name = str(ds["alternateName"])
-    meta = dataset_metadata(ds)
-    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    meta = resolve_dataset(area, _read_metadata(meta_path), http=client, refresh=force, sleep=sleep)
+    name = str(meta["dataset"])
 
     index_zip = download(
-        f"{BULK_URL}/{name}/{name}_TileIndex.zip", folder / f"{name}_TileIndex.zip", http=client
+        f"{BULK_URL}/{name}/{name}_TileIndex.zip",
+        folder / f"{name}_TileIndex.zip",
+        http=client,
+        force=force,
     )
     with warnings.catch_warnings():
         # The OpenTopography index is "Measured 3D Polygon"; GDAL drops the M.
@@ -157,6 +240,6 @@ def fetch_lidar(area: Area, ws: Workspace, *, http: requests.Session | None = No
         raise LookupError(f"{name}: no tiles intersect the area bbox")
 
     tiles = [download(url, folder / url.rsplit("/", 1)[-1], http=client) for url in urls]
-    meta["tiles"] = [t.name for t in tiles]
-    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    meta = {**meta, "tiles": [t.name for t in tiles]}
+    atomic_write_json(meta_path, meta, indent=2)
     return LidarFetch(tiles=tiles, dataset=name, metadata=meta_path)

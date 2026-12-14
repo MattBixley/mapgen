@@ -6,14 +6,61 @@ Outputs: <output root>/<area name>/      e.g. output/otago-campus/map.omap
 
 from __future__ import annotations
 
+import fnmatch
+import json
+import logging
 import os
+import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import requests
 
 USER_AGENT = "mapgen/0.1 (+https://github.com/MattBixley/mapgen)"
 TIMEOUT_S = 60
+MANIFEST = "manifest.json"
+
+log = logging.getLogger(__name__)
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> Path:
+    """Write data next to path as ``<name>.part``, then rename over path.
+
+    A crash or Ctrl+C mid-write leaves the old file (or none), never a
+    truncated one that a later run would take for a cached result.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+    return path
+
+
+def atomic_write_text(path: Path, text: str) -> Path:
+    """Atomic ``path.write_text`` (UTF-8)."""
+    return atomic_write_bytes(path, text.encode("utf-8"))
+
+
+def atomic_write_json(path: Path, data: Any, *, indent: int | None = None) -> Path:
+    """Atomic JSON dump (UTF-8, non-ASCII kept)."""
+    return atomic_write_text(path, json.dumps(data, indent=indent, ensure_ascii=False) + "\n")
+
+
+def read_manifest(folder: Path) -> dict[str, Any] | None:
+    """The settings a cache folder was made for; None when missing or unreadable."""
+    path = folder / MANIFEST
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _normalise(stamp: dict[str, Any]) -> Any:
+    """The stamp as it reads back from JSON (tuples become lists, and so on)."""
+    return json.loads(json.dumps(stamp, sort_keys=True))
 
 
 @dataclass(frozen=True)
@@ -29,6 +76,42 @@ class Workspace:
         path = self.cache_root / self.area_name / kind
         path.mkdir(parents=True, exist_ok=True)
         return path
+
+    def cache_for(
+        self,
+        kind: str,
+        stamp: dict[str, Any],
+        *,
+        refresh: bool = False,
+        keep: Iterable[str] = (),
+        keep_on_refresh: Iterable[str] = (),
+    ) -> bool:
+        """Make sure kind's cache was made for ``stamp``; True when it was emptied.
+
+        Each cache folder holds a ``manifest.json`` with the extent and settings
+        its files were fetched for. When the stamp differs (or ``refresh``), the
+        folder is emptied, except for names matching ``keep`` (on a settings
+        change) or ``keep_on_refresh`` (always), and the new manifest is written
+        straight away, so the fetchers' usual "use the file if it exists" logic
+        then fetches everything again. A crash mid-fetch leaves missing files,
+        which the next run fetches, never stale ones.
+        """
+        folder = self.cache(kind)
+        wanted = _normalise(stamp)
+        if not refresh and read_manifest(folder) == wanted:
+            return False
+        keep_now = list(keep_on_refresh) if refresh else [*keep, *keep_on_refresh]
+        why = "refresh" if refresh else "extent or settings changed"
+        log.info("cache %s: %s, refetching", kind, why)
+        for item in folder.iterdir():
+            if item.name == MANIFEST or any(fnmatch.fnmatch(item.name, p) for p in keep_now):
+                continue
+            if item.is_dir() and not item.is_symlink():
+                shutil.rmtree(item)
+            else:
+                item.unlink()
+        atomic_write_json(folder / MANIFEST, wanted, indent=1)
+        return True
 
     @property
     def output(self) -> Path:

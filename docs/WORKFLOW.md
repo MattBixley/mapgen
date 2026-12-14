@@ -61,11 +61,18 @@ Existing areas show as dashed blue boxes.
 ## 3. Build the base map: `uv run mapgen build <name>`
 
 Downloads are cached in `data/cache/<name>/`, so rebuilds take minutes.
+Everything is fetched for the whole printed frame (turned to magnetic north)
+plus `buffer_m`, so the frame corners get real data. Each cache folder records
+the extent and settings it was made for (`manifest.json`) and is refetched when
+they change, for example after the area is redrawn. `mapgen build --refresh`
+refetches everything (lidar tiles already downloaded are kept). Sources that
+could not be used (no DSM, a council server down) are listed at the top of
+`report.md`.
 
 | Stage | Sources |
 |---|---|
 | Fetch | OSM (Overpass), LINZ buildings/property/facilities/reserves, LINZ aerial 0.3 m, LINZ 1 m DEM + DSM, LINZ near-infrared imagery, OpenTopography lidar, council open data (DCC, QLDC, CODC; `mapgen pick` picks the council from the district) |
-| Terrain | LAStools (las2las) + karttapullautin: 2.5 m contours, cliffs, knolls; no form lines |
+| Terrain | LAStools (las2las) + karttapullautin: contours at the area's `contour_interval_m` (default 2.5 m, index every 5th), cliffs, knolls; no form lines |
 | Landcover | DSM − DEM heights + NDVI: canopy, shrub, grass, paved candidates |
 | Classify | `rules/issprom2019.yaml`: first matching rule wins |
 | Vegetation | pullauta vegetation_bit.png (lidar runs): green shades -> 406/408/410, kept only on canopy/shrub, majority-smoothed, nested |

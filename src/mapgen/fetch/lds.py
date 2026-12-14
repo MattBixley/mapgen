@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +22,7 @@ import requests
 from dotenv import load_dotenv
 
 from mapgen.area import NZTM, Area
-from mapgen.cache import Workspace, env_key, session
+from mapgen.cache import Workspace, atomic_write_json, env_key, session
 from mapgen.fetch.osm import Sleep, request_with_retry
 
 log = logging.getLogger(__name__)
@@ -28,6 +30,7 @@ log = logging.getLogger(__name__)
 WFS_URL = "https://data.linz.govt.nz/services;key={key}/wfs"
 KEY_VAR = "LINZ_LDS_KEY"
 PAGE_SIZE = 1000
+GPKG_NAME = "lds.gpkg"
 
 BUILDINGS_LAYER = 101290  # NZ Building Outlines (checked current Dec 2026)
 BUILDING_COLUMNS = (
@@ -106,18 +109,19 @@ def fetch_lds_layer(
     http: requests.Session | None = None,
     force: bool = False,
     sleep: Sleep = time.sleep,
+    gpkg: Path | None = None,
 ) -> Path:
     """Fetch one LDS layer over the buffered bbox into lds.gpkg as layer ``name``.
 
-    ``columns`` limits the attributes kept (all are kept when None).
+    ``columns`` limits the attributes kept (all are kept when None). ``gpkg``
+    writes to another GeoPackage (see :func:`fetch_lds`, which builds a fresh
+    one per run).
     """
     folder = ws.cache("lds")
     raw = folder / f"layer-{layer_id}.geojson"
     if force or not raw.exists():
         features = _get_features(layer_id, area.buffered_bbox, http or session(), sleep)
-        tmp = raw.with_name(raw.name + ".part")
-        tmp.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
-        tmp.replace(raw)
+        atomic_write_json(raw, {"type": "FeatureCollection", "features": features})
     data = json.loads(raw.read_text())
     features = [f for f in data["features"] if f.get("geometry")]
     if features:
@@ -126,7 +130,7 @@ def fetch_lds_layer(
         frame = gpd.GeoDataFrame({"geometry": []}, geometry="geometry", crs=NZTM)
     if columns is not None:
         frame = frame[[c for c in columns if c in frame.columns] + ["geometry"]]
-    out = folder / "lds.gpkg"
+    out = gpkg if gpkg is not None else folder / GPKG_NAME
     frame.to_file(out, layer=name, driver="GPKG")
     log.info("LDS layer %s: %d features -> %s:%s", layer_id, len(frame), out, name)
     return out
@@ -139,6 +143,7 @@ def fetch_buildings(
     http: requests.Session | None = None,
     force: bool = False,
     sleep: Sleep = time.sleep,
+    gpkg: Path | None = None,
 ) -> Path:
     """NZ Building Outlines over the buffered bbox, as layer ``buildings``."""
     return fetch_lds_layer(
@@ -150,4 +155,55 @@ def fetch_buildings(
         http=http,
         force=force,
         sleep=sleep,
+        gpkg=gpkg,
     )
+
+
+@dataclass(frozen=True)
+class LdsFetch:
+    gpkg: Path
+    skipped: list[str]  # "LINZ layer <id> (<name>) skipped: <reason>"
+
+
+def fetch_lds(
+    area: Area,
+    ws: Workspace,
+    extra: Sequence[tuple[int, str, Sequence[str] | None]] = (),
+    *,
+    http: requests.Session | None = None,
+    force: bool = False,
+    sleep: Sleep = time.sleep,
+) -> LdsFetch:
+    """Buildings plus the ``extra`` (id, name, columns) layers, in a lds.gpkg built fresh.
+
+    The GeoPackage is written to ``lds.part.gpkg`` and renamed over lds.gpkg at
+    the end, so it holds exactly this run's layers: none left over from an
+    older config, and none for a layer whose fetch failed this time. A failed
+    extra layer is skipped (the map still builds); buildings are required.
+    """
+    folder = ws.cache("lds")
+    out = folder / GPKG_NAME
+    part = folder / "lds.part.gpkg"
+    part.unlink(missing_ok=True)
+    client = http or session()
+    fetch_buildings(area, ws, http=client, force=force, sleep=sleep, gpkg=part)
+    skipped: list[str] = []
+    for layer_id, name, columns in extra:
+        try:
+            fetch_lds_layer(
+                area,
+                ws,
+                layer_id,
+                name,
+                columns=columns,
+                http=client,
+                force=force,
+                sleep=sleep,
+                gpkg=part,
+            )
+        except Exception as err:  # one bad layer shouldn't stop the map
+            reason = f"LINZ layer {layer_id} ({name}) skipped: {err}"
+            log.warning("%s", reason)
+            skipped.append(reason)
+    os.replace(part, out)
+    return LdsFetch(out, skipped)
