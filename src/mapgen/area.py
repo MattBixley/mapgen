@@ -27,6 +27,7 @@ class MapStandard:
     scales: tuple[int, ...]  # allowed map scales, the default first
     contour_intervals: tuple[float, ...]  # allowed intervals (m), the default first
     symbol_scales: tuple[tuple[int, int], ...]  # map scale -> symbol-set scale
+    vegetation: str  # default green source: "pullauta" or "lidar" (density grid)
 
     @property
     def default_contour_m(self) -> float:
@@ -40,6 +41,8 @@ class MapStandard:
 # ISSprOM 2019-2: 1:4000, or 1:3000 drawn with the 1:4000 symbol set.
 # ISOM 2017-2: 1:15000; a 1:10000 map enlarges every symbol to 150 %, which is
 # what OOM's "ISOM 2017-2_10000" set holds.
+VEGETATION_SOURCES = ("auto", "pullauta", "lidar")
+
 STANDARDS: dict[str, MapStandard] = {
     "sprint": MapStandard(
         map_type="sprint",
@@ -49,6 +52,7 @@ STANDARDS: dict[str, MapStandard] = {
         scales=(4000, 3000),
         contour_intervals=(2.5, 2.0),
         symbol_scales=((4000, 4000), (3000, 4000)),
+        vegetation="lidar",  # 1 m density: pullauta's 18 m undergrowth cells are too coarse
     ),
     "forest": MapStandard(
         map_type="forest",
@@ -58,6 +62,7 @@ STANDARDS: dict[str, MapStandard] = {
         scales=(15000, 10000),
         contour_intervals=(5.0, 2.5),
         symbol_scales=((15000, 15000), (10000, 10000)),
+        vegetation="pullauta",  # white + 3 greens; looked right on bethunes (2026-12-15)
     ),
 }
 
@@ -85,6 +90,8 @@ class Area:
     private_land: bool = True  # private residential lots as 520 (urban sprint)
     # Point-mode paper frame (w, h) in mm, centred on the bbox; None = fit the bbox.
     frame_mm: tuple[float, float] | None = None
+    # Green source: "pullauta", "lidar" or "auto" (the map type's default).
+    vegetation: str = "auto"
     title: str = ""
 
     def __post_init__(self) -> None:
@@ -112,12 +119,22 @@ class Area:
                 f"area {self.name}: a {self.map} map ({std.standard}) is {scales}, "
                 f"not 1:{self.scale}{hint}"
             )
+        if self.vegetation not in VEGETATION_SOURCES:
+            raise ValueError(
+                f"area {self.name}: vegetation must be one of {', '.join(VEGETATION_SOURCES)}, "
+                f"got {self.vegetation!r}"
+            )
         if self.contour_interval_m not in std.contour_intervals:
             allowed = " or ".join(f"{c:g} m" for c in std.contour_intervals)
             raise ValueError(
                 f"area {self.name}: contour_interval_m: a {self.map} map uses {allowed} contours, "
                 f"not {self.contour_interval_m:g} m"
             )
+
+    @property
+    def vegetation_source(self) -> str:
+        """Where the greens come from: the area's choice, else the map type's."""
+        return self.standard.vegetation if self.vegetation == "auto" else self.vegetation
 
     @property
     def standard(self) -> MapStandard:
@@ -181,6 +198,7 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         council=_council(data.get("council")),
         private_land=bool(data.get("private_land", True)),
         frame_mm=_frame_mm(data.get("frame_mm")),
+        vegetation=str(data.get("vegetation", "auto")),
         lidar=LidarSpec(
             source=str(lidar.get("source", "opentopography")),
             dataset=lidar.get("dataset"),

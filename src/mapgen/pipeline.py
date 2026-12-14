@@ -562,7 +562,7 @@ def build(
         features += private
     landcover = src.landcover
     greens: list[MapFeature] = []
-    if src.grid is not None:
+    if src.grid is not None and area.vegetation_source == "lidar":
         # Lidar undergrowth density on a 1 m grid (Trier NDVD); pullauta's
         # undergrowth uses 18 m cells, too coarse for 1:4000.
         nir = ws.cache("landcover") / "nir.tif"
