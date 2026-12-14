@@ -294,16 +294,57 @@ Features per area from `mapgen topo50` (clipped to the buffered bbox; `resultTyp
 ## 6. District council open data (checked 2026-12-14)
 
 `mapgen pick` looks up the district at the area centre (OSM boundary,
-admin_level 6) and selects the `config/council/*.yaml` whose `districts`
-lists it. Each config maps its own field values to common classes (tree,
-notable_tree, garden, turf, sport, paved, playground, water, fence, wall,
-hedge); `rules/issprom2019.yaml` has one set of council rules on those classes.
+admin_level 6) and selects every `config/council/*.yaml` whose `districts`
+lists it (Dunedin: `dcc,uoo`). An area takes `council: dcc` or a list
+(`council: [dcc, uoo]`); all configs go into one council.gpkg, with layers
+named `<config>_<layer>`. Each config maps its own field values to common
+classes; `rules/issprom2019.yaml` has one set of council rules on them:
+
+| Class | Symbol |
+|---|---|
+| tree / notable_tree | 417 if height_m >= 15 or mature (flagged), else dropped |
+| tree_group | 405 (flag: or 402) |
+| garden / turf, sport / paved, playground, softfall | 520 / 401 / 501.5 |
+| water / watercourse / drain | 301 area / 305 line / 306 line (302 for channel areas) |
+| fence | 518 (flag: 516?) |
+| wall | 515 if height_m >= 1.5 or unknown (flagged), 513.1 if lower |
+| retaining_wall | 515 if height_m >= 1.5, else 513.2 (flagged when height unknown) |
+| seawall | 515 (flag: or 201) |
+| hedge | 410.1 |
+| steps | 532.6 (lines; polygon layers use `as_lines`) |
+| bollard | 531 point (flagged: street furniture), 516 for a row |
+| gate | 519 crossing point, 516 for a gate line |
+| bridge / boardwalk | 512.1 line / 501.6 line, 501.5 deck area |
+
+Layer options: `height_field` (any class, `height_values` for text bands,
+`height_scale` for millimetres; 0 means unknown), `status_field` +
+`exclude_values` (drop removed or out-of-service rows), `as_lines` (thin
+polygons to centrelines; outline if wider than `max_width_m`, default 6 m).
+
+Licences: the user decided (2026-12-14) that every council with accessible
+data may be used, whatever the licence wording. Each config's header comment
+records the licence or terms, and the credit says what it is.
 
 | District | Config | Source | Licence | What there is |
 |---|---|---|---|---|
-| Dunedin City | dcc | apps.dunedin.govt.nz ArcGIS (Public/Recreation) | CC BY 4.0 (on DCC maps) | street trees (height), park areas, park lines |
+| Dunedin City | dcc | apps.dunedin.govt.nz ArcGIS (Public/Recreation) | CC BY 4.0 (on DCC maps) | street trees (height), park areas incl. softfall and bush, steps, park lines (fences, bollards, gates, boardwalks, retaining walls, bridges, seawalls, drains), bollard points; no heights |
+| Dunedin City | uoo | University of Otago ArcGIS Online, Scheduled & Commemorative | not stated | campus trees (height on ~337), DCC-scheduled trees as notable |
 | Queenstown-Lakes District | qldc | ArcGIS Online item ee6454c046504704a2cd64706850416b "QLDC Parks Assets" | CC BY 4.0 | trees (size class), gardens, community planting, grass, carparks, water, playgrounds, sports areas, fences/walls, hedges |
 | Central Otago District | codc | data.codc.govt.nz GeoServer WFS | CC BY 4.0 (portal) | District Plan notable trees only (28). No park assets or street trees are published, on ArcGIS or GeoServer |
+| Christchurch City | ccc | gis.ccc.govt.nz OpenData ArcGIS Server | CC BY 4.0 (CCCSpatial items) | trees (height, maturity), stands of trees, gardens, turf, hedges, typed fences and walls, retaining walls (height), seawalls, stairs, bollards, footbridges, boardwalks, gates, safety barriers, tracks, carparks, sport, playground surfaces, watercourses, ponds, lakes; ServiceStatus filtered |
+| New Plymouth District | npdc | NPDC GeoHub ArcGIS Online (Parks, Transport, Stormwater) | CC BY 4.0 | trees (no height), tree groups, bush, turf, gardens, hard surfaces, playspaces, walls (Height, mostly 0), fences, barrier rails, bollard and gate points, road retaining walls (polygons, HeightMax), footbridges, stormwater channels |
+| Wellington City | wcc | gis.wcc.govt.nz ArcGIS (Parks, Asset/WCC_Assets_T1, Asset/Assets) | not stated (CC BY 4.0 only on Parks and Playgrounds items) | trees and significant trees (height), grass, horticulture, hard surface, walls as polygons (retaining, rockfall, shore, other; `as_lines`), fences, safety matting, sport, water, boardwalks, gates, bollards; no steps |
+| Tauranga City | tcc | gis.tauranga.govt.nz Parks_Asset_map_view MapServer | not stated ("viewer for contractors") | trees (height bands), gardens, grass, sport, surfaces, safety surface, fences/walls/bollards (height), retaining walls (height), steps, hedges, water features, open drains and streams |
+| Lower Hutt City | hutt | Hutt City ArcGIS Online (coded domains) | not stated | trees (height), gardens, hedges, mowing areas, hard surfaces; no walls, fences or steps |
+| Waitaki District | waitaki | Waitaki ArcGIS Online, All_Park_Assets | CC BY-NC 4.0 | trees (HEIGHT_M), war memorial trees, gardens, groves, surfaces incl. softfall, fences, bollards, gates, retaining walls and gabions (height), steps, footbridges, boardwalks, hedges, open drains |
+| Selwyn District | selwyn | Selwyn ArcGIS Online, AGOL_INF_Openspace + Water_Race_Network | not stated | trees (no height), horticulture areas, hedges, hard and speciality surfaces, fences, walls, bollards and gates, steps, bridges, water races (MAIN 305, LOCAL/LATERAL 306) |
+| Waimakariri District | waimakariri | Waimakariri ArcGIS Online, Drainage_Areas_and_Water_Races | CC BY 4.0 (OpenMaps terms) | water races and drain channels only (drain layer repeats each feature many times; duplicates are dropped). The parks asset MapServer is "approved use only" and is not used |
+| Auckland | auckland | Auckland Council ArcGIS Online | CC BY 4.0, no substantial republication | sport extents, carparks, notable trees, stormwater channels and watercourses, stormwater fences |
+| Hamilton City | hamilton | Hamilton City Council ArcGIS Online | not stated | lidar tree tops (Height >= 12, includes private trees), notable trees, playgrounds, gates and bollards, channels, streams, rivers, lakes, ponds |
+| Palmerston North City | pncc | PNCC GeoHub / WEB_Open_Data | CC BY 4.0 (some layers not stated) | notable trees, walkways (STEPS), carparks, rivers |
+| Nelson City | nelson | Nelson City Council ArcGIS Online | CC BY 4.0 (heritage trees); others not stated | heritage trees and woodlands, sports pitches, drains |
+| Tasman District | tasman | Tasman District Council ArcGIS Online | CC BY 4.0 (protected trees); drains not stated | protected trees, drains |
+| Invercargill City | – | – | – | nothing public (REST roots time out) |
 
 QLDC also serves the same data at gis.qldc.govt.nz/server/rest/services/OpenSpaces/Parks_VIEWER,
 labelled only "Suitable for Public Viewing", so the CC BY copy is used.
@@ -311,3 +352,4 @@ Only QLDC trees in the Large (12-20 m) and Very Large (>20 m) size classes
 are fetched: Wanaka alone has 9000+ trees.
 To add a council: write `config/council/<name>.yaml` with `districts`, its
 layers and a `classes` mapping; no rule changes are needed.
+`tests/test_council.py` loads every config and checks its classes and fields.
