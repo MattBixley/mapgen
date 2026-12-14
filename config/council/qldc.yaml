@@ -1,0 +1,58 @@
+# Queenstown Lakes District Council parks assets (ArcGIS Online, no key).
+# Item ee6454c046504704a2cd64706850416b "QLDC Parks Assets": CC BY 4.0
+# (checked 2026-12-14). Council parks and road reserve only. Disclaimer on the
+# service: operational data, spatial accuracy poor to excellent.
+# Same data, no CC licence label: gis.qldc.govt.nz/server/rest/services/OpenSpaces/Parks_VIEWER
+credit: "Parks assets: Queenstown Lakes District Council (CC BY 4.0)"
+districts: ["Queenstown-Lakes District"]
+layers:
+  # 32k trees; only fetch large ones (map prominent trees only).
+  - name: trees
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/25
+    fields: [SIZECLASS, AGECLASS, TREENME]
+    where: "SIZECLASS IN ('Large Tree 12-20m', 'Very Large Tree >20m')"
+    kind: tree
+    height_field: SIZECLASS
+    height_values: {"Large Tree 12-20m": 15, "Very Large Tree >20m": 20}
+  - name: gardens
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/19
+    fields: [GRDN_DESC]
+    kind: garden
+  - name: community_planting
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/17
+    fields: [SUBTYPE]
+    kind: garden
+  - name: grass
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/18
+    fields: [SRVLEV_DESC]
+    kind: turf
+  - name: carparks
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/21
+    fields: [SURFACE]
+    kind: paved
+  - name: water
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/22
+    fields: [SUBTYPE]
+    kind: water
+  - name: playgrounds
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/8
+    fields: [ASSETNM]
+    kind: playground
+  - name: sports
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/10
+    fields: [SUBTYPE, SURFACE]
+    class_field: SURFACE
+    classes:
+      sport: [Grass, Natural]
+      paved: [Asphaltic Concrete, Concrete, Artificial, Artificial Turf, Metalled]
+  - name: structures
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/5
+    fields: [SUBTYPE, STLNTYPE, PURPOSE, HEIGHTM]
+    class_field: SUBTYPE
+    classes:
+      fence: ["3"]
+      wall: ["5"]
+  - name: hedges
+    url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/16
+    fields: [HIGHCAT]
+    kind: hedge

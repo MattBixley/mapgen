@@ -25,6 +25,7 @@ from pyproj import Transformer
 
 from mapgen.area import NZTM, Area, area_from_dict, load_area
 from mapgen.cache import session
+from mapgen.fetch.council import council_for_district, district_at
 from mapgen.fetch.declination import declination
 from mapgen.fetch.lidar import query_catalog
 from mapgen.omap.georef import Georef, georef_for_area
@@ -193,6 +194,20 @@ def lidar_options(bbox: list[float], http: requests.Session | None = None) -> li
     return sorted(rows, key=lambda r: r["dates"], reverse=True)
 
 
+def council_at(
+    lat: float,
+    lon: float,
+    http: requests.Session | None = None,
+    folder: Path = Path("config/council"),
+) -> dict[str, Any]:
+    """The district at a point and the council config that covers it (None if none)."""
+    district = district_at(lat, lon, http)
+    return {
+        "district": district,
+        "council": council_for_district(district, folder) if district else None,
+    }
+
+
 def existing_areas(folder: Path = Path("areas")) -> list[dict[str, Any]]:
     out = []
     for path in sorted(folder.glob("*.yaml")):
@@ -296,6 +311,8 @@ class PickerHandler(BaseHTTPRequestHandler):
                 self._json(fit_for(req))
             elif self.path == "/api/declination":
                 self._json({"declination": declination(float(req["lat"]), float(req["lon"]))})
+            elif self.path == "/api/council":
+                self._json(council_at(float(req["lat"]), float(req["lon"]), self.http))
             elif self.path == "/api/lidar":
                 self._json({"datasets": lidar_options(req["bbox"], self.http)})
             elif self.path == "/api/save":

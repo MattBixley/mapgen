@@ -77,6 +77,7 @@
   <label>Lidar <select id="lidar"><option value="">choose an area first</option></select></label>
   <label>Contours m <input id="contour" type="number" step="0.5" value="2.5"></label>
   <label>Council data <select id="council"><option value="">none</option></select></label>
+  <p class="hint" id="council-note"></p>
   <label class="check"><input id="private_land" type="checkbox" checked> Private residential land as olive green (520)</label>
 
   <h2>Save</h2>
@@ -247,6 +248,7 @@ async function fit() {
     $("save").disabled = false;
     msg(f.fits ? "" : "The area is bigger than the paper at this scale: the build keeps the centre.", f.fits ? "" : "err");
     lidar(f.bbox);
+    council(f.centre[0], f.centre[1]);
   } catch (e) { msg(e.message, "err"); }
 }
 
@@ -273,6 +275,7 @@ async function framePoint() {
     $("save").disabled = false;
     msg("");
     lidar(f.bbox);
+    council(pointCentre.lat, pointCentre.lng);
   } catch (e) { msg(e.message, "err"); }
 }
 map.on("click", (e) => {
@@ -290,6 +293,24 @@ $("mode-point").onclick = () => setMode("point");
 $("name").addEventListener("input", () => {
   $("name").value = $("name").value.toLowerCase().replace(/[^a-z0-9-]/g, "-");
 });
+
+// The district at the area centre picks the council config (manual choice wins
+// until the area moves to another district).
+let councilFor = null;
+async function council(lat, lon) {
+  const key = lat.toFixed(2) + "," + lon.toFixed(2);
+  if (key === councilFor) return;
+  councilFor = key;
+  $("council-note").textContent = "finding the district…";
+  try {
+    const d = await api("/api/council", { lat, lon });
+    if (!d.district) { $("council-note").textContent = "district not found"; return; }
+    $("council").value = d.council || "";
+    $("council-note").textContent = d.council
+      ? `${d.district}: using ${d.council} council data`
+      : `${d.district}: no council data configured (OSM, LINZ and lidar only)`;
+  } catch (e) { $("council-note").textContent = "district lookup failed: " + e.message; }
+}
 
 async function lidar(bbox) {
   const key = bbox.map((v) => Math.round(v / 200)).join(",");

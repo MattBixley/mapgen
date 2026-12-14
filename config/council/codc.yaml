@@ -1,0 +1,15 @@
+# Central Otago District Council open data (GeoNode/GeoServer, no key).
+# https://data.codc.govt.nz/ : "All data on this portal is licensed under
+# CC BY 4.0 unless otherwise specified" (checked 2026-12-14).
+# CODC publishes no park assets (garden beds, turf, fences) or street-tree
+# inventory, on ArcGIS or GeoServer; only District Plan layers. The useful one
+# for a sprint map is the 28 District Plan notable trees. Ask CODC Parks/GIS
+# for an export if park detail is needed.
+credit: "Notable trees: Central Otago District Council (CC BY 4.0)"
+districts: ["Central Otago District"]
+layers:
+  - name: notable_trees
+    url: https://data.codc.govt.nz/geoserver/ows
+    typename: "geonode:notable_trees"
+    fields: [no, item]
+    kind: notable_tree
