@@ -220,6 +220,13 @@ def uses_lidar(area: Area, lidar: bool) -> bool:
     return lidar and area.lidar.source not in ("none", "dem")
 
 
+# Forest maps: pullauta green shade limits (white + 406/408/410 from bit codes
+# 2/3/4). Lower than the sprint ini's 0.27|0.81|1.89, which left bethunes too
+# white; 0.2 and 0.5 match the 7-shade ini that bethunes was first drawn with,
+# 1.3 shows more fight than its 2.6 (user, 2026-12-15).
+FOREST_GREENSHADES = "0.2|0.5|1.3"
+
+
 def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -> Path:
     """A copy of the pullauta ini with the area's contour interval (index = 5 intervals).
 
@@ -232,10 +239,13 @@ def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -
     if not (math.isfinite(interval) and interval > 0):
         raise ValueError(f"area {area.name}: contour_interval_m must be > 0, got {interval}")
     text = base.read_text()
-    for key, value in (("contour_interval", interval), ("indexcontours", 5 * interval)):
-        text, n = re.subn(rf"^{key}\s*=.*$", f"{key}={value:g}", text, count=1, flags=re.M)
+    settings = {"contour_interval": f"{interval:g}", "indexcontours": f"{5 * interval:g}"}
+    if area.map == "forest":
+        settings["greenshades"] = FOREST_GREENSHADES
+    for key, value in settings.items():
+        text, n = re.subn(rf"^{key}\s*=.*$", f"{key}={value}", text, count=1, flags=re.M)
         if n == 0:
-            raise ValueError(f"{base}: no {key}= line to set the contour interval")
+            raise ValueError(f"{base}: no {key}= line to set")
     out = ws.cache("terrain") / "pullauta-build.ini"
     if not out.exists() or out.read_text() != text:
         atomic_write_text(out, text)

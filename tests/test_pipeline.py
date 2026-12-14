@@ -263,7 +263,7 @@ def test_pullauta_ini_uses_area_interval(tmp_path: Path) -> None:
         pullauta_ini(area_from_dict({**DUNEDIN, "contour_interval_m": 0}), ws)
     bare = tmp_path / "bare.ini"
     bare.write_text("formline=0\n")
-    with pytest.raises(ValueError, match="no contour_interval="):
+    with pytest.raises(ValueError, match="no contour_interval= line"):
         pullauta_ini(area_from_dict(DUNEDIN), ws, bare)
 
 
@@ -346,3 +346,16 @@ def test_lidar_grid_failure_is_reported(tmp_path: Path) -> None:
     src = Sources()
     _lidar_grid(tmp_path / "missing.laz", Workspace("c", tmp_path / "c", tmp_path / "o"), src)
     assert src.grid is None and src.skipped[0].startswith("lidar grid skipped:")
+
+
+def test_pullauta_ini_forest_greenshades(tmp_path: Path) -> None:
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+    from mapgen.pipeline import FOREST_GREENSHADES, pullauta_ini
+
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    forest = {**DUNEDIN, "map": "forest", "scale": 10000, "contour_interval_m": 5}
+    text = pullauta_ini(area_from_dict(forest), ws).read_text()
+    assert f"\ngreenshades={FOREST_GREENSHADES}\n" in text and "contour_interval=5\n" in text
+    sprint = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text()
+    assert "greenshades=0.27|0.81|1.89" in sprint
