@@ -1,0 +1,116 @@
+# Selwyn District Council open space assets and water races, ArcGIS Online (no key).
+# Hosts: services6.arcgis.com/Aa15joGcFNhhKYEJ/.../AGOL_INF_Openspace/FeatureServer
+#        services6.arcgis.com/Aa15joGcFNhhKYEJ/.../Water_Race_Network/FeatureServer
+# Licence: NOT stated. Items 3cc041ab1e5540d8af2fd4f2fa595a28 (AGOL_INF_Openspace)
+# and c09911a8e40941f79b6c9f16f23665bb (Water Race Network) are public with empty
+# licenseInfo and accessInformation (checked 2026-12-14). Used per the user's
+# decision; ask SDC before publishing a map.
+# OSM district: is_in(-43.5905, 172.3795) -> admin_level 6 "Selwyn District"
+# (checked 2026-12-14).
+# Caveats: values carry a literal trailing "*" (e.g. "Garden*"). SERVICESTATUS
+# is mostly "In Service" or "For Future Service" (both kept); Expired /
+# Decommissioned / Removed / "X Captured in Error" rows are dropped server side.
+# Trees have no height field. Council reserves only.
+credit: "Open space assets, water races: Selwyn District Council (licence not stated)"
+districts: ["Selwyn District"]
+layers:
+  - name: trees
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/42
+    fields: [AMS_CLASSCOMBO, SERVICESTATUS]
+    where: "AMS_CLASSCOMBO = 'OS_Horticultural Feature-Tree*' AND (SERVICESTATUS IS NULL OR SERVICESTATUS <> 'Expired')"
+    kind: tree
+  - name: hort_areas
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/59
+    fields: [Class2, SERVICESTATUS]
+    where: "SERVICESTATUS IS NULL OR SERVICESTATUS NOT IN ('Removed', 'Decommissioned Perm', 'X Captured in Error')"
+    class_field: Class2
+    classes:
+      garden: ["Garden*"]
+      turf: ["Turf*"]
+      hedge: ["Hedge*"]
+      tree_group: ["Stand*", "Tree*"]
+  - name: hedge_lines
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/49
+    fields: [AMS_CLASSCOMBO]
+    where: "AMS_CLASSCOMBO = 'OS_Horticultural Feature-Hedge*'"
+    kind: hedge
+  - name: hard_surfaces
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/57
+    fields: [AMS_CLASSCOMBO, SERVICESTATUS]
+    where: "SERVICESTATUS IS NULL OR SERVICESTATUS NOT IN ('Decommissioned Perm', 'X Captured in Error')"
+    class_field: AMS_CLASSCOMBO
+    classes:
+      paved: ["OS_Hard Surface-Path / Track*", "OS_Hard Surface-Courtyard*", "OS_Hard Surface-Carpark*",
+              "OS_Hard Surface-Access Road*", "OS_Hard Surface-Driveway*", "OS_Hard Surface-Pads*"]
+      sport: ["OS_Hard Surface-Sports"]
+      playground: ["OS_Hard Surface-Play*"]
+  - name: speciality_surfaces
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/60
+    fields: [AMS_CLASSCOMBO]
+    class_field: AMS_CLASSCOMBO
+    classes:
+      sport: ["OS_Speciality Surface-Artifical Turf*"]     # sic
+      softfall: ["OS_Speciality Surface-Loosefill*", "OS_Speciality Surface-Synthetic*"]
+  # Fence lines: AMS_SUBTYPE carries the type; 253 rows have no subtype (next layer).
+  - name: fences
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/45
+    fields: [AMS_SUBTYPE, SERVICESTATUS]
+    where: "SERVICESTATUS IS NULL OR SERVICESTATUS <> 'Decommissioned Perm'"
+    class_field: AMS_SUBTYPE
+    classes:
+      fence: [Post and Wire, Post and Rail, Timber Paling, Decorative, Post and Chain, Panelled Fence,
+              Pool Fence, Deer, Residential, Security, Private Boundary, Sport, Post and Mesh, Driveway,
+              Road Boundary, Post and Pipe, Post and Rope, Picket, Amenity, Internal, Pipe, Rural]
+      bollard: [Bollard, Bollards, Bollard and Cable, Bollard and Chain, Bollard and Rope, Barricade]
+      wall: [Gabion Basket]
+  - name: fences_untyped
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/45
+    fields: [AMS_CLASSCOMBO]
+    where: "AMS_SUBTYPE IS NULL AND AMS_CLASSCOMBO = 'OS_Access Control-Fence*' AND (SERVICESTATUS IS NULL OR SERVICESTATUS <> 'Decommissioned Perm')"
+    kind: fence
+  # Civil Structure Lines are all "Wall*"; subtype says what kind.
+  - name: walls
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/46
+    fields: [AMS_SUBTYPE]
+    class_field: AMS_SUBTYPE
+    classes:
+      retaining_wall: [Retaining, Terrace]
+      wall: [Decorative]
+      fence: [Post and Mesh, Post and Wire, Timber Paling]
+      bollard: [Bollard and Cable, Bollard and Chain]
+  - name: walls_untyped
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/46
+    fields: [AMS_CLASSCOMBO]
+    where: "AMS_SUBTYPE IS NULL"
+    kind: wall
+  - name: access_points
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/36
+    fields: [Class2, SERVICESTATUS]
+    where: "Class2 IN ('Bollard*', 'Gate*') AND (SERVICESTATUS IS NULL OR SERVICESTATUS <> 'Decommissioned Perm')"
+    class_field: Class2
+    classes: {bollard: ["Bollard*"], gate: ["Gate*"]}
+  - name: steps
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/58
+    fields: [AMS_CLASSCOMBO]
+    where: "AMS_CLASSCOMBO = 'OS_Hardscapes-Steps*'"
+    kind: steps
+    as_lines: true
+  - name: bridge_areas
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/55
+    fields: [AMS_CLASSCOMBO]
+    where: "AMS_CLASSCOMBO = 'OS_Civil Structure-Bridge*'"
+    kind: bridge
+  # Bridges and boardwalks as points (122): position only, no outline.
+  - name: bridge_points
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/37
+    fields: [AMS_SUBTYPE]
+    where: "AMS_CLASSCOMBO = 'OS_Civil Structure-Bridge*'"
+    class_field: AMS_SUBTYPE
+    classes: {bridge: [Pedestrian], boardwalk: [Boardwalks]}
+  # Stock water races: MAIN channels -> watercourse (305), LOCAL/LATERAL -> drain (306).
+  - name: water_races
+    url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/Water_Race_Network/FeatureServer/0
+    fields: [TYPE, STATUS]
+    where: "STATUS = 'In Service' AND TYPE IN ('MAIN', 'LOCAL', 'LATERAL')"
+    class_field: TYPE
+    classes: {watercourse: [MAIN], drain: [LOCAL, LATERAL]}

@@ -12,7 +12,12 @@ walls/fences per km²; bayfield from OSM: ~0). Two sources:
    from 1.5 m, passable (513.1) below. Walls and fences can't be told apart
    at 1 m, so every line is flagged.
 2. Retaining walls: pullauta's lidar cliffs near buildings are mostly garden
-   and street retaining walls, so small ones become 513.2.
+   and street retaining walls, so small ones become 513.2 (unless they run
+   along a mapped wall or a building outline: then they are duplicates).
+3. Shelterbelts and tall hedges above the 2.5 m cap (``detect_shelterbelts``,
+   from the lidar grid): long, narrow canopy. The share of ground hits under
+   it tells pine belts with runnable ground (405, flagged) from macrocarpa
+   and privet hedges dense to the ground (410.1 line, or 410 when wide).
 
 Detected lines along roads (parked cars look the same), and lines that
 duplicate mapped barriers, are dropped.
@@ -21,6 +26,8 @@ duplicate mapped barriers, are dropped.
 from __future__ import annotations
 
 import logging
+import math
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -28,15 +35,16 @@ import numpy.typing as npt
 import rasterio
 from affine import Affine
 from rasterio.enums import Resampling
-from rasterio.features import sieve
+from rasterio.features import rasterize, shapes, sieve
 from rasterio.warp import reproject
 from shapely import STRtree
-from shapely.geometry import LineString, MultiLineString
+from shapely.geometry import LineString, MultiLineString, shape
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import linemerge, unary_union
 
 from mapgen.area import NZTM
 from mapgen.features.model import MapFeature
+from mapgen.terrain.lidar_grid import LidarRasters, dilate, opening
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +61,11 @@ ROAD_CLEARANCE_M = 5.0  # from a road centreline: parked cars, kerbs
 DUPLICATE_M = 1.5
 NEAR_BUILDING_M = 15.0
 BUILDING, CANOPY, SHRUB = 1, 2, 3
-ROAD_LINES = frozenset({"501.8", "501.9", "501.10", "501.19", "501.20", "509.1", "509.2"})
+# Road and rail centrelines where parked cars and kerbs look like walls
+# (ISSprOM 2019 line symbols; review features.md #12: 501.10 is an area and
+# 501.20 does not exist). Footpaths (501.6/501.7) are left out on purpose:
+# real walls and fences run along them.
+ROAD_LINES = frozenset({"501.8", "501.9", "501.16", "501.17", "501.18", "501.19", "509.1", "509.2"})
 MAPPED_BARRIERS = frozenset({"513.1", "513.2", "515", "516", "518", "410.1"})
 FLAG = "lidar barrier: wall or fence? passable? (height in the height_m tag)"
 HEDGE_FLAG = "lidar hedge: impassable? gaps?"
@@ -171,7 +183,7 @@ def _mean_along(line: BaseGeometry, grid: npt.NDArray[np.float32], transform: Af
     for i in range(n + 1):
         p = line.interpolate(i / n, normalized=True)
         c, r = inv @ (p.x, p.y)
-        ri, ci = int(r), int(c)
+        ri, ci = math.floor(r), math.floor(c)  # int() would truncate -0.5 to 0
         if 0 <= ri < grid.shape[0] and 0 <= ci < grid.shape[1]:
             vals.append(float(grid[ri, ci]))
     return float(np.mean(vals)) if vals else 0.0
@@ -219,11 +231,24 @@ def _is_area(f: MapFeature) -> bool:
 
 
 def cliffs_to_retaining_walls(features: list[MapFeature]) -> list[MapFeature]:
-    """Small lidar cliffs (202) within NEAR_BUILDING_M of a building become 513.2."""
+    """Small lidar cliffs (202) within NEAR_BUILDING_M of a building become 513.2.
+
+    A cliff that runs along a mapped wall, fence or hedge, or along a building
+    outline (eaves, steps at the wall), is dropped instead of converted: it is
+    a duplicate, and as 513.2 it would escape the duplicate-cliff cleanup
+    (review features.md #1).
+    """
     buildings = [f.geometry for f in features if f.symbol == "521"]
     if not buildings:
         return features
     tree = STRtree(buildings)
+    edges = [
+        f.geometry
+        for f in features
+        if f.symbol in MAPPED_BARRIERS and f.tags.get("source") != "terrain"
+    ]
+    edges += [b.boundary for b in buildings]
+    edge_zone = unary_union(edges).buffer(DUPLICATE_M)
     out = []
     for f in features:
         if (
@@ -231,7 +256,94 @@ def cliffs_to_retaining_walls(features: list[MapFeature]) -> list[MapFeature]:
             and f.tags.get("source") == "terrain"
             and len(tree.query(f.geometry, predicate="dwithin", distance=NEAR_BUILDING_M))
         ):
+            if f.geometry.intersection(edge_zone).length > 0.5 * f.geometry.length:
+                continue
             out.append(MapFeature("513.2", f.geometry, dict(f.tags), [RETAINING_FLAG]))
         else:
             out.append(f)
+    return out
+
+
+# --- shelterbelts and tall hedges (above MAX_HEIGHT_M) ----------------------------
+
+
+@dataclass(frozen=True)
+class ShelterbeltParams:
+    """Long, narrow, tall canopy (research section 8, idea 7). Tunable."""
+
+    min_height_m: float = 3.0  # CHM; the wall/hedge detector stops at MAX_HEIGHT_M
+    max_width_m: float = 8.0
+    min_length_m: float = 25.0
+    min_elongation: float = 4.0  # length / mean width
+    # Share of below-band voxels under the canopy, G / (G + V) in the 0.2-2 m
+    # band: pines with runnable ground give many ground hits, macrocarpa and
+    # privet hedges dense to the ground give few.
+    open_ground_share: float = 0.5
+    hedge_line_max_width_m: float = 3.0  # narrower tall hedges become 410.1 lines
+    building_clear_m: float = 2.0
+
+
+DEFAULT_SHELTERBELT = ShelterbeltParams()
+SHELTERBELT_FLAG = "shelterbelt from lidar (pines?): forest strip, runnable underneath?"
+TALL_HEDGE_FLAG = "tall hedge from lidar (macrocarpa?): impassable? gaps?"
+
+
+def detect_shelterbelts(
+    rasters: LidarRasters,
+    mapped: list[MapFeature] | None = None,
+    params: ShelterbeltParams = DEFAULT_SHELTERBELT,
+) -> list[MapFeature]:
+    """Shelterbelts (405 area, flagged) and tall hedges (410.1 line or 410 area)
+    from long, narrow canopy above the freestanding-barrier height cap."""
+    p = params
+    cell = rasters.cell_m
+    roofs = dilate(rasters.building > 0, max(1, round(p.building_clear_m / cell)))
+    tall = (np.nan_to_num(rasters.chm, nan=0.0) >= p.min_height_m) & ~roofs
+    wide = opening(tall, max(1, round(p.max_width_m / 2 / cell)))
+    narrow = tall & ~dilate(wide, 1)
+    narrow = np.asarray(sieve(narrow.astype(np.uint8), 8, connectivity=8), dtype=bool) & narrow
+    existing = [f.geometry for f in mapped or [] if f.symbol in {"405", "410", "410.1", "521"}]
+    existing_zone = unary_union(existing).buffer(DUPLICATE_M) if existing else None
+    out: list[MapFeature] = []
+    t = rasters.transform
+    for g, _ in shapes(narrow.astype(np.uint8), mask=narrow, connectivity=8, transform=t):
+        poly = shape(g)
+        rect = poly.minimum_rotated_rectangle
+        xs, ys = rect.exterior.coords.xy
+        sides = [math.dist((xs[i], ys[i]), (xs[i + 1], ys[i + 1])) for i in range(2)]
+        length = max(sides)
+        width = poly.area / max(length, 1e-9)
+        if length < p.min_length_m or width > p.max_width_m or length < p.min_elongation * width:
+            continue
+        if existing_zone is not None and poly.intersection(existing_zone).area > 0.5 * poly.area:
+            continue
+        cells = rasterize([(poly, 1)], out_shape=narrow.shape, transform=t, fill=0) == 1
+        below, band = float(rasters.below[cells].sum()), float(rasters.band[cells].sum())
+        share = below / (below + band) if below + band > 0 else 1.0
+        height = float(np.nanmean(rasters.chm[cells])) if cells.any() else 0.0
+        tags = {
+            "source": "lidar",
+            "height_m": f"{height:.1f}",
+            "ground_share": f"{share:.2f}",
+            "width_m": f"{width:.1f}",
+        }
+        smooth = poly.buffer(cell, quad_segs=2).buffer(-cell, quad_segs=2).simplify(SIMPLIFY_M)
+        if share >= p.open_ground_share:
+            out.append(
+                MapFeature("405", smooth, {**tags, "kind": "shelterbelt"}, [SHELTERBELT_FLAG])
+            )
+        elif width <= p.hedge_line_max_width_m:
+            lines = trace(zhang_suen(cells), t)
+            for line in lines:
+                line = line.simplify(SIMPLIFY_M)
+                if line.length >= MIN_LINE_M:
+                    out.append(
+                        MapFeature("410.1", line, {**tags, "kind": "tall hedge"}, [TALL_HEDGE_FLAG])
+                    )
+        else:
+            out.append(MapFeature("410", smooth, {**tags, "kind": "tall hedge"}, [TALL_HEDGE_FLAG]))
+    log.info(
+        "shelterbelts/tall hedges: %s",
+        {s: sum(1 for f in out if f.symbol == s) for s in ("405", "410", "410.1")},
+    )
     return out

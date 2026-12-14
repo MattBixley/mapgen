@@ -1,0 +1,31 @@
+# Waimakariri District Council water races and drains, ArcGIS Online (no key).
+# Host: services1.arcgis.com/9XkyXrI4Gfu05Eoe/.../Drainage_Areas_and_Water_Races/FeatureServer
+# Licence: item eee1ae196755405c8988c453f7fae198 refers to the WDC OpenMaps
+# Terms & Conditions (hub page a2b9725b83064b7d852fc8e6ebdab615), which say
+# "The information included in WDC OpenMaps is licensed under a Creative
+# Commons Attribution 4.0 International License unless otherwise stated"
+# (checked 2026-12-14). Illustrative and indicative only.
+# NOT used: the GreenspacesContracts asset MapServer (trees, gardens, fences,
+# walls) is marked "approved use only".
+# OSM district: "Waimakariri District", Overpass is_in(-43.3833, 172.66) (2026-12-14;
+# Nominatim reverse at the same point also gives relation 4284723
+# "Waimakariri District"; county = admin_level 6 in NZ).
+# Caveats:
+# - Drain channel (layer 1) holds exact duplicates: 20,441 rows for 647
+#   distinct system_id values (e.g. system_id 680, a 101 m segment of Dudley
+#   Drain in Kaiapoi, appears 432 times with identical geometry and attributes).
+#   No field tells copies apart, so they cannot be filtered server side; the
+#   map just overprints. type is Wet / Dry (both are open channels -> drain).
+# - Water races (layer 0) have no hierarchy field (no main / local split), so
+#   all are drain (306). They are rural: none in Kaiapoi or Rangiora town.
+credit: "Water races, drains: Waimakariri District Council (CC BY 4.0)"
+districts: ["Waimakariri District"]
+layers:
+  - name: water_races
+    url: https://services1.arcgis.com/9XkyXrI4Gfu05Eoe/arcgis/rest/services/Drainage_Areas_and_Water_Races/FeatureServer/0
+    fields: [RACE_NUMBER]
+    kind: drain
+  - name: drain_channels
+    url: https://services1.arcgis.com/9XkyXrI4Gfu05Eoe/arcgis/rest/services/Drainage_Areas_and_Water_Races/FeatureServer/1
+    fields: [drainname, type]
+    kind: drain

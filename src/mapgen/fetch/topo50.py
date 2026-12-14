@@ -23,7 +23,7 @@ import yaml
 from shapely.geometry import box
 
 from mapgen.area import NZTM, Area
-from mapgen.cache import Workspace, session
+from mapgen.cache import Workspace, atomic_write_json, session
 from mapgen.fetch.lds import _get_features
 from mapgen.fetch.osm import Sleep
 
@@ -54,9 +54,7 @@ def _cached_fetcher(ws: Workspace, http: requests.Session, sleep: Sleep, force: 
         raw = folder / f"layer-{layer_id}.geojson"
         if force or not raw.exists():
             feats = _get_features(layer_id, bbox, http, sleep)
-            tmp = raw.with_name(raw.name + ".part")
-            tmp.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
-            tmp.replace(raw)
+            atomic_write_json(raw, {"type": "FeatureCollection", "features": feats})
         features: list[dict[str, Any]] = json.loads(raw.read_text())["features"]
         return features
 

@@ -10,7 +10,30 @@ base map; a mapper still checks every feature in the field.
 - Get the landowner's permission (council, school, university) before the
   fieldwork, and ask about race-day access. The map report lists LINZ
   facilities (schools, hospitals) and protected areas, under "Check race-day access".
-- Pick the specification: ISSprOM 2019-2 at 1:4000 (or 1:3000), 2.5 m contours.
+- Pick the specification with the map type (see "Map types" below): a sprint
+  map is ISSprOM 2019-2 at 1:4000 (or 1:3000) with 2.5 m contours.
+
+### Map types
+
+The area file's `map:` picks the IOF standard, its rules file and its OOM symbol set.
+The picker's "Map type" menu sets it, along with the scales and contour intervals it allows.
+
+| `map:` | Standard | Scales | Contours | Rules | OOM symbol set |
+|---|---|---|---|---|---|
+| `sprint` (default) | ISSprOM 2019-2 | 1:4000, 1:3000 | 2.5 m (or 2 m) | rules/issprom2019.yaml | `4000/ISSprOM 2019_4000.omap`, also for 1:3000 |
+| `forest` | ISOM 2017-2 | 1:15000, 1:10000 | 5 m (or 2.5 m on flat ground) | rules/isom2017.yaml | `15000/ISOM 2017-2_15000.omap`; 1:10000 uses `10000/ISOM 2017-2_10000.omap` (symbols enlarged to 150 %) |
+
+- Any other scale is an error that names the right map type. For example, a sprint map
+  at 1:10000 says to use `map: forest`.
+- The symbol set must exist for the exact scale under `MAPGEN_OOM_SYMBOLS`. mapgen never
+  falls back to another scale's set; the error lists the sets it found.
+- Minimum-size checks follow the standard: ISSprOM sizes on sprint maps, ISOM 2017-2
+  sizes on forest maps (1 mm at 1:15000 = 15 m on the ground, the same footprint at
+  1:10000 because the symbols are enlarged).
+- Forest rules draw roads and paths as lines (502-507), form lines (103), fences as
+  crossable (516), and walls as impassable (515). Fences and walls are flagged for field check.
+- Pullauta makes 2.5 m contours. A 2 m sprint interval keeps only the contours that
+  are whole multiples of 2 m (see review finding 10). Prefer 2.5 m or 5 m.
 
 ## 2. Choose the area: `uv run mapgen pick`
 
@@ -38,11 +61,18 @@ Existing areas show as dashed blue boxes.
 ## 3. Build the base map: `uv run mapgen build <name>`
 
 Downloads are cached in `data/cache/<name>/`, so rebuilds take minutes.
+Everything is fetched for the whole printed frame (turned to magnetic north)
+plus `buffer_m`, so the frame corners get real data. Each cache folder records
+the extent and settings it was made for (`manifest.json`) and is refetched when
+they change, for example after the area is redrawn. `mapgen build --refresh`
+refetches everything (lidar tiles already downloaded are kept). Sources that
+could not be used (no DSM, a council server down) are listed at the top of
+`report.md`.
 
 | Stage | Sources |
 |---|---|
 | Fetch | OSM (Overpass), LINZ buildings/property/facilities/reserves, LINZ aerial 0.3 m, LINZ 1 m DEM + DSM, LINZ near-infrared imagery, OpenTopography lidar, council open data (DCC, QLDC, CODC; `mapgen pick` picks the council from the district) |
-| Terrain | LAStools (las2las) + karttapullautin: 2.5 m contours, cliffs, knolls; no form lines |
+| Terrain | LAStools (las2las) + karttapullautin: contours at the area's `contour_interval_m` (default 2.5 m, index every 5th), cliffs, knolls; no form lines |
 | Landcover | DSM − DEM heights + NDVI: canopy, shrub, grass, paved candidates |
 | Classify | `rules/issprom2019.yaml`: first matching rule wins |
 | Vegetation | pullauta vegetation_bit.png (lidar runs): green shades -> 406/408/410, kept only on canopy/shrub, majority-smoothed, nested |

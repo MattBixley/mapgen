@@ -9,16 +9,21 @@ points need a big enough canopy and must not duplicate a mapped tree.
 from __future__ import annotations
 
 from shapely import STRtree
+from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from mapgen.area import BBox
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import DEFAULT_SCALE, GREEN_BLOCKERS, ground_m2
+from mapgen.features.water import add_sea, is_coastline
 
 TREE_SYMBOLS = frozenset({"417", "418"})
 SMALL_TREE = "418"
-MIN_TREE_CANOPY_M2 = 50.0  # about an 8 m crown: "prominent" at 1:4000
+MIN_TREE_CANOPY_M2 = 50.0  # about an 8 m crown: a real tree, so not scaled
 NEAR_MAPPED_TREE_M = 4.0
-MIN_FILL_AREA_M2 = 25.0
+MIN_FILL_MM2 = 1.5625  # 25 m2 at 1:4000
+MIN_FILL_AREA_M2 = ground_m2(MIN_FILL_MM2)
 # Map-surround and line-only symbols never block landcover fills.
 NOT_COVER = frozenset({"900", "901", "902", "601"})
 
@@ -31,14 +36,33 @@ def _parts(geom: BaseGeometry) -> list[BaseGeometry]:
     return [g for g in getattr(geom, "geoms", [geom]) if not g.is_empty]
 
 
+def _landcover_extent(landcover: list[MapFeature]) -> Polygon:
+    areas = [f.geometry for f in landcover if _is_area(f)]
+    if not areas:
+        return Polygon()
+    return box(*unary_union(areas).bounds)
+
+
 def merge_landcover(
     mapped: list[MapFeature],
     landcover: list[MapFeature],
     *,
     min_tree_canopy_m2: float = MIN_TREE_CANOPY_M2,
     near_tree_m: float = NEAR_MAPPED_TREE_M,
-    min_fill_m2: float = MIN_FILL_AREA_M2,
+    min_fill_m2: float | None = None,
+    scale: int = DEFAULT_SCALE,
+    extent: BBox | Polygon | None = None,
 ) -> list[MapFeature]:
+    """Add landcover where no mapped area lies; thin landcover trees.
+
+    Water (including the sea built here from coastline lines, over `extent`
+    or else the landcover's bounds) is mapped, so landcover never covers it.
+    min_fill_m2 defaults to MIN_FILL_MM2 on paper at `scale`.
+    """
+    if min_fill_m2 is None:
+        min_fill_m2 = ground_m2(MIN_FILL_MM2, scale)
+    if any(is_coastline(f) for f in mapped):
+        mapped = add_sea(mapped, extent if extent is not None else _landcover_extent(landcover))
     covered_parts = [f.geometry for f in mapped if _is_area(f) and f.symbol not in NOT_COVER]
     covered = unary_union(covered_parts) if covered_parts else None
     buildings = [f.geometry for f in mapped if f.symbol == "521"]
@@ -72,10 +96,9 @@ def merge_landcover(
     return out
 
 
-# Green vegetation never covers these: buildings, water, paved areas. Not 520:
-# green stays under private land in the draft so the field check can choose.
+# Green vegetation never covers GREEN_BLOCKERS (features/symbols.py) or paved
+# areas. Not 520: green stays under private land in the draft.
 FOREST = "405"
-GREEN_BLOCKERS = frozenset({"521", "522", "301", "302", "714"})
 
 
 def _blocks_green(f: MapFeature) -> bool:
@@ -83,13 +106,19 @@ def _blocks_green(f: MapFeature) -> bool:
 
 
 def add_greens(
-    mapped: list[MapFeature], greens: list[MapFeature], *, min_area_m2: float = MIN_FILL_AREA_M2
+    mapped: list[MapFeature],
+    greens: list[MapFeature],
+    *,
+    min_area_m2: float | None = None,
+    scale: int = DEFAULT_SCALE,
 ) -> list[MapFeature]:
     """Add green vegetation areas, cut out of buildings, water and paved areas.
 
     Greens may overlap open land (green is drawn above it); forest (405) is
     cut where green lies, as its white fill is drawn above green.
     """
+    if min_area_m2 is None:
+        min_area_m2 = ground_m2(MIN_FILL_MM2, scale)
     blockers = [f.geometry for f in mapped if _blocks_green(f)]
     blocked = unary_union(blockers) if blockers else None
     out = []

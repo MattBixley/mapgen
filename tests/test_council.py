@@ -5,18 +5,24 @@ from typing import Any
 
 import geopandas as gpd
 import pytest
+from shapely.geometry import Polygon
 
 from mapgen.area import area_from_dict
 from mapgen.cache import Workspace
 from mapgen.features.rules import classify, load_rules
 from mapgen.fetch.council import (
+    CLASSES,
+    COUNCIL_DIR,
     Council,
     CouncilLayer,
+    centreline,
     council_for_district,
     district_at,
     fetch_council,
+    fetch_councils,
     load_council,
 )
+from mapgen.web.picker import council_at, councils
 
 AREA = area_from_dict({"name": "t", "bbox": [0, 0, 100, 100], "buffer_m": 10})
 
@@ -64,7 +70,7 @@ def test_fetch_council_pages_and_caches(tmp_path: Path) -> None:
     )
     ws = Workspace("t", tmp_path / "c", tmp_path / "o")
     out = fetch_council(AREA, ws, council, http=http, sleep=lambda s: None)  # type: ignore[arg-type]
-    df = gpd.read_file(out, layer="trees")
+    df = gpd.read_file(out, layer="x_trees")
     assert len(df) == 3 and df.crs.to_epsg() == 2193
     assert http.params[0]["geometry"] == "-10.0,-10.0,110.0,110.0"
     assert http.params[0]["outFields"] == "HEIGHT" and http.params[1]["resultOffset"] == "2"
@@ -76,7 +82,7 @@ def test_fetch_council_empty_and_error(tmp_path: Path) -> None:
     council = Council("x", "c", (CouncilLayer("none", "https://h/1"),))
     ws = Workspace("t", tmp_path / "c", tmp_path / "o")
     out = fetch_council(AREA, ws, council, http=_Http([{"features": []}]), sleep=lambda s: None)  # type: ignore[arg-type]
-    assert len(gpd.read_file(out, layer="none")) == 0
+    assert len(gpd.read_file(out, layer="x_none")) == 0
     with pytest.raises(RuntimeError, match="council layer none"):
         fetch_council(
             AREA,
@@ -108,7 +114,7 @@ def _classified(layer: CouncilLayer, rows: list[dict[str, Any]], tmp_path: Path)
     ws = Workspace("t", tmp_path / "c", tmp_path / "o")
     http = _Http([{"features": feats}])
     out = fetch_council(AREA, ws, Council("x", "c", (layer,)), http=http, sleep=lambda s: None)  # type: ignore[arg-type]
-    df = gpd.read_file(out, layer=layer.name)
+    df = gpd.read_file(out, layer=f"x_{layer.name}")
     rules = load_rules(Path("rules/issprom2019.yaml"))
     pairs = [
         (r, g)
@@ -146,10 +152,10 @@ def test_layer_class_of_and_bad_class(tmp_path: Path) -> None:
 
 
 def test_council_for_district() -> None:
-    assert council_for_district("Dunedin City") == "dcc"
-    assert council_for_district("Queenstown-Lakes District") == "qldc"
-    assert council_for_district("Central Otago District") == "codc"
-    assert council_for_district("Waitaki District") is None
+    assert "dcc" in council_for_district("Dunedin City")
+    assert council_for_district("Queenstown-Lakes District") == ["qldc"]
+    assert council_for_district("Central Otago District") == ["codc"]
+    assert council_for_district("Chatham Islands Territory") == []
 
 
 def test_district_at_reads_admin_level_6() -> None:
@@ -171,10 +177,297 @@ def test_wfs_layer_query(tmp_path: Path) -> None:
     http = _Http([{"features": [_feature(1)]}])
     ws = Workspace("t", tmp_path / "c", tmp_path / "o")
     out = fetch_council(AREA, ws, Council("x", "c", (layer,)), http=http, sleep=lambda s: None)  # type: ignore[arg-type]
-    df = gpd.read_file(out, layer="notable")
+    df = gpd.read_file(out, layer="x_notable")
     assert list(df["cls"]) == ["notable_tree"]
     q = http.params[0]
     assert (
         q["typeName"] == "geonode:notable_trees"
         and q["bbox"] == "-10.0,-10.0,110.0,110.0,EPSG:2193"
     )
+
+
+# ---------------------------------------------------------------- new options
+
+RULES = Path("rules/issprom2019.yaml")
+LINE: dict[str, Any] = {"type": "LineString", "coordinates": [[0.0, 0.0], [10.0, 0.0]]}
+SQUARE: dict[str, Any] = {
+    "type": "Polygon",
+    "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]],
+}
+POINT: dict[str, Any] = {"type": "Point", "coordinates": [1.0, 1.0]}
+Rows = list[tuple[dict[str, Any], dict[str, Any]]]
+
+
+def _run(
+    layer: CouncilLayer, rows: list[tuple[dict[str, Any], dict[str, Any]]], tmp_path: Path
+) -> tuple[gpd.GeoDataFrame, list[tuple[str, tuple[str, ...]]]]:
+    """Fetch (props, geometry) rows through a fake server; the gpkg frame and
+    the (symbol, flags) each row gets from the repo rules."""
+    feats = [{"type": "Feature", "properties": p, "geometry": g} for p, g in rows]
+    ws = Workspace("t", tmp_path / "c", tmp_path / "o")
+    http = _Http([{"features": feats}])
+    out = fetch_council(AREA, ws, Council("x", "c", (layer,)), http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    df = gpd.read_file(out, layer=f"x_{layer.name}")
+    records = df.drop(columns="geometry").to_dict("records")
+    pairs = zip(records, df.geometry, strict=True)
+    mapped, _ = classify(load_rules(RULES), "council", layer.name, pairs)
+    return df, [(f.symbol, tuple(f.flags)) for f in mapped]
+
+
+NEW = (
+    "gate",
+    "bollard",
+    "steps",
+    "bridge",
+    "boardwalk",
+    "drain",
+    "watercourse",
+    "tree_group",
+    "softfall",
+    "seawall",
+    "water",
+)
+
+
+def test_new_classes_drive_the_rules(tmp_path: Path) -> None:
+    layer = CouncilLayer(
+        "assets", "https://h/0", class_field="T", classes=tuple((v, v) for v in NEW)
+    )
+    rows: Rows = [
+        ({"T": "gate"}, POINT),
+        ({"T": "gate"}, LINE),
+        ({"T": "bollard"}, POINT),
+        ({"T": "bollard"}, LINE),
+        ({"T": "steps"}, LINE),
+        ({"T": "bridge"}, LINE),
+        ({"T": "bridge"}, SQUARE),
+        ({"T": "boardwalk"}, LINE),
+        ({"T": "boardwalk"}, SQUARE),
+        ({"T": "drain"}, LINE),
+        ({"T": "watercourse"}, LINE),
+        ({"T": "drain"}, SQUARE),
+        ({"T": "tree_group"}, SQUARE),
+        ({"T": "softfall"}, SQUARE),
+        ({"T": "seawall"}, LINE),
+        ({"T": "water"}, SQUARE),
+        ({"T": "steps"}, POINT),  # no symbol for a stairs point
+    ]
+    df, got = _run(layer, rows, tmp_path)
+    assert list(df["shape"][:3]) == ["point", "line", "point"]
+    assert [s for s, _ in got] == [
+        "519",
+        "516",
+        "531",
+        "516",
+        "532.6",
+        "512.1",
+        "501.5",
+        "501.6",
+        "501.5",
+        "306",
+        "305",
+        "302",
+        "405",
+        "501.5",
+        "515",
+        "301",
+    ]
+
+
+def test_wall_heights_choose_the_symbol(tmp_path: Path) -> None:
+    layer = CouncilLayer(
+        "walls",
+        "https://h/0",
+        class_field="T",
+        classes=(("R", "retaining_wall"), ("W", "wall")),
+        height_field="H",
+    )
+    rows: Rows = [
+        ({"T": "R", "H": 2.0}, LINE),
+        ({"T": "R", "H": 1.0}, LINE),
+        ({"T": "R", "H": None}, LINE),
+        ({"T": "R", "H": 0}, LINE),  # 0 = not measured
+        ({"T": "W", "H": 1.5}, LINE),
+        ({"T": "W", "H": 0.8}, LINE),
+        ({"T": "W", "H": None}, LINE),
+    ]
+    df, got = _run(layer, rows, tmp_path)
+    assert [s for s, _ in got] == ["515", "513.2", "513.2", "513.2", "515", "513.1", "515"]
+    assert got[1][1] == () and "height unknown" in got[2][1][0]
+    assert df["height_m"].isna().tolist() == [False, False, True, True, False, False, True]
+
+
+def test_height_bands_for_any_class(tmp_path: Path) -> None:
+    layer = CouncilLayer(
+        "bands",
+        "https://h/0",
+        kind="retaining_wall",
+        height_field="B",
+        height_values=(("High", 2.0), ("Low", 0.5)),
+    )
+    _, got = _run(layer, [({"B": "high "}, LINE), ({"B": "Low"}, LINE)], tmp_path)
+    assert [s for s, _ in got] == ["515", "513.2"]
+
+
+def test_status_field_drops_removed_rows(tmp_path: Path) -> None:
+    layer = CouncilLayer(
+        "trees",
+        "https://h/0",
+        kind="tree",
+        height_field="H",
+        status_field="Status",
+        exclude_values=("Removed", "Out of Service"),
+    )
+    rows: Rows = [
+        ({"Status": "Current", "H": 20}, POINT),
+        ({"Status": "removed", "H": 20}, POINT),
+        ({"Status": "Out of Service", "H": 20}, POINT),
+        ({"Status": None, "H": 20}, POINT),
+    ]
+    df, got = _run(layer, rows, tmp_path)
+    assert len(df) == 2 and [s for s, _ in got] == ["417", "417"]
+    assert layer.excluded({"Status": "REMOVED"}) and not CouncilLayer("a", "u").excluded({})
+
+
+def test_coded_values_match_as_text() -> None:
+    layer = CouncilLayer("a", "u", class_field="Grade", classes=(("3", "tree"), ("8", "hedge")))
+    assert layer.class_of({"Grade": 3.0}) == "tree" and layer.class_of({"Grade": 8}) == "hedge"
+    assert layer.class_of({"Grade": float("nan")}) is None
+
+
+def test_centreline_of_thin_polygons() -> None:
+    straight = Polygon([(0, 0), (20, 0), (20, 0.4), (0, 0.4)])
+    line = centreline(straight)
+    assert line.geom_type == "LineString" and line.length == pytest.approx(20, abs=0.01)
+    assert line.coords[0][1] == pytest.approx(0.2)
+    # An L-shaped wall 0.5 m thick: the centreline follows both arms.
+    ell = Polygon([(0, 0), (20, 0), (20, 20), (19.5, 20), (19.5, 0.5), (0, 0.5)])
+    bent = centreline(ell)
+    assert bent.geom_type in ("LineString", "MultiLineString")
+    assert 36 < bent.length < 41 and bent.within(ell.buffer(0.01))
+    wide = Polygon([(0, 0), (30, 0), (30, 30), (0, 30)])
+    assert centreline(wide).geom_type == "LinearRing"  # not thin: its outline
+    assert centreline(Polygon()).is_empty
+
+
+def test_as_lines_layer(tmp_path: Path) -> None:
+    layer = CouncilLayer("walls", "https://h/0", kind="wall", as_lines=True, max_width_m=20)
+    multi = {
+        "type": "MultiPolygon",
+        "coordinates": [
+            [[[0, 0], [20, 0], [20, 0.4], [0, 0.4], [0, 0]]],
+            [[[0, 5], [20, 5], [20, 5.4], [0, 5.4], [0, 5]]],
+        ],
+    }
+    df, got = _run(layer, [({}, SQUARE), ({}, multi), ({}, LINE)], tmp_path)
+    assert list(df["shape"]) == ["line", "line", "line"]
+    assert df.geometry[1].length == pytest.approx(40, abs=0.01)
+    assert [s for s, _ in got] == ["515"] * 4  # the two-part wall is two lines
+
+
+def test_several_councils_share_one_gpkg(tmp_path: Path) -> None:
+    a = Council("a", "credit A", (CouncilLayer("trees", "https://h/0", kind="tree"),))
+    b = Council("b", "credit B", (CouncilLayer("trees", "https://h/1", kind="tree"),))
+    ws = Workspace("t", tmp_path / "c", tmp_path / "o")
+    page = {"features": [_feature(0)]}
+    out = fetch_council(AREA, ws, [a, b], http=_Http([page, page]), sleep=lambda s: None)  # type: ignore[arg-type]
+    assert sorted(gpd.list_layers(out)["name"]) == ["a_trees", "b_trees"]
+    out = fetch_council(AREA, ws, b, http=_Http([]), sleep=lambda s: None)  # type: ignore[arg-type]
+    assert list(gpd.list_layers(out)["name"]) == ["b_trees"]  # no stale layers
+
+
+def test_fetch_councils_skips_a_failing_config(tmp_path: Path) -> None:
+    good = Council("good", "credit G", (CouncilLayer("t", "https://h/0", kind="tree"),))
+    bad = Council("bad", "credit B", (CouncilLayer("t", "https://h/1", kind="tree"),))
+    ws = Workspace("t", tmp_path / "c", tmp_path / "o")
+    http = _Http([{"error": {"code": 500}}, {"features": [_feature(0)]}])
+    out, credits = fetch_councils(AREA, ws, [bad, good], http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    assert out is not None and list(gpd.list_layers(out)["name"]) == ["good_t"]
+    assert credits == ["credit G"]
+    ws2 = Workspace("u", tmp_path / "c2", tmp_path / "o2")
+    http = _Http([{"error": {"code": 500}}])
+    out, credits = fetch_councils(AREA, ws2, [bad], http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    assert out is None and credits == []
+
+
+def test_load_council_new_options_and_errors(tmp_path: Path) -> None:
+    (tmp_path / "c.yaml").write_text(
+        "layers:\n  - {name: w, url: u, kind: retaining_wall, as_lines: true, max_width_m: 3,\n"
+        "     height_field: H, status_field: S, exclude_values: [Removed, 4]}\n"
+    )
+    w = load_council("c", tmp_path).layers[0]
+    assert w.as_lines and w.max_width_m == 3 and w.exclude_values == ("Removed", "4")
+    (tmp_path / "typo.yaml").write_text("layers:\n  - {name: a, url: u, as_line: true}\n")
+    with pytest.raises(ValueError, match="unknown option"):
+        load_council("typo", tmp_path)
+    (tmp_path / "dup.yaml").write_text(
+        "layers:\n  - {name: a, url: u, kind: wall}\n  - {name: a, url: v, kind: fence}\n"
+    )
+    with pytest.raises(ValueError, match="unique"):
+        load_council("dup", tmp_path)
+    (tmp_path / "kind.yaml").write_text("layers:\n  - {name: a, url: u, kind: lawn}\n")
+    with pytest.raises(ValueError, match="unknown kind"):
+        load_council("kind", tmp_path)
+
+
+@pytest.mark.parametrize("path", sorted(COUNCIL_DIR.glob("*.yaml")), ids=lambda p: p.stem)
+def test_every_repo_config_loads(path: Path) -> None:
+    council = load_council(path.stem)
+    assert council.layers and council.districts and council.credit
+    for layer in council.layers:
+        assert layer.url.startswith("https://")
+        assert layer.kind or (layer.class_field and layer.classes), layer.name
+        used = {layer.kind} if layer.kind else {c for _, c in layer.classes}
+        assert used <= CLASSES
+        named = set(layer.fields)
+        for f in (layer.class_field, layer.height_field, layer.status_field, layer.maturity_field):
+            assert not named or f is None or f in named, f"{path.stem}/{layer.name}: {f}"
+
+
+def test_every_class_has_a_rule() -> None:
+    covered: set[str] = set()
+    for r in load_rules(RULES):
+        cond = r.when.get("cls") if r.source == "council" else None
+        covered |= set(cond) if isinstance(cond, list) else {cond} if cond else set()
+    assert covered == CLASSES
+
+
+def test_area_council_string_or_list() -> None:
+    base: dict[str, Any] = {"name": "t", "bbox": [0, 0, 100, 100]}
+    assert area_from_dict(base).councils == ()
+    assert area_from_dict({**base, "council": "dcc"}).councils == ("dcc",)
+    assert area_from_dict({**base, "council": "dcc, uoo"}).councils == ("dcc", "uoo")
+    a = area_from_dict({**base, "council": ["dcc", "uoo"]})
+    assert a.council == ("dcc", "uoo") and a.councils == ("dcc", "uoo")
+
+
+def test_picker_offers_every_config_for_a_district(tmp_path: Path) -> None:
+    for name in ("a", "b", "c"):
+        district = "Other" if name == "c" else "Shared City"
+        (tmp_path / f"{name}.yaml").write_text(f"districts: ['{district}']\nlayers: []\n")
+    reply = {"elements": [{"type": "area", "tags": {"name": "Shared City"}}]}
+    got = council_at(-45.0, 170.0, _Http([reply]), tmp_path)  # type: ignore[arg-type]
+    assert got == {"district": "Shared City", "council": "a,b", "councils": ["a", "b"]}
+    assert councils(tmp_path) == ["a", "b", "c", "a,b"]
+    none = council_at(-45.0, 170.0, _Http([{"elements": []}]), tmp_path)  # type: ignore[arg-type]
+    assert none == {"district": None, "council": None, "councils": []}
+
+
+def test_duplicates_scaled_heights_and_area_points(tmp_path: Path) -> None:
+    layer = CouncilLayer(
+        "walls",
+        "https://h/0",
+        class_field="T",
+        classes=(("R", "retaining_wall"), ("G", "garden")),
+        height_field="H",
+        height_scale=0.001,
+    )
+    rows: Rows = [
+        ({"T": "R", "H": 1940}, LINE),
+        ({"T": "R", "H": 1940}, LINE),  # the same feature again: dropped
+        ({"T": "R", "H": 1120}, {"type": "LineString", "coordinates": [[0.0, 5.0], [9.0, 5.0]]}),
+        ({"T": "G"}, POINT),  # a garden point has no shape to draw
+    ]
+    df, got = _run(layer, rows, tmp_path)
+    assert len(df) == 3 and list(df["height_m"][:2]) == [1.94, 1.12]
+    assert [s for s, _ in got] == ["515", "513.2"]

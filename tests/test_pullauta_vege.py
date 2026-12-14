@@ -24,9 +24,9 @@ def _bitmap(tmp_path: Path, codes: np.ndarray) -> tuple[Path, Path]:
 def _codes() -> np.ndarray:
     codes = np.zeros((100, 100), dtype=np.uint8)
     codes[10:60, 10:60] = 2  # light green block
-    codes[20:50, 20:50] = 5  # walk inside it
-    codes[30:40, 30:40] = 8  # impassable core
-    codes[80, 80] = 8  # speck: removed
+    codes[20:50, 20:50] = 3  # walk inside it
+    codes[30:40, 30:40] = 4  # impassable core
+    codes[80, 80] = 4  # speck: removed
     codes[70:90, 10:30] = 1  # yellow: not green
     return codes
 

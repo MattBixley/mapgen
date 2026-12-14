@@ -1,0 +1,38 @@
+# University of Otago "Scheduled & Commemorative" campus features, public
+# ArcGIS Online org hk9d84MV0V0EixVy (no key).
+# Host: services9.arcgis.com/hk9d84MV0V0EixVy/.../Scheduled___Commemorative/FeatureServer
+# Licence: NOT stated. Item 0ba0c2f2ac31431cb0b5194ee1fd1e8b is public with
+# empty licenseInfo, accessInformation and description (checked 2026-12-14).
+# Used per the user's decision; a campus sprint needs University permission
+# anyway, so ask Property Services to cover the data in the same request.
+# Fills the gap DCC leaves: DCC data stops at the University boundary.
+# Not a council: listed under the DCC district so `mapgen pick` can offer it
+# alongside dcc.yaml.
+# OSM district: same point as DCC, is_in(-45.8655, 170.5135) -> admin_level 6
+# "Dunedin City" (checked 2026-12-14).
+# Points only (SR 2193). Type: Tree 1819, Plaque 7, Garden 8, Bench 5,
+# Bridge 1, Window 1. Removed = "Removed" on 6 rows (else '' or null).
+# Height > 0 on 337 trees; 0 = unknown. Special = "DCC Schedule" / "Both" on
+# 65 trees (DCC district plan scheduled trees) -> notable_tree.
+credit: "Campus trees: University of Otago (licence not stated)"
+districts: ["Dunedin City"]
+layers:
+  - name: campus_features
+    url: https://services9.arcgis.com/hk9d84MV0V0EixVy/arcgis/rest/services/Scheduled___Commemorative/FeatureServer/1
+    fields: [Type, Height, AgeClass, Removed]
+    where: "Type IN ('Tree', 'Bridge', 'Garden') AND (Special IS NULL OR Special NOT IN ('DCC Schedule', 'Both'))"
+    class_field: Type
+    classes: {tree: [Tree], bridge: [Bridge], garden: [Garden]}
+    height_field: Height        # 0 = unknown
+    maturity_field: AgeClass
+    mature_values: [Mature]
+    status_field: Removed
+    exclude_values: [Removed]
+  - name: scheduled_trees
+    url: https://services9.arcgis.com/hk9d84MV0V0EixVy/arcgis/rest/services/Scheduled___Commemorative/FeatureServer/1
+    fields: [Type, Height, AgeClass, Removed]
+    where: "Type = 'Tree' AND Special IN ('DCC Schedule', 'Both')"
+    kind: notable_tree
+    height_field: Height
+    status_field: Removed
+    exclude_values: [Removed]

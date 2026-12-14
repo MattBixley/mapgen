@@ -12,7 +12,10 @@ from mapgen import __version__
 from mapgen.tools import locate_all
 
 AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
-DEFAULT_RULES = Path("rules/issprom2019.yaml")
+REFRESH_HELP = (
+    "Refetch every source, ignoring the cache (lidar tiles already downloaded are kept). "
+    "Caches are also refetched by themselves when the area's extent or settings change."
+)
 
 app = typer.Typer(help="Generate draft orienteering maps from NZ lidar, LINZ and OSM data.")
 
@@ -34,6 +37,7 @@ def fetch(
     lidar: bool = typer.Option(
         True, help="Lidar terrain; --no-lidar derives terrain from the LINZ 1 m DEM."
     ),
+    refresh: bool = typer.Option(False, "--refresh", help=REFRESH_HELP),
 ) -> None:
     """Download all sources for an area into data/cache and run the terrain stage."""
     from mapgen.area import load_area
@@ -41,9 +45,11 @@ def fetch(
     from mapgen.pipeline import fetch_all
 
     a = load_area(area)
-    src = fetch_all(a, Workspace(a.name), lidar=lidar)
+    src = fetch_all(a, Workspace(a.name), lidar=lidar, refresh=refresh)
     for name in ("osm", "lds", "terrain", "aerial", "hillshade", "steepness", "vegetation"):
         typer.echo(f"{name:<11} {getattr(src, name) or '-'}")
+    for reason in src.skipped:
+        typer.echo(f"skipped    {reason}")
 
 
 @app.command()
@@ -52,7 +58,10 @@ def build(
     lidar: bool = typer.Option(
         True, help="Lidar terrain; --no-lidar derives terrain from the LINZ 1 m DEM."
     ),
-    rules: Path = typer.Option(DEFAULT_RULES, help="Symbol rules file."),
+    rules: Path | None = typer.Option(
+        None, help="Symbol rules file (default: by map type, e.g. rules/isom2017.yaml)."
+    ),
+    refresh: bool = typer.Option(False, "--refresh", help=REFRESH_HELP),
 ) -> None:
     """Fetch (cached), classify, clean and write output/<area>/<area>.omap."""
     from mapgen.area import load_area
@@ -60,7 +69,7 @@ def build(
     from mapgen.pipeline import build as run_build
 
     a = load_area(area)
-    result = run_build(a, Workspace(a.name), rules_path=rules, lidar=lidar)
+    result = run_build(a, Workspace(a.name), rules_path=rules, lidar=lidar, refresh=refresh)
     typer.echo(result.write.summary())
     typer.echo(f"field-check flags: {sum(result.flags.values())}")
     typer.echo(f"narrow passages:   {len(result.passages)}")
@@ -69,14 +78,22 @@ def build(
 
 
 @app.command()
-def topo50(area: str = typer.Argument(..., help=AREA_HELP)) -> None:
+def topo50(
+    area: str = typer.Argument(..., help=AREA_HELP),
+    refresh: bool = typer.Option(False, "--refresh", help=REFRESH_HELP),
+) -> None:
     """Export LINZ Topo50 (1:50k) layers for an area as shapefiles in output/<area>/topo50."""
     from mapgen.area import load_area
     from mapgen.cache import Workspace
+    from mapgen.extent import data_area
     from mapgen.fetch.topo50 import CREDIT, export_topo50
 
     a = load_area(area)
-    res = export_topo50(a, Workspace(a.name))
+    ws = Workspace(a.name)
+    # The whole printed frame, when the declination says how it is turned.
+    darea = data_area(a) if a.declination_deg is not None else a
+    ws.cache_for("topo50", {"extent": [round(v, 1) for v in darea.buffered_bbox]}, refresh=refresh)
+    res = export_topo50(darea, ws)
     for name, n in sorted(res.counts.items()):
         typer.echo(f"{name:<32} {n}")
     typer.echo(f"{len(res.counts)} non-empty layers -> {res.folder}")
@@ -104,6 +121,52 @@ def pick(
         typer.echo("stopped")
     finally:
         server.server_close()
+
+
+@app.command()
+def calibrate(
+    area: str = typer.Argument(..., help=AREA_HELP),
+    reference: Path = typer.Option(..., help="Field-checked map of the same ground (.ocd/.omap)."),
+    built: list[Path] = typer.Option(
+        [], help="Built map(s) to score; repeat to compare variants. Default output/<area>."
+    ),
+    cell: float = typer.Option(0.5, help="Grid cell size in metres."),
+    tolerance: float = typer.Option(2.0, help="Line match tolerance in metres."),
+    classes: Path | None = typer.Option(None, help="Symbol class YAML (default: built in)."),
+    out: Path | None = typer.Option(None, help="Report path [output/<area>/calibration.md]."),
+) -> None:
+    """Score output/<area>/<area>.omap against a reference map; write a markdown + JSON report."""
+    from mapgen.area import load_area
+    from mapgen.calibrate import load_classes, read_map, score
+    from mapgen.calibrate.report import write_report
+    from mapgen.calibrate.score import overlap
+
+    a = load_area(area)
+    built_paths = built or [Path("output") / a.name / f"{a.name}.omap"]
+    config = load_classes(classes)
+    ref = read_map(reference)
+    results = []
+    for path in built_paths:
+        bld = read_map(path)
+        both = overlap(ref, bld)
+        minx, miny, maxx, maxy = a.bbox
+        region = both and (
+            max(both[0], minx),
+            max(both[1], miny),
+            min(both[2], maxx),
+            min(both[3], maxy),
+        )
+        if not region or region[0] >= region[2] or region[1] >= region[3]:
+            raise typer.BadParameter(f"{path} and {reference} do not overlap inside {a.name}")
+        s = score(bld, ref, region, cell=cell, tolerance_m=tolerance, classes=config)
+        results.append(s)
+        typer.echo(
+            f"{path}: accuracy {s.accuracy:.3f}  kappa {s.kappa:.3f}  area kappa {s.area_kappa:.3f}"
+        )
+    report = out or Path("output") / a.name / "calibration.md"
+    json_path = write_report(results, report, title=f"Calibration: {a.name}")
+    typer.echo(f"report: {report}")
+    typer.echo(f"json:   {json_path}")
 
 
 @app.command()

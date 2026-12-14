@@ -49,9 +49,11 @@ CATALOG = {
 
 
 class FakeResponse:
-    def __init__(self, body: bytes = b"", payload: Any = None) -> None:
+    def __init__(self, body: bytes = b"", payload: Any = None, status: int = 200) -> None:
         self.body = body
         self.payload = payload
+        self.status_code = status
+        self.headers: dict[str, str] = {}
 
     def __enter__(self) -> FakeResponse:
         return self
@@ -70,16 +72,21 @@ class FakeResponse:
 
 
 class FakeSession:
-    def __init__(self, files: dict[str, bytes]) -> None:
+    def __init__(self, files: dict[str, bytes], catalog_status: int = 200) -> None:
         self.files = files
         self.calls: list[str] = []
+        self.catalog_status = catalog_status
 
     def get(self, url: str, **kwargs: Any) -> FakeResponse:
         self.calls.append(url)
         if url == lidar.CATALOG_URL:
             assert kwargs["params"]["productFormat"] == "PointCloud"
-            return FakeResponse(payload=CATALOG)
+            return FakeResponse(payload=CATALOG, status=self.catalog_status)
         return FakeResponse(body=self.files[url])
+
+    def request(self, method: str, url: str, **kwargs: Any) -> FakeResponse:
+        assert method == "GET"
+        return self.get(url, **kwargs)
 
 
 def _tile_index(tmp: Path, name: str) -> bytes:
@@ -179,3 +186,49 @@ def test_fetch_lidar_rejects_other_sources(tmp_path: Path) -> None:
     area = area_from_dict({**CAMPUS, "lidar": {"source": "elsewhere"}})
     with pytest.raises(ValueError):
         fetch_lidar(area, Workspace("t", cache_root=tmp_path), http=FakeSession({}))  # type: ignore[arg-type]
+
+
+def _files(tmp_path: Path, name: str) -> dict[str, bytes]:
+    base = f"{lidar.BULK_URL}/{name}"
+    return {
+        f"{base}/{name}_TileIndex.zip": _tile_index(tmp_path, name),
+        f"{base}/a.laz": b"A",
+        f"{base}/b.laz": b"B",
+    }
+
+
+def _no_sleep(_s: float) -> None:
+    return None
+
+
+def test_named_dataset_with_cached_metadata_skips_catalogue(tmp_path: Path) -> None:
+    name = "NZ21_Dunedin"
+    area = area_from_dict({**CAMPUS, "lidar": {"dataset": name}})
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    fetch_lidar(area, ws, http=FakeSession(_files(tmp_path, name)))  # type: ignore[arg-type]
+    offline = FakeSession({}, catalog_status=503)
+    result = fetch_lidar(area, ws, http=offline, sleep=_no_sleep)  # type: ignore[arg-type]
+    assert lidar.CATALOG_URL not in offline.calls  # tiles and metadata cached: no network
+    assert json.loads(result.metadata.read_text())["name"] == "NZ21_Dunedin & co"
+
+
+def test_catalogue_down_keeps_good_metadata(tmp_path: Path) -> None:
+    name = "NZ21_Dunedin"
+    area = area_from_dict({**CAMPUS, "lidar": {"dataset": name}})
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    fetch_lidar(area, ws, http=FakeSession(_files(tmp_path, name)))  # type: ignore[arg-type]
+    down = FakeSession({}, catalog_status=503)
+    cached = json.loads((ws.cache("lidar") / lidar.METADATA_FILE).read_text())
+    # refresh asks the catalogue again; it is down, so the cached citation is kept.
+    meta = lidar.resolve_dataset(area, cached, http=down, refresh=True, sleep=_no_sleep)  # type: ignore[arg-type]
+    assert meta["citation"] == "Toitū Te Whenua LINZ"
+    assert down.calls.count(lidar.CATALOG_URL) == 4  # 1 try + 3 retries
+
+
+def test_catalogue_down_stub_for_named_and_error_for_unnamed(tmp_path: Path) -> None:
+    down = FakeSession({}, catalog_status=503)
+    named = area_from_dict({**CAMPUS, "lidar": {"dataset": "NZ21_Dunedin"}})
+    meta = lidar.resolve_dataset(named, None, http=down, sleep=_no_sleep)  # type: ignore[arg-type]
+    assert meta["dataset"] == "NZ21_Dunedin" and meta["name"] == ""
+    with pytest.raises(RuntimeError, match="OpenTopography catalogue"):
+        lidar.resolve_dataset(area_from_dict(CAMPUS), None, http=down, sleep=_no_sleep)  # type: ignore[arg-type]

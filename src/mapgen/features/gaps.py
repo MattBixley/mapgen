@@ -6,12 +6,17 @@ Here, after cleanup and compliance, the frame minus all area symbols leaves
 thousands of slivers between areas plus patches the landcover called
 "other" (low ground, neither green nor grey). This step:
 
-- merges slivers (< SLIVER_M2) into the neighbouring area that shares the
-  longest edge, never into buildings or water;
-- gives larger gaps the symbol of their dominant landcover class
-  (canopy 405, grass 401, paved 501.5, shrub 406); "other", building
-  fringes and no-data take the neighbour's symbol instead. Larger fills
-  are flagged for the field check.
+- merges slivers (< SLIVER_MM2 on paper) into the neighbouring area that
+  shares the longest edge, never into buildings, water or impassable
+  vegetation (410);
+- gives larger gaps the symbol of their dominant landcover class, the same
+  symbols the landcover stage uses (canopy 405, shrub 408, grass 401, paved
+  501.5); "other", building fringes and no-data take the neighbour's symbol
+  instead. In pullauta builds shrub counts as "other", as the pullauta
+  greens replace the landcover shrub. Larger fills are flagged for the
+  field check.
+
+Gaps never cover water: water areas are part of the covered map.
 """
 
 from __future__ import annotations
@@ -34,15 +39,19 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import ABSORBERS, DEFAULT_SCALE, ground_m2
+from mapgen.terrain.landcover import CLASS_SYMBOLS, SHRUB
 
 log = logging.getLogger(__name__)
 
-SLIVER_M2 = 50.0
-MAX_MERGE_M2 = 1000.0  # larger unclassified gaps are left white
+SLIVER_MM2 = 3.125  # 50 m2 at 1:4000
+MAX_MERGE_MM2 = 62.5  # 1000 m2 at 1:4000; larger unclassified gaps are left white
+SLIVER_M2 = ground_m2(SLIVER_MM2)
+MAX_MERGE_M2 = ground_m2(MAX_MERGE_MM2)
 MIN_GAP_M2 = 0.5  # ignore numerical dust
-# Areas a gap may be merged into: ground-cover areas, not buildings/water/canopies.
-ABSORBERS = frozenset({"520", "401", "402", "403", "404", "405", "406", "408", "410", "213", "214"})
-LANDCOVER_SYMBOL = {2: "405", 3: "406", 4: "401", 5: "501.5"}  # canopy, shrub, grass, paved
+# Landcover raster class -> symbol: the same table terrain/landcover.py uses
+# (water included, so a gap on the harbour is filled with water, never paved).
+LANDCOVER_SYMBOL = dict(CLASS_SYMBOLS)
 NEIGHBOUR_TOUCH_M = 0.05
 FLAG = "gap filled automatically; check what is here"
 
@@ -88,10 +97,22 @@ def _clip(geom: BaseGeometry, rect: tuple[float, float, float, float]) -> BaseGe
     polygon parts are kept, as a collection has no boundary.
     """
     try:
-        return clip_by_rect(geom, *rect)
+        cut = clip_by_rect(geom, *rect)
     except GEOSException:
         cut = geom.intersection(box(*rect))
-        return unary_union([p for p in get_parts(cut) if p.geom_type.endswith("Polygon")])
+    if cut.geom_type in ("Polygon", "MultiPolygon"):
+        return cut
+    # clip_by_rect can also return a collection with line parts (an edge lying
+    # on the box side): keep the polygons, a collection's boundary is None.
+    return unary_union([p for p in get_parts(cut) if p.geom_type.endswith("Polygon")])
+
+
+@dataclass(frozen=True)
+class _Fill:
+    raster: DatasetReader | None
+    sliver_m2: float
+    max_merge_m2: float
+    symbols: dict[int, str]
 
 
 def _assign(
@@ -99,12 +120,12 @@ def _assign(
     features: list[MapFeature],
     absorbers: list[int],
     tree: STRtree,
-    raster: DatasetReader | None,
-    sliver_m2: float,
+    fill: _Fill,
     additions: dict[int, list[BaseGeometry]],
     new: list[MapFeature],
     report: GapReport,
 ) -> None:
+    raster, sliver_m2 = fill.raster, fill.sliver_m2
     for piece in pieces:
         best, best_len = None, 0.0
         zone = piece.boundary.buffer(NEIGHBOUR_TOUCH_M)
@@ -114,13 +135,15 @@ def _assign(
         for j in tree.query(piece, predicate="dwithin", distance=NEIGHBOUR_TOUCH_M):
             idx = absorbers[int(j)]
             near = _clip(features[idx].geometry, rect)
+            if near.is_empty:  # no polygon part inside the box: shares no edge
+                continue
             shared = zone.intersection(near.boundary).length
             if shared > best_len:
                 best, best_len = idx, shared
         symbol = None
         if piece.area >= sliver_m2:
-            symbol = LANDCOVER_SYMBOL.get(_dominant_class(piece, raster))
-        if symbol is None and piece.area >= (sliver_m2 if raster is None else MAX_MERGE_M2):
+            symbol = fill.symbols.get(_dominant_class(piece, raster))
+        if symbol is None and piece.area >= (sliver_m2 if raster is None else fill.max_merge_m2):
             # Unknown ground too big to guess (or no landcover at all): leave it
             # white for the field check rather than spreading a neighbour over it.
             report.left_m2 += piece.area
@@ -140,8 +163,21 @@ def fill_gaps(
     frame: BaseGeometry,
     landcover: Path | None = None,
     *,
-    sliver_m2: float = SLIVER_M2,
+    sliver_m2: float | None = None,
+    scale: int = DEFAULT_SCALE,
+    pullauta_greens: bool = False,
 ) -> tuple[list[MapFeature], GapReport]:
+    """Merge slivers into neighbours and fill larger gaps from the landcover raster.
+
+    Sizes are paper areas at `scale` (SLIVER_MM2, MAX_MERGE_MM2) unless
+    sliver_m2 is given. pullauta_greens: the build took its greens from
+    pullauta and removed the landcover shrub, so shrub is not filled here.
+    """
+    if sliver_m2 is None:
+        sliver_m2 = ground_m2(SLIVER_MM2, scale)
+    symbols = dict(LANDCOVER_SYMBOL)
+    if pullauta_greens:
+        del symbols[SHRUB]
     report = GapReport()
     areas = [f.geometry for f in features if _is_area(f) and not f.symbol.startswith("90")]
     gaps = frame.difference(unary_union(areas)) if areas else frame
@@ -159,7 +195,8 @@ def fill_gaps(
             if landcover is not None and landcover.exists()
             else None
         )
-        _assign(pieces, features, absorbers, tree, raster, sliver_m2, additions, new, report)
+        fill = _Fill(raster, sliver_m2, ground_m2(MAX_MERGE_MM2, scale), symbols)
+        _assign(pieces, features, absorbers, tree, fill, additions, new, report)
 
     out: list[MapFeature] = []
     for i, f in enumerate(features):

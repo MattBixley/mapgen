@@ -1,10 +1,18 @@
 # Dunedin City Council public ArcGIS REST services (no key).
 # Licence: credited as CC BY 4.0 NZ on DCC maps; not stated on the service
-# itself (checked 2026-12-09). Covers council parks and road reserve only,
-# not University or private grounds. See docs/research/linz_vector_layers.md.
+# itself (checked 2026-12-09; service copyrightText and description still
+# empty 2026-12-14). Covers council parks and road reserve only,
+# not University or private grounds (see uoo.yaml for campus trees).
+# See docs/research/linz_vector_layers.md.
 #
-# Each layer maps its own field values to the common classes the rules use
-# (tree, garden, turf, paved, water, fence, wall, hedge, playground, sport).
+# Each layer maps its own field values to the common classes the rules use.
+# Values checked with groupByFieldsForStatistics on Asset_Type, 2026-12-14.
+# Unmapped on purpose: culverts, drainage system, pipes/cables, pergolas,
+# vehicle bridges, viewing platforms, stiles, shade sails, jetties, pontoons,
+# boat ramps, graves, dog exercise surface, paddling pools, sand dunes.
+# No height field on any Parks Asset layer (17/18/19), so "Fences & Walls"
+# cannot be split by height. Layer 14 (Parks Drainage Irrigation line) is
+# pipes (Diameter, Material), not open drains, so it is not used.
 credit: "Parks, street trees: Dunedin City Council (CC BY 4.0)"
 districts: ["Dunedin City"]  # OSM admin_level 6 name, for `mapgen pick`
 layers:
@@ -20,11 +28,20 @@ layers:
     fields: [Asset_Type, Asset_Name]
     class_field: Asset_Type
     classes:
-      garden: [Amenity Planting, Ornamental - Bedding, Volunteer Planting]
+      garden: [Amenity Planting, Ornamental - Bedding, Volunteer Planting,
+               Ornamental - Perennials, Ornamental - Roses]
       turf: [Amenity Turf, Ornamental Turf, Informal/Wayside Turf, Cricket Block (Turf)]
       paved: [Hard Surface, Pedestrian Accessway, Vehicle Accessway, Safety Surface,
-              Artificial Sports Surface, Artificial Cricket Strip]
+              Artificial Sports Surface, Artificial Cricket Strip, Skateboard Surface]
       water: [Streams/Ponds]
+      softfall: [Softfall Surface]
+      tree_group: [Native Bush, Plantation]
+  - name: park_steps
+    url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/19
+    fields: [Asset_Type, Asset_Name]
+    where: "Asset_Type = 'Steps'"
+    kind: steps
+    as_lines: true               # steps are drawn as polygons
   - name: park_lines
     url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/18
     fields: [Asset_Type, Asset_Name]
@@ -32,3 +49,15 @@ layers:
     classes:
       fence: [Fences & Walls, Boundary Fences & Walls]
       hedge: [Hedge/Shelterbelt]
+      bollard: [Barriers & Bollards]
+      gate: [Vehicle Gate, Pedestrian Gate]
+      boardwalk: [Boardwalk]
+      retaining_wall: [Retaining Wall]
+      bridge: [Pedestrian Bridge]
+      seawall: [Seawall]
+      drain: [Field Drains and Ditches - Living Assets]
+  - name: park_points
+    url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/17
+    fields: [Asset_Type, Asset_Name]
+    where: "Asset_Type = 'Barriers & Bollards'"
+    kind: bollard

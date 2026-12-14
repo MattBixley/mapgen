@@ -1,49 +1,66 @@
 """The full build: fetch -> terrain -> classify -> clean -> .omap.
 
 Each stage caches its outputs under data/cache/<area>/, so a rebuild after a
-rules change only re-runs classify, clean and write.
+rules change only re-runs classify, clean and write. Every cache folder records
+the extent and settings it was fetched for (cache.Workspace.cache_for); a
+change, or ``refresh``, refetches it.
+
+Everything is fetched and processed over the printed frame's envelope plus
+buffer (mapgen.extent), not just the area bbox: the frame is turned to magnetic
+north, so its corners reach past the bbox.
 """
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
+import math
+import os
+import re
 import shutil
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
 import pyogrio
+import requests
 import yaml
+from rasterio.errors import RasterioError
 from shapely.geometry.base import BaseGeometry
 
 from mapgen.aids import AccessNote, access_notes, property_template
-from mapgen.area import Area
-from mapgen.cache import Workspace
-from mapgen.features.clean import NarrowPassage, clean
+from mapgen.area import Area, BBox, rules_path_for
+from mapgen.cache import Workspace, atomic_write_text
+from mapgen.extent import data_area
+from mapgen.features.clean import MIN_PASSAGE_MM, NarrowPassage, clean
 from mapgen.features.compliance import ComplianceReport, check_compliance
 from mapgen.features.gaps import fill_gaps
 from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
-from mapgen.fetch.basemaps import fetch_aerial
-from mapgen.fetch.council import fetch_council, load_council
+from mapgen.features.symbols import ground_m
+from mapgen.fetch.basemaps import TARGET_RES_M, fetch_aerial
+from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
-from mapgen.fetch.lds import fetch_buildings, fetch_lds_layer
-from mapgen.fetch.lidar import fetch_lidar
+from mapgen.fetch.lds import fetch_lds
+from mapgen.fetch.lidar import METADATA_FILE, fetch_lidar
 from mapgen.fetch.osm import fetch_osm
-from mapgen.omap.georef import georef_for_area
+from mapgen.omap.georef import Georef, georef_for_area
 from mapgen.omap.surround import build_surround, frame_polygon
-from mapgen.omap.symbols import find_symbol_set, load_symbol_set
+from mapgen.omap.symbols import load_symbol_set, symbol_set_for
 from mapgen.omap.writer import Template, WriteReport, write_omap
-from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers
+from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, detect_shelterbelts
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.landcover import derive_landcover
 from mapgen.terrain.lastools import prepare_points
+from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
+from mapgen.terrain.lidar_vege import lidar_greens
 from mapgen.terrain.pullauta import run_pullauta
 from mapgen.terrain.pullauta_vege import (
     greens_from_shapefiles,
@@ -51,11 +68,12 @@ from mapgen.terrain.pullauta_vege import (
     write_level_shapefiles,
 )
 from mapgen.terrain.rasters import hillshade, local_relief, steepness
+from mapgen.terrain.rock import steep_rock
+from mapgen.terrain.water import ndvi_on_grid, water_mask, write_water_mask
 from mapgen.tools import TOOLS, locate
 
 log = logging.getLogger(__name__)
 
-DEFAULT_RULES = Path("rules/issprom2019.yaml")
 DEFAULT_PULLAUTA_INI = Path("config/pullauta-sprint.ini")
 DEFAULT_LDS_LAYERS = Path("config/lds_layers.yaml")
 
@@ -102,6 +120,12 @@ class Sources:
     landcover: list[MapFeature] = field(default_factory=list)
     landcover_tif: Path | None = None
     credits: list[str] = field(default_factory=list)
+    extent: BBox | None = None  # NZTM bbox everything was fetched for (frame + buffer)
+    grid: LidarRasters | None = None  # lidar point grids (density, canopy, DEM, intensity)
+    water: Bool2D | None = None  # water mask on the lidar grid
+    water_tif: Path | None = None
+    intensity: Path | None = None  # lidar intensity template
+    skipped: list[str] = field(default_factory=list)  # "<stage> skipped: <reason>", for report.md
 
 
 @dataclass
@@ -151,16 +175,38 @@ def _dem_credit(dem: Path) -> str:
     return f"Elevation {'/'.join(years)}: {who} (CC BY 4.0)".replace("Elevation :", "Elevation:")
 
 
+# Failures that mean "no landcover here" (no DSM or imagery, a server down), as
+# opposed to a bug in the landcover code.
+EXPECTED_LANDCOVER_ERRORS: tuple[type[BaseException], ...] = (
+    RuntimeError,
+    LookupError,
+    OSError,
+    ValueError,
+    requests.RequestException,
+    RasterioError,
+)
+
+
 def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
-    """Trees, vegetation, grass and paved candidates from lidar heights + imagery."""
+    """Trees, vegetation, grass and paved candidates from lidar heights + imagery.
+
+    The map still builds without landcover, but the reason goes in report.md,
+    and anything other than an expected "no data here" failure is logged with
+    its traceback, so a bug can't hide as a quiet warning.
+    """
     log.info("landcover: LINZ DSM + aerial/near-infrared imagery")
     try:
         dsm = fetch_dem(area, ws, kind="dsm")
         if src.aerial is None:
             raise RuntimeError("no aerial imagery")
-        result = derive_landcover(area, ws, dem, dsm, src.aerial, src.lds)
-    except Exception as err:  # no DSM or imagery here: map without landcover
-        log.warning("landcover skipped for %s: %s", area.name, err)
+        result = derive_landcover(area, ws, dem, dsm, src.aerial, src.lds, water=src.water_tif)
+    except Exception as err:  # the map builds without landcover; the report says why
+        reason = f"landcover skipped: {type(err).__name__}: {err}"
+        if isinstance(err, EXPECTED_LANDCOVER_ERRORS):
+            log.warning("%s (%s)", reason, area.name)
+        else:
+            log.exception("%s (%s): unexpected error", reason, area.name)
+        src.skipped.append(reason)
         return
     src.landcover = result.features
     src.landcover_tif = result.classes
@@ -174,69 +220,178 @@ def uses_lidar(area: Area, lidar: bool) -> bool:
     return lidar and area.lidar.source not in ("none", "dem")
 
 
-def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
-    """Download every source and run the terrain stage (lidar, or the DEM without it)."""
-    src = Sources()
+# Forest maps: pullauta green shade limits (white + 406/408/410 from bit codes
+# 2/3/4). Lower than the sprint ini's 0.27|0.81|1.89, which left bethunes too
+# white; 0.2 and 0.5 match the 7-shade ini that bethunes was first drawn with,
+# 1.3 shows more fight than its 2.6 (user, 2026-12-15).
+FOREST_GREENSHADES = "0.2|0.5|1.3"
+
+
+def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -> Path:
+    """A copy of the pullauta ini with the area's contour interval (index = 5 intervals).
+
+    pullauta draws contours at its own ``contour_interval``; classify keeps only
+    whole multiples of the area's interval, so an interval that isn't a multiple
+    of the ini's silently dropped most contours. The copy is only rewritten when
+    its text changes, so pullauta's cache (keyed by the ini's hash) stays valid.
+    """
+    interval = area.contour_interval_m
+    if not (math.isfinite(interval) and interval > 0):
+        raise ValueError(f"area {area.name}: contour_interval_m must be > 0, got {interval}")
+    text = base.read_text()
+    settings = {"contour_interval": f"{interval:g}", "indexcontours": f"{5 * interval:g}"}
+    if area.map == "forest":
+        settings["greenshades"] = FOREST_GREENSHADES
+    for key, value in settings.items():
+        text, n = re.subn(rf"^{key}\s*=.*$", f"{key}={value}", text, count=1, flags=re.M)
+        if n == 0:
+            raise ValueError(f"{base}: no {key}= line to set")
+    out = ws.cache("terrain") / "pullauta-build.ini"
+    if not out.exists() or out.read_text() != text:
+        atomic_write_text(out, text)
+    return out
+
+
+def _stamp(extent: BBox, **settings: Any) -> dict[str, Any]:
+    """What a cache folder is made for: the fetch extent (to 0.1 m) and settings."""
+    return {"extent": [round(v, 1) for v in extent], **settings}
+
+
+def _scale_kw(fn: Callable[..., Any], scale: int) -> dict[str, Any]:
+    """``{"scale": scale}`` if fn takes a ``scale`` keyword, else nothing."""
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return {}
+    return {"scale": scale} if "scale" in params else {}
+
+
+def fetch_all(
+    area: Area,
+    ws: Workspace,
+    *,
+    lidar: bool = True,
+    refresh: bool = False,
+    georef: Georef | None = None,
+) -> Sources:
+    """Download every source and run the terrain stage (lidar, or the DEM without it).
+
+    Everything covers the printed frame plus buffer (mapgen.extent), so the
+    area needs its declination. ``refresh`` refetches every source (lidar tiles
+    already downloaded are kept: a tile never changes for its name).
+    """
+    g = georef if georef is not None else georef_for_area(area)
+    darea = data_area(area, g)
+    extent = darea.buffered_bbox
+    src = Sources(extent=extent)
+    base = _stamp(extent)
+    log.info("fetch extent (frame + %.0f m): %s", area.buffer_m, [round(v) for v in extent])
+
     log.info("fetch: OpenStreetMap")
-    src.osm = fetch_osm(area, ws)
+    ws.cache_for("osm", base, refresh=refresh)
+    src.osm = fetch_osm(darea, ws)
     src.credits.append("© OpenStreetMap contributors (ODbL)")
-    log.info("fetch: LINZ building outlines")
-    src.lds = fetch_buildings(area, ws)
-    for layer in load_lds_layers():
-        log.info("fetch: LINZ layer %d (%s)", layer.id, layer.name)
+
+    log.info("fetch: LINZ building outlines and layers")
+    layers = load_lds_layers()
+    stamp = [[layer.id, layer.name, list(layer.columns or [])] for layer in layers]
+    ws.cache_for("lds", {**base, "layers": stamp}, refresh=refresh)
+    lds = fetch_lds(darea, ws, [(layer.id, layer.name, layer.columns) for layer in layers])
+    src.lds = lds.gpkg
+    src.skipped += lds.skipped
+
+    if area.councils:  # council open data: one or more configs into one council.gpkg
+        log.info("fetch: council data (%s)", ", ".join(area.councils))
+        ws.cache_for("council", {**base, "council": list(area.councils)}, refresh=refresh)
         try:
-            fetch_lds_layer(area, ws, layer.id, layer.name, columns=layer.columns)
-        except Exception as err:  # one bad layer shouldn't stop the map
-            log.warning("LINZ layer %d (%s) skipped: %s", layer.id, layer.name, err)
-    if area.council:
-        council = load_council(area.council)
-        log.info("fetch: council data (%s)", council.name)
-        try:
-            src.council = fetch_council(area, ws, council)
-            src.credits.append(council.credit)
+            councils = [load_council(name) for name in area.councils]
+            # council.gpkg is rebuilt from the cached layers; failed configs are skipped.
+            src.council, credits = fetch_councils(darea, ws, councils)
+            src.credits += credits
         except Exception as err:  # council servers come and go; the map still builds
-            log.warning("council data (%s) skipped: %s", council.name, err)
+            reason = f"council data ({', '.join(area.councils)}) skipped: {err}"
+            log.warning("%s", reason)
+            src.skipped.append(reason)
+
     log.info("fetch: LINZ aerial imagery")
-    src.aerial = fetch_aerial(area, ws)
+    # Tiles are keyed by zoom/col/row and the tile matrices never change: keep them.
+    basemaps = {**base, "target_res": TARGET_RES_M}
+    ws.cache_for("basemaps", basemaps, refresh=refresh, keep=("tiles", "*.json"))
+    src.aerial = fetch_aerial(darea, ws)
     src.credits.append("Buildings, imagery: Toitū Te Whenua LINZ (CC BY 4.0)")
+
     log.info("fetch: LINZ 1 m DEM + hillshade")
     lidar_terrain = uses_lidar(area, lidar)
+    ws.cache_for("elevation", base, refresh=refresh, keep=("stac",))
+    ws.cache_for("landcover", base, refresh=refresh)
     try:
-        dem: Path | None = fetch_dem(area, ws)
+        dem: Path | None = fetch_dem(darea, ws)
     except RuntimeError as err:
-        if lidar_terrain:
-            raise
-        log.warning("no 1 m elevation for %s (%s): map has no contours or cliffs", area.name, err)
+        # Lidar terrain doesn't need the DEM: only its templates and landcover are lost.
+        effect = "no hillshade or landcover" if lidar_terrain else "no contours or cliffs"
+        log.warning("no 1 m elevation for %s (%s): map has %s", area.name, err, effect)
+        src.skipped.append(f"LINZ 1 m DEM skipped: {err}")
         dem = None
     if dem is not None:
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
-        _landcover(area, ws, dem, src)
         src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
         src.relief = local_relief(dem, ws.cache("terrain") / "local-relief.tif")
-    if dem is None:
-        return src
-    pullauta = _tool("karttapullautin")
     if lidar_terrain:
+        pullauta = _tool("karttapullautin")
+        ini = pullauta_ini(area, ws)
         log.info("fetch: lidar point cloud")
-        got = fetch_lidar(area, ws)
+        lidar_stamp = {**base, "source": area.lidar.source, "dataset": area.lidar.dataset}
+        ws.cache_for(
+            "lidar",
+            lidar_stamp,
+            refresh=refresh,
+            keep=("*_TileIndex.zip", METADATA_FILE),
+            keep_on_refresh=("*.laz", "*.las"),
+        )
+        got = fetch_lidar(darea, ws)
         src.credits.insert(0, _lidar_credit(got.metadata))
         log.info("terrain: LAStools clip and clean (%d tiles)", len(got.tiles))
-        points = prepare_points(got.tiles, area, ws, _tool("las2las"), _tool("lasinfo"))
+        points = prepare_points(got.tiles, darea, ws, _tool("las2las"), _tool("lasinfo"))
         log.info("terrain: karttapullautin (lidar)")
-        outputs = run_pullauta(points.laz, ws, pullauta, DEFAULT_PULLAUTA_INI)
+        outputs = run_pullauta(points.laz, ws, pullauta, ini)
         src.vegetation = outputs.png.get("vegetation")
         src.pullauta_map = outputs.png.get("pullautus")
         src.vege_bitmap = outputs.png.get("vegetation_bit")
         src.vege_pgw = outputs.pgw.get("vegetation")
-    else:
+        _lidar_grid(points.laz, ws, src)
+    elif dem is not None:
+        pullauta = _tool("karttapullautin")
+        ini = pullauta_ini(area, ws)
         src.credits.insert(0, _dem_credit(dem))
         log.info("terrain: DEM to ground points (no lidar point cloud)")
         xyz = dem_to_xyz(dem, ws.cache("terrain") / "dem.xyz")
         log.info("terrain: karttapullautin (DEM)")
-        outputs = run_pullauta(xyz, ws, pullauta, DEFAULT_PULLAUTA_INI)
+        outputs = run_pullauta(xyz, ws, pullauta, ini)
         # No vegetation template: a bare DEM has no canopy returns.
-    src.terrain = read_terrain(outputs, area, ws)
+    if dem is not None:  # after lidar, so landcover can use the lidar water mask
+        _landcover(darea, ws, dem, src)
+    if lidar_terrain or dem is not None:
+        src.terrain = read_terrain(outputs, darea, ws)
     return src
+
+
+def _lidar_grid(points: Path, ws: Workspace, src: Sources) -> None:
+    """Grid the point cloud once: water mask, vegetation density, intensity,
+    shelterbelts and steep rock all read it. Skipped (with a report line) on error."""
+    try:
+        grid = grid_lidar(points, ws.cache("terrain") / "grid", _tool("las2las"))
+    except Exception as err:  # the map still builds from pullauta alone
+        reason = f"lidar grid skipped: {type(err).__name__}: {err}"
+        log.exception("%s", reason)
+        src.skipped.append(reason)
+        return
+    src.grid = grid
+    nir = ws.cache("landcover") / "nir.tif"  # from an earlier build's landcover, if any
+    ndvi = ndvi_on_grid(nir, grid.transform, grid.returns.shape) if nir.exists() else None
+    src.water = water_mask(grid, ndvi)
+    src.water_tif = write_water_mask(src.water, grid.transform, ws.cache("terrain") / "water.tif")
+    src.intensity = write_intensity_template(grid, ws.cache("terrain") / "intensity.tif")
+    log.info("lidar grid: %.1f returns/m2, water %d cells", grid.density, int(src.water.sum()))
 
 
 def _explode(features: list[MapFeature]) -> list[MapFeature]:
@@ -302,12 +457,19 @@ def _copy_template(path: Path | None, out_dir: Path) -> Path | None:
     if path is None or not path.exists():
         return None
     target = out_dir / path.name
-    shutil.copy2(path, target)
     for sidecar in (".pgw", ".tfw", ".aux.xml"):
         side = path.with_suffix(sidecar) if sidecar != ".aux.xml" else Path(str(path) + sidecar)
         if side.exists():
-            shutil.copy2(side, out_dir / side.name)
+            _copy_atomic(side, out_dir / side.name)
+    _copy_atomic(path, target)
     return target
+
+
+def _copy_atomic(path: Path, target: Path) -> None:
+    """Copy via ``<name>.part`` and a rename, so a half-copied template never stays."""
+    tmp = target.with_name(target.name + ".part")
+    shutil.copy2(path, tmp)
+    os.replace(tmp, target)
 
 
 # Orienteering Australia, "Making a map" / "Printing orienteering maps"
@@ -320,6 +482,22 @@ PRINTING = [
 ]
 
 
+# ISOM 2017-2 hedge: stages emit the ISSprOM line code 410.1, which in ISOM is
+# an area symbol with another meaning, so it can't be aliased by code alone.
+ISOM_LINE_CODES = {"410.1": "410.4"}
+
+
+def isom_lines(features: list[MapFeature]) -> list[MapFeature]:
+    """Recode ISSprOM line symbols to ISOM 2017-2 for forest maps (lines only)."""
+    out = []
+    for f in features:
+        code = ISOM_LINE_CODES.get(f.symbol)
+        if code and f.geometry.geom_type in ("LineString", "MultiLineString"):
+            f = MapFeature(code, f.geometry, dict(f.tags), list(f.flags))
+        out.append(f)
+    return out
+
+
 def write_report(
     path: Path,
     area: Area,
@@ -329,9 +507,14 @@ def write_report(
     flags: Counter[str],
     notes: list[AccessNote] | None = None,
     compliance: ComplianceReport | None = None,
+    skipped: list[str] | None = None,
 ) -> None:
     """A Markdown summary of what was mapped, dropped and needs checking."""
     lines = [f"# mapgen build report: {area.name}", ""]
+    if skipped:
+        lines += ["## Skipped sources (the map is missing this data)", ""]
+        lines += [f"- {reason}" for reason in skipped]
+        lines += [""]
     if notes:
         lines += ["## Check race-day access", ""]
         lines += [f"- {n.kind}: {n.name}" + (f" ({n.detail})" if n.detail else "") for n in notes]
@@ -343,7 +526,8 @@ def write_report(
         lines += [f"- {k}: {n}" for k, n in write.skipped.most_common()]
     lines += ["", "## Field-check flags", ""]
     lines += [f"- {k}: {n}" for k, n in flags.most_common()]
-    lines += ["", f"## Narrow passages (< 1.6 m): {len(passages)}", ""]
+    min_gap = ground_m(MIN_PASSAGE_MM, area.scale)
+    lines += ["", f"## Narrow passages (< {min_gap:g} m): {len(passages)}", ""]
     lines += [
         f"- {p.width_m} m between {p.symbols[0]} and {p.symbols[1]} "
         f"at E{p.location.x:.0f} N{p.location.y:.0f}"
@@ -358,31 +542,49 @@ def write_report(
     lines += [f"- {k}: {n}" for k, n in rules.dropped.most_common(50)]
     lines += ["", "## Printing", ""]
     lines += PRINTING
-    path.write_text("\n".join(lines) + "\n")
+    atomic_write_text(path, "\n".join(lines) + "\n")
 
 
 def build(
     area: Area,
     ws: Workspace,
     *,
-    rules_path: Path = DEFAULT_RULES,
+    rules_path: Path | None = None,
     symbols_dir: Path | None = None,
     lidar: bool = True,
     sources: Sources | None = None,
+    refresh: bool = False,
 ) -> BuildResult:
-    src = sources or fetch_all(area, ws, lidar=lidar)
-    features, rule_report = classify_sources(src, load_rules(rules_path), area.contour_interval_m)
-
-    symbol_set = load_symbol_set(find_symbol_set(symbols_dir, area.scale))
+    # Settings errors (no declination, unknown paper, no symbol set) fail
+    # before minutes of downloads, not after.
     georef = georef_for_area(area)
     frame = frame_polygon(area, georef)
+    symbol_set = load_symbol_set(symbol_set_for(area, symbols_dir))
+    src = sources or fetch_all(area, ws, lidar=lidar, refresh=refresh, georef=georef)
+    features, rule_report = classify_sources(
+        src, load_rules(rules_path or rules_path_for(area)), area.contour_interval_m
+    )
+
+    scale = area.scale
     if area.private_land:
-        private = private_land(src.lds, src.osm)
+        private = private_land(src.lds, src.osm, **_scale_kw(private_land, scale))
         log.info("private land: %d olive (520) blocks", len(private))
         features += private
     landcover = src.landcover
     greens: list[MapFeature] = []
-    if src.vege_bitmap is not None and src.vege_pgw is not None:
+    if src.grid is not None and area.vegetation_source == "lidar":
+        # Lidar undergrowth density on a 1 m grid (Trier NDVD); pullauta's
+        # undergrowth uses 18 m cells, too coarse for 1:4000.
+        nir = ws.cache("landcover") / "nir.tif"
+        greens = lidar_greens(
+            src.grid,
+            landcover=src.landcover_tif,
+            nir=nir if nir.exists() else None,
+            water=src.water,
+        )
+        log.info("lidar density vegetation: %d green areas", len(greens))
+        landcover = [f for f in landcover if f.symbol != "408"]
+    elif src.vege_bitmap is not None and src.vege_pgw is not None:
         # Pullauta vegetation -> level shapefiles (no landcover mask); the
         # map greens are read back from them, so the .omap matches the .shp.
         levels = vegetation_levels(src.vege_bitmap, src.vege_pgw)
@@ -391,19 +593,34 @@ def build(
         log.info("pullauta vegetation: %d green areas -> %s", len(greens), shp_dir)
         # Lidar undergrowth density replaces the landcover shrub patches.
         landcover = [f for f in landcover if f.symbol != "408"]
-    features = merge_landcover(features, landcover)
-    features = add_greens(features, greens)
-    features = cliffs_to_retaining_walls(features)
+    features = merge_landcover(features, landcover, scale=scale, extent=src.extent)
+    features = add_greens(features, greens, **_scale_kw(add_greens, scale))
+    if src.grid is not None:
+        belts = detect_shelterbelts(src.grid, features)
+        log.info("lidar shelterbelts and tall hedges: %d", len(belts))
+        features += belts
+    features = cliffs_to_retaining_walls(features, **_scale_kw(cliffs_to_retaining_walls, scale))
     if src.landcover_tif is not None and src.landcover_tif.with_name("ndsm.tif").exists():
         ndsm = src.landcover_tif.with_name("ndsm.tif")
-        features += detect_barriers(ndsm, src.landcover_tif, features)
-    features, passages = clean(features, frame)
-    features, compliance = check_compliance(features, area.scale, frame)
+        features += detect_barriers(
+            ndsm, src.landcover_tif, features, **_scale_kw(detect_barriers, scale)
+        )
+    if src.grid is not None:
+        rock = steep_rock(src.grid, features)
+        log.info("lidar steep rock: %d features", len(rock))
+        features += rock
+    features, passages = clean(features, frame, **_scale_kw(clean, scale))
+    features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
-    features, _gaps = fill_gaps(features, frame, src.landcover_tif)
+    features, _gaps = fill_gaps(
+        features, frame, src.landcover_tif, scale=scale, pullauta_greens=bool(greens)
+    )
+    if area.map == "forest":
+        features = isom_lines(features)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
 
-    src.property = property_template(src.lds, area.buffered_bbox, ws.cache("lds") / "property.tif")
+    extent = src.extent if src.extent is not None else data_area(area, georef).buffered_bbox
+    src.property = property_template(src.lds, extent, ws.cache("lds") / "property.tif")
     notes = access_notes(src.lds, frame)
     out = ws.output
     templates = [
@@ -417,6 +634,7 @@ def build(
             (_copy_template(src.landcover_tif, out), False, 0.6),
             (_copy_template(src.vegetation, out), False, 0.6),
             (_copy_template(src.pullauta_map, out), False, 0.6),
+            (_copy_template(src.intensity, out), False, 0.6),
         ]
         if p is not None
     ]
@@ -432,5 +650,15 @@ def build(
         notes=f"Draft generated by mapgen from lidar, LINZ and OSM. {_credits_text(src)}",
     )
     report_path = out / "report.md"
-    write_report(report_path, area, report, rule_report, passages, flags, notes, compliance)
+    write_report(
+        report_path,
+        area,
+        report,
+        rule_report,
+        passages,
+        flags,
+        notes,
+        compliance,
+        skipped=src.skipped,
+    )
     return BuildResult(omap, report_path, report, rule_report, passages, flags, compliance)

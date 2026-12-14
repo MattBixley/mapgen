@@ -16,3 +16,4 @@ contour_interval_m: 2.5
 declination_deg: 25.40
 lidar:
   source: none
+council: "codc"  # Central Otago: District Plan notable trees

@@ -106,3 +106,27 @@ def test_missing_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv(lds.KEY_VAR)
     with pytest.raises(RuntimeError, match="LINZ_LDS_KEY is not set"):
         lds.fetch_buildings(AREA, Workspace("t", cache_root=tmp_path), http=FakeSession([]))
+
+
+def test_fetch_lds_builds_a_fresh_gpkg(tmp_path: Path) -> None:
+    import pyogrio
+
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    folder = ws.cache("lds")
+    stale = gpd.GeoDataFrame({"geometry": []}, geometry="geometry", crs="EPSG:2193")
+    stale.to_file(folder / "lds.gpkg", layer="removed_layer", driver="GPKG")
+    features = json.loads(FIXTURE.read_text())["features"][:2]
+    http = FakeSession([(200, _page(features)), (200, _page(features[:1])), (403, b"no")])
+    result = lds.fetch_lds(
+        AREA,
+        ws,
+        [(50248, "trees", None), (99999, "broken", ["name"])],
+        http=http,
+        sleep=lambda _s: None,
+    )
+    assert result.gpkg == folder / "lds.gpkg"
+    layers = sorted(str(name) for name, _ in pyogrio.list_layers(result.gpkg))
+    assert layers == ["buildings", "trees"]  # no stale layer, no failed layer
+    assert len(result.skipped) == 1 and "LINZ layer 99999 (broken) skipped" in result.skipped[0]
+    assert KEY not in result.skipped[0]
+    assert not (folder / "lds.part.gpkg").exists()

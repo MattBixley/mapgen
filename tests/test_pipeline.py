@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import geopandas as gpd
 import pytest
@@ -69,6 +70,40 @@ def test_uses_lidar_and_dem_credit(tmp_path: Path) -> None:
     )
 
 
+DUNEDIN = {
+    "name": "c",
+    "bbox": [1407000, 4917000, 1407600, 4917900],
+    "declination_deg": 26.4,
+}
+
+
+def _fake_fetchers(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, list[Any]]:
+    """Fake every fetcher in the pipeline; record the area each one was given."""
+    import mapgen.pipeline as pl
+    from mapgen.fetch.lds import LdsFetch
+
+    seen: dict[str, list[Any]] = {}
+
+    def rec(name: str, result: Any) -> Any:
+        def fake(a: Any, *args: Any, **kwargs: Any) -> Any:
+            seen.setdefault(name, []).append(a)
+            return result
+
+        return fake
+
+    monkeypatch.setattr(pl, "fetch_osm", rec("osm", tmp_path / "osm.gpkg"))
+    monkeypatch.setattr(pl, "fetch_lds", rec("lds", LdsFetch(tmp_path / "lds.gpkg", [])))
+    monkeypatch.setattr(pl, "fetch_aerial", rec("aerial", tmp_path / "aerial.tif"))
+    monkeypatch.setattr(pl, "load_lds_layers", lambda: [])
+
+    def no_dem(a: Any, *args: Any, **kwargs: Any) -> Path:
+        seen.setdefault("dem", []).append(a)
+        raise RuntimeError("no nz-elevation dem covers area c")
+
+    monkeypatch.setattr(pl, "fetch_dem", no_dem)
+    return seen
+
+
 def test_fetch_all_without_elevation_skips_terrain(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -76,20 +111,207 @@ def test_fetch_all_without_elevation_skips_terrain(
     from mapgen.area import area_from_dict
     from mapgen.cache import Workspace
 
-    area = area_from_dict({"name": "c", "bbox": [0, 0, 1, 1], "lidar": {"source": "none"}})
+    area = area_from_dict({**DUNEDIN, "lidar": {"source": "none"}})
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
-    monkeypatch.setattr(pl, "fetch_osm", lambda a, w: tmp_path / "osm.gpkg")
-    monkeypatch.setattr(pl, "fetch_buildings", lambda a, w: tmp_path / "lds.gpkg")
-    monkeypatch.setattr(pl, "fetch_aerial", lambda a, w: tmp_path / "aerial.tif")
-
-    def no_dem(a: object, w: object) -> Path:
-        raise RuntimeError("no nz-elevation dem covers area c")
-
-    monkeypatch.setattr(pl, "fetch_dem", no_dem)
+    _fake_fetchers(monkeypatch, tmp_path)
     src = pl.fetch_all(area, ws, lidar=False)
     assert src.terrain is None and src.hillshade is None and src.osm is not None
-    with pytest.raises(RuntimeError):  # lidar areas still need the DEM
-        pl.fetch_all(area_from_dict({"name": "d", "bbox": [0, 0, 1, 1]}), ws)
+    assert src.skipped == ["LINZ 1 m DEM skipped: no nz-elevation dem covers area c"]
+
+
+def test_fetch_all_covers_the_frame(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+    from mapgen.extent import data_extent
+    from mapgen.omap.georef import georef_for_area
+    from mapgen.omap.surround import frame_polygon
+
+    area = area_from_dict({**DUNEDIN, "lidar": {"source": "none"}})
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    seen = _fake_fetchers(monkeypatch, tmp_path)
+    src = pl.fetch_all(area, ws)
+    g = georef_for_area(area)
+    assert src.extent == data_extent(area, g)
+    for name in ("osm", "lds", "aerial", "dem"):
+        (given,) = seen[name]
+        assert given.buffered_bbox == src.extent, name
+        assert box(*given.buffered_bbox).contains(frame_polygon(area, g))
+    manifest = json.loads((ws.cache("osm") / "manifest.json").read_text())
+    assert manifest["extent"] == [round(v, 1) for v in src.extent]
+
+
+def test_fetch_all_needs_declination(tmp_path: Path) -> None:
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+
+    area = area_from_dict({"name": "c", "bbox": [0, 0, 1, 1]})
+    with pytest.raises(ValueError, match="declination"):
+        pl.fetch_all(area, Workspace("c", tmp_path / "cache", tmp_path / "out"))
+
+
+def test_lidar_area_builds_without_dem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+    from mapgen.fetch.lidar import LidarFetch
+    from mapgen.terrain.pullauta import PullautaOutputs
+
+    area = area_from_dict({**DUNEDIN, "lidar": {"dataset": "NZ21_Dunedin"}})
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    seen = _fake_fetchers(monkeypatch, tmp_path)
+    meta = tmp_path / "dataset.json"
+    meta.write_text(json.dumps({"temporal_coverage": "2021", "citation": "LINZ (x)"}))
+    monkeypatch.setattr(pl, "_tool", lambda name: tmp_path / name)
+    monkeypatch.setattr(
+        pl, "fetch_lidar", lambda a, w: LidarFetch([tmp_path / "t.laz"], "NZ21_Dunedin", meta)
+    )
+
+    class Points:
+        laz = tmp_path / "points.laz"
+
+    monkeypatch.setattr(pl, "prepare_points", lambda *a, **k: Points())
+    gridded: list[Path] = []
+    monkeypatch.setattr(pl, "_lidar_grid", lambda pts, w, src: gridded.append(pts))
+    ran: list[Path] = []
+
+    def fake_pullauta(laz: Path, w: object, exe: Path, ini: Path) -> PullautaOutputs:
+        ran.append(ini)
+        return PullautaOutputs(tmp_path, {}, {}, {}, None)
+
+    monkeypatch.setattr(pl, "run_pullauta", fake_pullauta)
+    monkeypatch.setattr(pl, "read_terrain", lambda o, a, w: tmp_path / "terrain.gpkg")
+    src = pl.fetch_all(area, ws)
+    assert src.terrain == tmp_path / "terrain.gpkg"  # contours from the point cloud
+    assert src.hillshade is None and "dem" in seen
+    assert src.skipped == ["LINZ 1 m DEM skipped: no nz-elevation dem covers area c"]
+    assert src.credits[0].startswith("Lidar 2021: LINZ")
+    assert ran and "contour_interval=2.5" in ran[0].read_text()
+    assert gridded == [tmp_path / "points.laz"]  # one lidar grid feeds water, greens and rock
+
+
+def test_landcover_failure_is_logged_and_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+
+    area = area_from_dict(DUNEDIN)
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    monkeypatch.setattr(pl, "fetch_dem", lambda *a, **k: tmp_path / "dsm.tif")
+
+    def bug(*_a: object, **_k: object) -> None:
+        raise TypeError("bad argument")
+
+    monkeypatch.setattr(pl, "derive_landcover", bug)
+    src = pl.Sources(aerial=tmp_path / "aerial.tif")
+    pl._landcover(area, ws, tmp_path / "dem.tif", src)
+    assert src.skipped == ["landcover skipped: TypeError: bad argument"]
+    record = next(r for r in caplog.records if "landcover skipped" in r.getMessage())
+    assert record.exc_info is not None  # unexpected: traceback logged
+
+    caplog.clear()
+    src = pl.Sources()  # no aerial: an expected skip, a plain warning
+    pl._landcover(area, ws, tmp_path / "dem.tif", src)
+    assert src.skipped == ["landcover skipped: RuntimeError: no aerial imagery"]
+    assert all(r.exc_info is None for r in caplog.records)
+
+
+def test_report_lists_skipped_sources(tmp_path: Path) -> None:
+    from collections import Counter
+
+    from mapgen.area import area_from_dict
+    from mapgen.features.rules import RuleReport
+    from mapgen.omap.writer import WriteReport
+    from mapgen.pipeline import write_report
+
+    path = tmp_path / "report.md"
+    write_report(
+        path,
+        area_from_dict(DUNEDIN),
+        WriteReport(path),
+        RuleReport(),
+        [],
+        Counter(),
+        skipped=["landcover skipped: RuntimeError: no DSM"],
+    )
+    text = path.read_text()
+    assert "## Skipped sources" in text
+    assert "- landcover skipped: RuntimeError: no DSM" in text
+
+
+def test_pullauta_ini_uses_area_interval(tmp_path: Path) -> None:
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+    from mapgen.pipeline import DEFAULT_PULLAUTA_INI, pullauta_ini
+
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    two = pullauta_ini(area_from_dict({**DUNEDIN, "contour_interval_m": 2.0}), ws)
+    text = two.read_text()
+    assert "\ncontour_interval=2\n" in text and "\nindexcontours=10\n" in text
+    assert "contour_interval=2.5" not in text
+    # Unchanged text is not rewritten (pullauta's cache stays valid).
+    stamp = two.stat().st_mtime_ns
+    assert pullauta_ini(area_from_dict({**DUNEDIN, "contour_interval_m": 2.0}), ws) == two
+    assert two.stat().st_mtime_ns == stamp
+    default = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text()
+    assert "contour_interval=2.5" in default and "indexcontours=12.5" in default
+    assert len(default.splitlines()) == len(DEFAULT_PULLAUTA_INI.read_text().splitlines())
+    with pytest.raises(ValueError, match="contour_interval_m"):
+        pullauta_ini(area_from_dict({**DUNEDIN, "contour_interval_m": 0}), ws)
+    bare = tmp_path / "bare.ini"
+    bare.write_text("formline=0\n")
+    with pytest.raises(ValueError, match="no contour_interval= line"):
+        pullauta_ini(area_from_dict(DUNEDIN), ws, bare)
+
+
+def test_scale_kw_only_for_functions_that_take_scale() -> None:
+    from mapgen.pipeline import _scale_kw
+
+    def with_scale(x: int, *, scale: int = 4000) -> int:
+        return scale
+
+    def without(x: int) -> int:
+        return x
+
+    assert with_scale(1, **_scale_kw(with_scale, 10000)) == 10000
+    assert _scale_kw(without, 10000) == {}
+    assert _scale_kw(print, 4000) in ({}, {"scale": 4000})  # builtins may lack a signature
+
+
+def test_build_checks_settings_before_fetching(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+
+    def never(*_a: object, **_k: object) -> None:
+        raise AssertionError("fetched before the settings were checked")
+
+    monkeypatch.setattr(pl, "fetch_all", never)
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    with pytest.raises(ValueError, match="declination"):
+        pl.build(area_from_dict({"name": "c", "bbox": [0, 0, 1, 1]}), ws)
+    with pytest.raises(ValueError, match="unknown paper"):
+        pl.build(area_from_dict({**DUNEDIN, "paper": "A5"}), ws)
+
+
+def test_copy_template_copies_sidecars_atomically(tmp_path: Path) -> None:
+    from mapgen.pipeline import _copy_template
+
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "aerial.tif").write_bytes(b"tif")
+    (src / "aerial.tfw").write_text("1\n")
+    out = tmp_path / "out"
+    out.mkdir()
+    assert _copy_template(src / "aerial.tif", out) == out / "aerial.tif"
+    assert sorted(p.name for p in out.iterdir()) == ["aerial.tfw", "aerial.tif"]
+    assert _copy_template(src / "missing.tif", out) is None
+    assert _copy_template(None, out) is None
 
 
 def test_load_lds_layers(tmp_path: Path) -> None:
@@ -103,3 +325,37 @@ def test_load_lds_layers(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         load_lds_layers(cfg)
     assert isinstance(load_lds_layers(), list)  # repo config parses
+
+
+def test_isom_lines_recodes_hedge_lines_only() -> None:
+    from shapely.geometry import LineString, box
+
+    from mapgen.features.model import MapFeature
+    from mapgen.pipeline import isom_lines
+
+    line = MapFeature("410.1", LineString([(0, 0), (5, 0)]))
+    area = MapFeature("410.1", box(0, 0, 1, 1))
+    out = isom_lines([line, area, MapFeature("405", box(0, 0, 2, 2))])
+    assert [f.symbol for f in out] == ["410.4", "410.1", "405"]
+
+
+def test_lidar_grid_failure_is_reported(tmp_path: Path) -> None:
+    from mapgen.cache import Workspace
+    from mapgen.pipeline import Sources, _lidar_grid
+
+    src = Sources()
+    _lidar_grid(tmp_path / "missing.laz", Workspace("c", tmp_path / "c", tmp_path / "o"), src)
+    assert src.grid is None and src.skipped[0].startswith("lidar grid skipped:")
+
+
+def test_pullauta_ini_forest_greenshades(tmp_path: Path) -> None:
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+    from mapgen.pipeline import FOREST_GREENSHADES, pullauta_ini
+
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    forest = {**DUNEDIN, "map": "forest", "scale": 10000, "contour_interval_m": 5}
+    text = pullauta_ini(area_from_dict(forest), ws).read_text()
+    assert f"\ngreenshades={FOREST_GREENSHADES}\n" in text and "contour_interval=5\n" in text
+    sprint = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text()
+    assert "greenshades=0.27|0.81|1.89" in sprint

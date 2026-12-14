@@ -195,6 +195,18 @@ def test_no_coverage(tmp_path: Path) -> None:
         elevation.fetch_dem(AREA, Workspace("t", cache_root=tmp_path), http=Stac(docs))
 
 
+def test_truncated_stac_cache_is_fetched_again(tmp_path: Path) -> None:
+    docs: dict[str, dict[str, Any]] = {elevation.CATALOG_URL: {"links": []}}
+    http = Stac(docs)
+    (tmp_path / "stac").mkdir()
+    (tmp_path / "stac" / "catalog.json").write_text('{"links": [')  # interrupted write
+    get = elevation._json_getter(tmp_path, http)
+    assert get(elevation.CATALOG_URL) == {"links": []}
+    assert http.calls == [elevation.CATALOG_URL]
+    assert json.loads((tmp_path / "stac" / "catalog.json").read_text()) == {"links": []}
+    assert not list(tmp_path.rglob("*.part"))
+
+
 # terrain/rasters.py
 
 

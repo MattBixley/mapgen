@@ -67,6 +67,7 @@ AREA_RULES: dict[str, AreaRule] = {
     "301": AreaRule(0.5, "flag", note="uncrossable water; spec: blue inside 0.5 mm²; kept"),
     "302": AreaRule(0.5, "convert", "303", note="crossable water; spec: 0.5 mm² -> waterhole"),
     "308": AreaRule(0.25, "convert", "308.1", note="marsh; spec: 2 lines wide = 308.1 footprint"),
+    "210": AreaRule(1.0, "drop", note="stony ground; derived from 213/214, not spec"),
     "213": AreaRule(1.0, "drop", note="open sandy ground; spec: min 1 mm²"),
     "214": AreaRule(1.0, "drop", note="bare rock; spec: min 1 mm²"),
     "401": AreaRule(0.5, "drop", note="open land; spec: min 0.5 mm²"),
@@ -112,6 +113,105 @@ CONNECTORS = frozenset(
     {"513.1", "513.2", "515", "516", "518", "528", "529", "521", "522", "714"}
     | {"201", "202", "301", "302", "307", "410", "410.1"}
 )
+
+# --- ISOM 2017-2 (forest maps) -------------------------------------------------------------
+# Values are paper millimetres at 1:15000 from the ISOM 2017-2 symbol texts (as
+# quoted in OOM's "ISOM 2017-2" symbol set descriptions, with their ground
+# footprints). A 1:10000 map enlarges every symbol to 150 %, so the ground
+# footprint is the same at both scales: 1 spec mm = 15 m (ISOM_M_PER_MM).
+# "a x b mm" minimum areas are stored as a*b mm².
+ISOM_M_PER_MM = 15.0
+
+ISOM_AREA_RULES: dict[str, AreaRule] = {
+    "521": AreaRule(0.25, "convert", "521.1", 0.5, "building; spec: min 0.5 x 0.5 mm"),
+    "522": AreaRule(0.36, "drop", None, 0.3, "canopy; spec: isolated 0.6 x 0.6 mm, width 0.3"),
+    "520": AreaRule(1.0, "drop", note="no-entry; spec: min 1 x 1 mm"),
+    "709": AreaRule(4.0, "flag", note="out-of-bounds area; spec: 2 x 2 mm; kept"),
+    "206": AreaRule(0.3, "convert", "205", 0.25, "gigantic boulder; spec: 0.3 mm² -> 205"),
+    "213": AreaRule(1.0, "drop", note="sandy ground; spec: 1 x 1 mm"),
+    "214": AreaRule(1.0, "drop", note="bare rock; spec: 1 x 1 mm"),
+    "301": AreaRule(0.3025, "flag", None, 0.3, "uncrossable water; spec: 0.55 x 0.55 mm; kept"),
+    "302": AreaRule(0.49, "convert", "303", 0.3, "shallow water; spec: 0.7 x 0.7 mm -> 303"),
+    "307": AreaRule(0.5, "flag", None, 0.3, "uncrossable marsh; spec: 0.5 mm²; kept"),
+    "308": AreaRule(0.2, "convert", "308.1", note="marsh; spec: 0.5 x 0.4 mm -> 308.1"),
+    "310": AreaRule(1.4, "convert", "310.1", note="indistinct marsh; spec: 2.0 x 0.7 mm"),
+    "401": AreaRule(0.3025, "drop", note="open land; spec: 0.55 x 0.55 mm"),
+    "402": AreaRule(4.0, "drop", None, 1.5, "open land, scattered trees; spec: 2 x 2 mm"),
+    "403": AreaRule(1.0, "drop", note="rough open land; spec: 1 x 1 mm"),
+    "404": AreaRule(6.25, "drop", None, 1.5, "rough open, scattered trees; spec: 2.5 x 2.5"),
+    "405": AreaRule(1.0, "drop", note="forest; spec: 1 x 1 mm (0.7 x 0.7 in 401/408)"),
+    "406": AreaRule(1.0, "drop", None, 0.4, "vegetation slow running; spec: 1 x 1 mm"),
+    "407": AreaRule(1.5, "drop", note="slow running, good visibility; spec: 1.5 x 1 mm"),
+    "408": AreaRule(0.49, "drop", None, 0.3, "vegetation walk; spec: 0.7 x 0.7 mm"),
+    "409": AreaRule(1.0, "drop", note="walk, good visibility; spec: 1 x 1 mm"),
+    "410": AreaRule(0.3025, "flag", None, 0.25, "vegetation fight; spec: 0.55 x 0.55; kept"),
+    "412": AreaRule(9.0, "drop", note="cultivated land; spec: 3 x 3 mm"),
+    "413": AreaRule(4.0, "drop", note="orchard; spec: 2 x 2 mm"),
+    "414": AreaRule(4.0, "drop", note="vineyard; spec: 2 x 2 mm"),
+    "501": AreaRule(1.0, "drop", note="paved area; spec: 1 x 1 mm"),
+    "501.1": AreaRule(1.0, "drop", note="paved area; spec: 1 x 1 mm"),
+}
+
+ISOM_LENGTH_RULES: dict[str, LengthRule] = {
+    "103": LengthRule(1.1, "drop", note="form line; spec: 1.1 mm"),
+    "104": LengthRule(0.6, "convert", "104.1", True, note="earth bank; spec: 0.6 mm"),
+    "105": LengthRule(1.4, "drop", note="earth wall; spec: 1.4 mm"),
+    "107": LengthRule(1.15, "drop", note="erosion gully; spec: 1.15 mm"),
+    "108": LengthRule(1.15, "drop", isolated=True, note="small gully; spec: isolated 1.15"),
+    "201": LengthRule(0.6, "convert", "201.1", True, note="impassable cliff; spec: 0.6 mm"),
+    "202": LengthRule(0.6, "convert", "202.1", True, note="cliff; spec: 0.6 mm"),
+    "215": LengthRule(1.0, "drop", note="trench; spec: 1 mm"),
+    "304": LengthRule(1.0, "drop", isolated=True, note="watercourse; spec: isolated 1 mm"),
+    "305": LengthRule(1.0, "drop", isolated=True, note="small watercourse; spec: isolated 1"),
+    "306": LengthRule(2.75, "drop", isolated=True, note="minor channel; spec: 2 dashes"),
+    "309": LengthRule(0.7, "drop", isolated=True, note="narrow marsh; spec: two dots"),
+    "415": LengthRule(2.0, "drop", note="cultivation boundary; spec: 2 mm"),
+    "416": LengthRule(2.5, "drop", note="vegetation boundary, dots; spec: 5 dots"),
+    "416.1": LengthRule(1.8, "drop", note="vegetation boundary, dashes; spec: 4 dashes"),
+    "504": LengthRule(6.25, "drop", isolated=True, note="vehicle track; spec: 2 dashes"),
+    "505": LengthRule(4.25, "drop", isolated=True, note="footpath; spec: 2 dashes"),
+    "506": LengthRule(2.25, "drop", isolated=True, note="small footpath; spec: 2 dashes"),
+    "507": LengthRule(5.3, "drop", isolated=True, note="less distinct path; spec: 5.3 mm"),
+    "508": LengthRule(3.25, "drop", note="narrow ride; spec: 2 dashes"),
+    "509": LengthRule(4.0, "drop", isolated=True, note="railway; spec: isolated 2 dashes"),
+    "510": LengthRule(5.0, "drop", isolated=True, note="power line; spec: isolated 5 mm"),
+    "512": LengthRule(0.4, "convert", "512.1", True, note="bridge; spec: baseline 0.4 mm"),
+    "513": LengthRule(1.4, "drop", isolated=True, note="wall; spec: isolated 1.4 mm"),
+    "514": LengthRule(3.65, "convert", "513", note="ruined wall; spec: shorter -> 513"),
+    "515": LengthRule(3.0, "flag", isolated=True, note="impassable wall; spec: 3 mm; kept"),
+    "516": LengthRule(1.5, "drop", isolated=True, note="fence; spec: isolated 1.5 mm"),
+    "517": LengthRule(3.65, "convert", "516", note="ruined fence; spec: shorter -> 516"),
+    "518": LengthRule(2.0, "flag", isolated=True, note="impassable fence; spec: 2 mm; kept"),
+    "528": LengthRule(1.5, "drop", note="prominent line feature; spec: 1.5 mm"),
+    "529": LengthRule(2.0, "flag", note="impassable line feature; spec: 2 mm; kept"),
+}
+
+ISOM_CONNECTORS = frozenset(
+    {"513", "514", "515", "516", "517", "518", "528", "529", "521", "522", "709"}
+    | {"104", "105", "201", "202", "301", "302", "307", "410", "410.4"}
+)
+
+
+@dataclass(frozen=True)
+class ComplianceTables:
+    """Minimum-size tables of one mapping standard."""
+
+    standard: str
+    area: dict[str, AreaRule]
+    length: dict[str, LengthRule]
+    connectors: frozenset[str]
+
+    def m_per_mm(self, scale: int) -> float:
+        """Ground metres per spec millimetre at this map scale."""
+        return ISOM_M_PER_MM if self.standard == "ISOM" else scale / 1000
+
+
+# Selected by Area.map. ISSprOM 1:3000 maps use the 1:4000 symbol dimensions,
+# so the same millimetre tables apply (scale/1000 m per mm).
+TABLES: dict[str, ComplianceTables] = {
+    "sprint": ComplianceTables("ISSprOM", AREA_RULES, LENGTH_RULES, CONNECTORS),
+    "forest": ComplianceTables("ISOM", ISOM_AREA_RULES, ISOM_LENGTH_RULES, ISOM_CONNECTORS),
+}
 
 
 @dataclass
@@ -173,11 +273,16 @@ def _too_narrow(poly: BaseGeometry, width_m: float) -> bool:
 class _Joins:
     """Answer 'does this line end on another feature?' for the isolation rule."""
 
-    def __init__(self, features: list[MapFeature], tolerance_m: float) -> None:
+    def __init__(
+        self,
+        features: list[MapFeature],
+        tolerance_m: float,
+        connectors: frozenset[str] = CONNECTORS,
+    ) -> None:
         self.geoms: list[BaseGeometry] = []
         self.owners: list[int] = []
         for i, f in enumerate(features):
-            if f.symbol not in CONNECTORS:
+            if f.symbol not in connectors:
                 continue
             for part in _parts(f.geometry):
                 if part.geom_type == "Point":
@@ -245,19 +350,25 @@ def _check_line(
 
 
 def check_compliance(
-    features: list[MapFeature], scale: int, frame: BaseGeometry | None = None
+    features: list[MapFeature],
+    scale: int,
+    frame: BaseGeometry | None = None,
+    map_type: str = "sprint",
 ) -> tuple[list[MapFeature], ComplianceReport]:
-    """Apply ISSprOM minimum areas, widths and lengths; return features and counts.
+    """Apply minimum areas, widths and lengths; return features and counts.
 
-    Features touching the frame edge are exempt: they continue off the map.
+    ``map_type`` (Area.map) picks the tables: ISSprOM 2019-2 for sprint maps,
+    ISOM 2017-2 for forest maps. Features touching the frame edge are exempt:
+    they continue off the map.
     """
-    m_per_mm = scale / 1000
+    tables = TABLES[map_type]
+    m_per_mm = tables.m_per_mm(scale)
     report = ComplianceReport(scale, features_in=len(features))
     edge = frame.boundary.buffer(0.01) if frame is not None else None
-    joins = _Joins(features, JOIN_GAP_MM * m_per_mm)
+    joins = _Joins(features, JOIN_GAP_MM * m_per_mm, tables.connectors)
     out: list[MapFeature] = []
     for i, f in enumerate(features):
-        area_rule, length_rule = AREA_RULES.get(f.symbol), LENGTH_RULES.get(f.symbol)
+        area_rule, length_rule = tables.area.get(f.symbol), tables.length.get(f.symbol)
         if (area_rule is None and length_rule is None) or (
             edge is not None and f.geometry.intersects(edge)
         ):
@@ -274,5 +385,18 @@ def check_compliance(
                 checked = MapFeature(f.symbol, part, dict(f.tags), list(f.flags), f.rotation_deg)
             if checked is not None:
                 out.append(checked)
+    if tables.standard != "ISSprOM":  # the flag texts name the standard
+        out = [
+            MapFeature(
+                f.symbol,
+                f.geometry,
+                f.tags,
+                [fl.replace("ISSprOM", tables.standard) for fl in f.flags],
+                f.rotation_deg,
+            )
+            if any(fl in (FLAG_AREA, FLAG_WIDTH, FLAG_LENGTH) for fl in f.flags)
+            else f
+            for f in out
+        ]
     report.features_out = len(out)
     return out, report

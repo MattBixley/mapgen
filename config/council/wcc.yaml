@@ -1,0 +1,129 @@
+# Wellington City Council parks and asset layers (ArcGIS Server gis.wcc.govt.nz, no key).
+# Licence (checked 2026-12-14): CC BY 4.0 is stated only on the "WCC Parks and Reserves"
+# and "WCC Playgrounds" open-data items. The trees layer and the Asset/WCC_Assets_T1 and
+# Asset/Assets services state no licence. Service copyrightText: "Wellington City Council"
+# (Parks/Parks) and "WCC" (WCC_Assets_T1, description "All asset GIS layer in DEV").
+# Used on the user's decision; credit says the licence is not stated.
+# OSM district: "Wellington City" (Overpass is_in at -41.283,174.766, 2026-12-14).
+# Caveats:
+# - WCC_Assets_T1 layers have no useful attributes, and named outFields give HTTP 400
+#   on some of them: every T1 layer uses fields: [] (= outFields *).
+# - WCC_Walls (291) are polygons with no type or height field. The type is only in the
+#   GIS_ID prefix: ud_retaining_wall_* (2712), ud_rockfall_protection_* (313),
+#   ud_shore_protection_* (253); the other 1177 (numeric / P... IDs, all
+#   "Council Owned" parks walls) have no type, so they are mapped as free-standing wall.
+#   Split server side with where on GIS_ID; polygons drawn as centrelines (as_lines).
+# - No steps/stairs layer exists in any WCC service (checked WCC_Assets_T1, Assets,
+#   Parks/Parks, Parks/WCC_Tracks, Transportation/Roads footpaths).
+# - Left out: WCC_Bridge (248) and WCC_Boardwalks (245) are points only; Bush (279)
+#   covers large town-belt areas already in LINZ/OSM.
+# Test bbox: Wellington Botanic Garden / Kelburn, NZTM 1747589,5428022,1748189,5428622.
+credit: "Parks and assets: Wellington City Council (licence not stated; parks/playgrounds items CC BY 4.0)"
+districts: ["Wellington City"]
+layers:
+  # 13.9k street/park trees; height in metres. Bbox count 54.
+  - name: trees
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Parks/Parks/MapServer/53
+    fields: [height, csr, age, vitality]
+    where: "vitality <> 'Dead' OR vitality IS NULL"
+    kind: tree
+    height_field: height
+    maturity_field: age
+    mature_values: ["Mature (26-50)", "Veteran (51+)"]
+  # 2.4k significant trees (mostly the Botanic Garden collection). HEIGHT is text
+  # holding metres; importance VH/H/M/L (mixed case), many blank. Bbox count 1811.
+  - name: significant_trees
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Parks/Parks/MapServer/8
+    fields: [HEIGHT, importance, CONDITION]
+    where: "CONDITION IS NULL OR CONDITION NOT IN ('D', 'Test')"
+    class_field: importance
+    classes:
+      notable_tree: [VH, H]
+      tree: [M, L, ""]
+    height_field: HEIGHT
+  # Bbox count 6.
+  - name: grass
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/280
+    fields: []
+    kind: turf
+  # Bbox count 75.
+  - name: horticulture
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/282
+    fields: []
+    kind: garden
+  # Bbox count 351.
+  - name: hard_surface
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/281
+    fields: []
+    kind: paved
+  # Bbox count 15.
+  - name: retaining_walls
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/291
+    fields: []
+    where: "GIS_ID LIKE 'ud_retaining_wall%'"
+    kind: retaining_wall
+    as_lines: true
+  # Rockfall protection walls on road cuttings. Bbox count 2.
+  - name: rockfall_walls
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/291
+    fields: []
+    where: "GIS_ID LIKE 'ud_rockfall%'"
+    kind: retaining_wall
+    as_lines: true
+  # Shore protection along the harbour. Bbox count 0 (harbour only).
+  - name: seawalls
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/291
+    fields: []
+    where: "GIS_ID LIKE 'ud_shore%'"
+    kind: seawall
+    as_lines: true
+  # Parks walls of unknown type. Bbox count 148.
+  - name: walls
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/291
+    fields: []
+    where: "GIS_ID NOT LIKE 'ud_%'"
+    kind: wall
+    as_lines: true
+  # Lines, no attributes. Bbox count 136.
+  - name: fences
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/276
+    fields: []
+    kind: fence
+  # Bbox count 8.
+  - name: safety_matting
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/283
+    fields: []
+    kind: softfall
+  # Bbox count 1.
+  - name: sportsfields
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/287
+    fields: []
+    kind: sport
+  # Bbox count 0.
+  - name: sport_surfaces
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/294
+    fields: []
+    kind: sport
+  # Bbox count 4.
+  - name: water_features
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/292
+    fields: []
+    kind: water
+  # Boardwalk polygons. Bbox count 11.
+  - name: boardwalks
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/298
+    fields: []
+    kind: boardwalk
+  # Points, no attributes. Bbox count 28.
+  - name: gates
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/256
+    fields: []
+    kind: gate
+  # 2.3k bollards (MultiPoint, max 5000), with operating status; preferred over
+  # WCC_Assets_T1/247 (1.9k points, no attributes). Bbox count 29.
+  - name: bollards
+    url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/Assets/MapServer/0
+    fields: [Asset_Operating_Status, Use_of_Bollard]
+    kind: bollard
+    status_field: Asset_Operating_Status
+    exclude_values: [Offline]
