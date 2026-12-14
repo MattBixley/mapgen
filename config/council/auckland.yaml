@@ -1,0 +1,56 @@
+# Auckland Council open data (ArcGIS Online, services1.arcgis.com/n4yPwebTjJCmXB6W,
+# owner OpenDataUser, no key). Licence text on every item used (checked 2026-12-14):
+# "provided under the Creative Commons Attribution 4.0 International licence. You
+# are not permitted to copy or republish any substantial amount of the information
+# from this website without the prior written consent of Auckland Council."
+# OSM district: "Auckland" (Overpass is_in at Auckland Domain, 2026-12-14).
+# Caveats:
+# - No council trees (only District Plan notable trees, no height), gardens,
+#   turf, walls or steps are published.
+# - Park_Structure_Hard_Surface holds only carparks (AssetGroup = Carpark).
+# - Playgrounds are points only (Park_Asset_Location "Playground Location"),
+#   so they are not used: the playground class is an area symbol.
+# - Stormwater_Channel has no natural-stream type (UNLI/LINE/FLUM/SWAL/CONS);
+#   swales and constructed overland flow paths are left unmapped. Natural
+#   streams come from Stormwater_Watercourse instead.
+# - Not used: Park_Fixture_Furniture (bins, tables, bike stands only),
+#   TrackTrailCycleway (path lines), Park_Extents.
+credit: "Parks, notable trees, stormwater: Auckland Council (CC BY 4.0; no substantial republication without consent)"
+districts: ["Auckland"]
+layers:
+  - name: sport
+    url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Park_Sport_Extent/FeatureServer/0
+    fields: [AssetGroup]
+    class_field: AssetGroup
+    classes:
+      sport: [Court, Artificial Sports Field, Sports Track, Cricket Wicket, Cricket Practice Area, Athletic]
+      turf: [Sports Field Soil, Sports Field Sand]
+  - name: carparks
+    url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Park_Structure_Hard_Surface/FeatureServer/0
+    fields: [AssetGroup]
+    kind: paved
+  # TYPE "1" = verified position of tree ("2" = unverified, 655 of 3,600).
+  - name: notable_trees
+    url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Notable_Trees_Overlay/FeatureServer/0
+    fields: [TYPE, NAME]
+    where: "TYPE = '1'"
+    kind: notable_tree
+  # Coded values: UNLI unlined, LINE lined, FLUM flume channel.
+  - name: channels
+    url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Stormwater_Channel/FeatureServer/0
+    fields: [SW_ASSET_TYPE, SW_STATUS]
+    where: "SW_ASSET_TYPE IN ('UNLI', 'LINE', 'FLUM')"
+    kind: drain
+  # Coded values: NATL natural unmodified, STRM stream, UNLI unlined modified,
+  # LINE lined modified watercourse. 13.5k lines, 8.9k of them status UNVF.
+  - name: watercourses
+    url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Stormwater_Watercourse/FeatureServer/0
+    fields: [SW_ASSET_TYPE]
+    class_field: SW_ASSET_TYPE
+    classes:
+      watercourse: [NATL, STRM, UNLI]
+      drain: [LINE]
+  - name: stormwater_fences
+    url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Stormwater_Fence/FeatureServer/0
+    fields: [SW_MATERIAL, SW_HEIGHT_M]
+    kind: fence

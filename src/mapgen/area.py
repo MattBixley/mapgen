@@ -80,7 +80,8 @@ class Area:
     lidar: LidarSpec = field(default_factory=LidarSpec)
     declination_deg: float | None = None  # magnetic, east positive; None = not set
     contour_interval_m: float = 2.5
-    council: str | None = None  # config/council/<name>.yaml, e.g. "dcc"
+    # config/council/<name>.yaml: "dcc", or several, e.g. ["dcc", "uoo"] (see councils)
+    council: str | tuple[str, ...] | None = None
     private_land: bool = True  # private residential lots as 520 (urban sprint)
     title: str = ""
 
@@ -122,6 +123,15 @@ class Area:
         return STANDARDS[self.map]
 
     @property
+    def councils(self) -> tuple[str, ...]:
+        """The council config names: a list, or one name ("a,b" also works)."""
+        if not self.council:
+            return ()
+        if isinstance(self.council, str):
+            return tuple(c.strip() for c in self.council.split(",") if c.strip())
+        return self.council
+
+    @property
     def buffered_bbox(self) -> BBox:
         """The bbox plus buffer: everything is fetched and processed over this."""
         b = self.buffer_m
@@ -134,6 +144,14 @@ class Area:
         t = Transformer.from_crs(NZTM, WGS84, always_xy=True)
         lons, lats = t.transform([minx, minx, maxx, maxx], [miny, maxy, miny, maxy])
         return (min(lons), min(lats), max(lons), max(lats))
+
+
+def _council(value: Any) -> str | tuple[str, ...] | None:
+    if not value:
+        return None
+    if isinstance(value, list | tuple):
+        return tuple(str(v) for v in value)
+    return str(value)
 
 
 def area_from_dict(data: dict[str, Any]) -> Area:
@@ -158,7 +176,7 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         ),
         title=str(data.get("title", "")),
         contour_interval_m=float(contour),
-        council=str(data["council"]) if data.get("council") else None,
+        council=_council(data.get("council")),
         private_land=bool(data.get("private_land", True)),
         lidar=LidarSpec(
             source=str(lidar.get("source", "opentopography")),

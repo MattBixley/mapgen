@@ -1,0 +1,96 @@
+# Tauranga City Council parks assets (ArcGIS Server MapServer, no key; query and
+# f=geojson work, max 2000 records per page). The server is slow: some queries
+# timed out at 60 s during checking.
+# Licence (checked 2026-12-14): none stated. Service description: "Use on Parks and
+# Reserves viewer for contractors." copyrightText empty. Used on the user's decision.
+# OSM district: "Tauranga City" (Overpass is_in at -37.683,176.171, 2026-12-14).
+# Tree heights are band midpoints chosen by us. SWDrain AssetStatus is mostly
+# "Migrated" (896) with 88 "In Service", so it is not filtered on status.
+# Test bbox: The Strand / Robbins Park, NZTM 1879336,5824323,1879936,5824923.
+credit: "Parks assets: Tauranga City Council (licence not stated)"
+districts: ["Tauranga City"]
+layers:
+  # 43.5k trees. Bbox count 292.
+  - name: trees
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/49
+    fields: [TreeHeight, TreeType]
+    where: "TreeIsRemoved <> 'Yes' AND AssetStatus = 'In Service'"
+    class_field: TreeType
+    classes:
+      tree: [Street, Reserve, Not Applicable]
+      notable_tree: [Notable, NotableHeritage]
+    height_field: TreeHeight
+    height_values: {"0m - 5m": 4, "Juvenile": 4, "5m - 10m": 8, "Under 10m": 7,
+                    "10m - 20m": 15, "Over 10m": 15, "Over 20m": 22}
+  # Bbox count 50.
+  - name: gardens
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/52
+    fields: [Classification]
+    kind: garden
+  # Bbox count 17.
+  - name: grass
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/53
+    fields: [Classification]
+    kind: turf
+  # 36 features city-wide; bbox count 0 (6 in a 4 x 5 km central box).
+  - name: sports_grass
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/54
+    fields: [AssetName]
+    kind: sport
+  # Bbox count 27.
+  - name: surfaces
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/46
+    fields: [SurfaceType, SportsCode]
+    where: "AssetStatus <> 'Removed'"
+    class_field: SurfaceType
+    classes:
+      paved: [Concrete, Gravel, Asphalt, Chip Seal, Timber, Concrete Pavers, Stone, Gobi Blocks,
+              Cobbles, Brick Pavers, Ceramic Tiles, Skate Plate]
+      sport: [Artificial Grass]
+  # Playground safety surface. Bbox count 5.
+  - name: safety_surface
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/20
+    fields: [SafetySurfaceType]
+    kind: softfall
+  # Lines: Fence 2142, Bollard 784, Wall 83. Height in metres. Bbox count 39.
+  - name: fences_walls_bollards
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/13
+    fields: [Category, FWBType, Height]
+    where: "AssetStatus <> 'Removed'"
+    class_field: Category
+    classes:
+      fence: [Fence]
+      wall: [Wall]
+      bollard: [Bollard]
+    height_field: Height
+  # 385 lines; Height (m) filled on 368. Anchors and rock bolts are not walls. Bbox count 11.
+  - name: retaining_walls
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/15
+    fields: [RetainingWallType, Height]
+    where: "RetainingWallType NOT IN ('Anchor Tether Point', 'Rock Bolt/Soil Nail')"
+    kind: retaining_wall
+    height_field: Height
+  # 367 lines (incl. beach sand ladders). Bbox count 7.
+  - name: steps
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/43
+    fields: [StepsType]
+    kind: steps
+  # Lines. Bbox count 1.
+  - name: hedges
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/50
+    fields: [Classification]
+    kind: hedge
+  # Bbox count 3.
+  - name: water_features
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/34
+    fields: [WaterFeatureType]
+    kind: water
+  # Stormwater channels: Open Drain 713, Open Concrete 16, Stream 174. Bbox count 1.
+  - name: drains
+    url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/41
+    fields: [Type]
+    where: "Type IN ('Open Drain', 'Open Concrete', 'Stream')"
+    class_field: Type
+    classes:
+      drain: [Open Drain, Open Concrete]
+      watercourse: [Stream]

@@ -1,0 +1,82 @@
+# Waitaki District Council (Oamaru) park assets, ArcGIS Online (no key).
+# Host: services6.arcgis.com/18uRagbQ26OU6noY/.../All_Park_Assets/FeatureServer
+# ("Service for mapping all Park assets for Contract 924 users").
+# Licence: the All Park Assets item (872d6ee883744eea9c2c26b2b21a0e45) has an
+# empty licenseInfo; the council's "Parks Trees 2027" item
+# (3f6286b8b9b34c2c840657127b88690b) states "CC BY-NC 4.0 Attribution
+# International", as does the hub DCAT feed (checked 2026-12-14).
+# Non-commercial club maps only; the credit must carry "NC".
+# OSM district: is_in(-45.093, 170.958) -> admin_level 6 "Waitaki District"
+# (checked 2026-12-14).
+# Class field is ASSET_TYPE on every layer; all rows have SERVSTAT = IN.
+# Council parks and reserves only.
+credit: "Park assets: Waitaki District Council (CC BY-NC 4.0)"
+districts: ["Waitaki District"]
+layers:
+  - name: trees
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/7
+    fields: [ASSET_TYPE, HEIGHT_M]
+    where: "ASSET_TYPE IN ('Tree', 'War Memorial Tree')"
+    class_field: ASSET_TYPE
+    classes: {tree: [Tree], notable_tree: [War Memorial Tree]}
+    height_field: HEIGHT_M      # > 0 on about 318 trees; 0/null = unknown
+  - name: landscape_areas
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/17
+    fields: [ASSET_TYPE]
+    class_field: ASSET_TYPE
+    classes:
+      garden: [Shrubbery Incl Trees, Shrubbery Excl Trees, Rose Garden, Bedding,
+               Perennial Garden Incl Trees, Perennial Garden Excl Trees, Rockery]
+      water: [Streams/Ponds]
+      tree_group: [GROVE, Native Ecosystem, Exotic / Production Forest]
+  - name: surfaces
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/16
+    fields: [ASSET_TYPE]
+    class_field: ASSET_TYPE
+    classes:
+      turf: [Verge / Lawn / Grass area]
+      sport: [Sports Field, Artificial Sports Surface, Wicket]
+      paved: [Pad, Car Park, Path]
+      softfall: [Softfall Surface]
+  - name: barriers
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/8
+    fields: [ASSET_TYPE, HEIGHT_M]
+    class_field: ASSET_TYPE
+    classes:
+      fence: [Solid Fence, Post And Wire Fence, Other Fence / Barrier]
+      bollard: [Barrier / Bollard]
+    height_field: HEIGHT_M
+  - name: gates
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/3
+    fields: [ASSET_TYPE]
+    where: "ASSET_TYPE IN ('Gate (Pedestrian / Horse)', 'Security Gate', 'Vehicle Gate')"
+    kind: gate
+  - name: walls
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/9
+    fields: [ASSET_TYPE, HEIGHT_M]
+    where: "ASSET_TYPE IN ('Retaining Wall', 'Gabions')"
+    class_field: ASSET_TYPE
+    classes: {retaining_wall: [Retaining Wall], wall: [Gabions]}
+    height_field: HEIGHT_M      # > 0 on 105 of 117 retaining walls
+  - name: steps
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/14
+    fields: [ASSET_TYPE]
+    where: "ASSET_TYPE = 'Steps / Stairs'"
+    kind: steps
+    as_lines: true              # stairs are drawn as polygons
+  - name: bridges_boardwalks
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/14
+    fields: [ASSET_TYPE]
+    where: "ASSET_TYPE IN ('Footbridge', 'Boardwalks')"
+    class_field: ASSET_TYPE
+    classes: {bridge: [Footbridge], boardwalk: [Boardwalks]}
+  - name: hedges
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/12
+    fields: [ASSET_TYPE]
+    where: "ASSET_TYPE IN ('Hedge Formal', 'Hedge Informal')"
+    kind: hedge
+  - name: open_drains
+    url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/10
+    fields: [ASSET_TYPE]
+    where: "ASSET_TYPE = 'Open Drain'"
+    kind: drain

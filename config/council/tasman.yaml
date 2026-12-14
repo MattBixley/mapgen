@@ -1,0 +1,26 @@
+# Tasman District Council (no key). Hosts: gispublic.tasman.govt.nz (TDC ArcGIS
+# Server, OpenData folder) and topofthesouthmaps.co.nz (shared with Nelson).
+# Licence (checked 2026-12-14):
+# - Protected trees: item abb865577c674a7caddad7f43c179f9f "TDC Planning : TRMP :
+#   Land - Areas : Protected Trees": "This data is distributed under Attribution
+#   4.0 International - Creative Commons license".
+# - Stormwater Drains (topofthesouthmaps OpenData/OpenData1): no licence stated
+#   on the service; no ArcGIS Online item found.
+# OSM district: "Tasman District", verified with Overpass is_in at Richmond
+# (-41.3375, 173.1830) on 2026-12-14.
+# Caveats:
+# - No sports pitches, park trees, gardens, fences or playground polygons found
+#   (ParkFacilities is 71 points of facility type only).
+# - The drains layer is shared with Nelson; filtered on Council (578 lines).
+credit: "Protected trees: Tasman District Council (CC BY 4.0); drains: Tasman District Council (licence not stated)"
+districts: ["Tasman District"]
+layers:
+  - name: protected_trees
+    url: https://gispublic.tasman.govt.nz/server/rest/services/OpenData/OpenData_Planning_TRMPLand_Areas2/MapServer/1
+    fields: [COMMONNAME]
+    kind: notable_tree
+  - name: drains
+    url: https://topofthesouthmaps.co.nz/arcgis/rest/services/OpenData/OpenData1/MapServer/8
+    fields: [Type, Material]
+    where: "Council = 'Tasman District Council'"
+    kind: drain

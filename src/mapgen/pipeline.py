@@ -30,7 +30,7 @@ from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
 from mapgen.fetch.basemaps import fetch_aerial
-from mapgen.fetch.council import fetch_council, load_council
+from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
 from mapgen.fetch.lds import fetch_buildings, fetch_lds_layer
 from mapgen.fetch.lidar import fetch_lidar
@@ -188,14 +188,11 @@ def fetch_all(area: Area, ws: Workspace, *, lidar: bool = True) -> Sources:
             fetch_lds_layer(area, ws, layer.id, layer.name, columns=layer.columns)
         except Exception as err:  # one bad layer shouldn't stop the map
             log.warning("LINZ layer %d (%s) skipped: %s", layer.id, layer.name, err)
-    if area.council:
-        council = load_council(area.council)
-        log.info("fetch: council data (%s)", council.name)
-        try:
-            src.council = fetch_council(area, ws, council)
-            src.credits.append(council.credit)
-        except Exception as err:  # council servers come and go; the map still builds
-            log.warning("council data (%s) skipped: %s", council.name, err)
+    if area.councils:  # council open data: one or more configs into one council.gpkg
+        log.info("fetch: council data (%s)", ", ".join(area.councils))
+        councils = [load_council(name) for name in area.councils]
+        src.council, credits = fetch_councils(area, ws, councils)  # failed configs skipped
+        src.credits += credits
     log.info("fetch: LINZ aerial imagery")
     src.aerial = fetch_aerial(area, ws)
     src.credits.append("Buildings, imagery: Toitū Te Whenua LINZ (CC BY 4.0)")

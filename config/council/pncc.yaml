@@ -1,0 +1,44 @@
+# Palmerston North City Council (ArcGIS Online, services.arcgis.com/Fv0Tvc98QEDvQyjL, no key).
+# Licence (checked 2026-12-14): Palmy GeoHub items PARKS_NotableTrees and
+# TRANSPORT_CARPARKS: "All data provided through the Palmy GeoHub is free to use
+# and download, subject to PNCC Terms and Conditions ... CC BY 4.0 License".
+# The PARKS service (walkways layer 5, rivers layer 9; owner pnadmin) states no
+# licence. Its GeoHub copy PARKS_WALKCYCLE is CC BY 4.0 but drops SURFACE.
+# OSM district: "Palmerston North City" (Overpass is_in at The Square, 2026-12-14).
+# Caveats:
+# - Trees (PARKS/3, 2.4k, and the 14k geosite layer) have species but no
+#   height or maturity, so only the notable trees are used.
+# - Playgrounds (PARKS_PLAYGROUNDS, PARKS/0) are points only: not used, the
+#   playground class is an area symbol.
+# - Walkways are lines; only steps, boardwalks and bridges are mapped, plain
+#   footpaths and tracks are left unmapped. 28 steps lines city-wide.
+# - Streams (PARKS/11, 1.9k lines) have no type field (drains and streams
+#   share a coded NAME); left to LINZ/OSM.
+credit: "Parks, carparks: Palmerston North City Council (CC BY 4.0; walkways and rivers: licence not stated)"
+districts: ["Palmerston North City"]
+layers:
+  - name: notable_trees
+    url: https://services.arcgis.com/Fv0Tvc98QEDvQyjL/arcgis/rest/services/PARKS_NotableTrees/FeatureServer/0
+    fields: [COMMON_NAME]
+    kind: notable_tree
+  - name: walkways
+    url: https://services.arcgis.com/Fv0Tvc98QEDvQyjL/arcgis/rest/services/PARKS/FeatureServer/5
+    fields: [SURFACE, STATUS]
+    where: "SURFACE IN ('STEPS', 'GRAVEL/STEPS', 'BOARDWALK', 'BRIDGE') AND (STATUS IS NULL OR STATUS <> 'PROPOSED')"
+    class_field: SURFACE
+    classes:
+      steps: [STEPS, GRAVEL/STEPS]
+      boardwalk: [BOARDWALK]
+      bridge: [BRIDGE]
+  # Off-street car parks (council, leased and private) plus "PUBLIC"; on-street
+  # parking and carpark buildings are left out.
+  - name: carparks
+    url: https://services.arcgis.com/Fv0Tvc98QEDvQyjL/arcgis/rest/services/TRANSPORT_CARPARKS/FeatureServer/0
+    fields: [ASSET_CLASS]
+    where: "ASSET_CLASS LIKE 'PARKING OFF STREET%' OR ASSET_CLASS = 'PUBLIC'"
+    kind: paved
+  # 10 polygons: Manawatu River, lagoons, Tiritea Dam.
+  - name: rivers
+    url: https://services.arcgis.com/Fv0Tvc98QEDvQyjL/arcgis/rest/services/PARKS/FeatureServer/9
+    fields: [NAME]
+    kind: water
