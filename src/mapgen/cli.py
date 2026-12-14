@@ -107,6 +107,52 @@ def pick(
 
 
 @app.command()
+def calibrate(
+    area: str = typer.Argument(..., help=AREA_HELP),
+    reference: Path = typer.Option(..., help="Field-checked map of the same ground (.ocd/.omap)."),
+    built: list[Path] = typer.Option(
+        [], help="Built map(s) to score; repeat to compare variants. Default output/<area>."
+    ),
+    cell: float = typer.Option(0.5, help="Grid cell size in metres."),
+    tolerance: float = typer.Option(2.0, help="Line match tolerance in metres."),
+    classes: Path | None = typer.Option(None, help="Symbol class YAML (default: built in)."),
+    out: Path | None = typer.Option(None, help="Report path [output/<area>/calibration.md]."),
+) -> None:
+    """Score output/<area>/<area>.omap against a reference map; write a markdown + JSON report."""
+    from mapgen.area import load_area
+    from mapgen.calibrate import load_classes, read_map, score
+    from mapgen.calibrate.report import write_report
+    from mapgen.calibrate.score import overlap
+
+    a = load_area(area)
+    built_paths = built or [Path("output") / a.name / f"{a.name}.omap"]
+    config = load_classes(classes)
+    ref = read_map(reference)
+    results = []
+    for path in built_paths:
+        bld = read_map(path)
+        both = overlap(ref, bld)
+        minx, miny, maxx, maxy = a.bbox
+        region = both and (
+            max(both[0], minx),
+            max(both[1], miny),
+            min(both[2], maxx),
+            min(both[3], maxy),
+        )
+        if not region or region[0] >= region[2] or region[1] >= region[3]:
+            raise typer.BadParameter(f"{path} and {reference} do not overlap inside {a.name}")
+        s = score(bld, ref, region, cell=cell, tolerance_m=tolerance, classes=config)
+        results.append(s)
+        typer.echo(
+            f"{path}: accuracy {s.accuracy:.3f}  kappa {s.kappa:.3f}  area kappa {s.area_kappa:.3f}"
+        )
+    report = out or Path("output") / a.name / "calibration.md"
+    json_path = write_report(results, report, title=f"Calibration: {a.name}")
+    typer.echo(f"report: {report}")
+    typer.echo(f"json:   {json_path}")
+
+
+@app.command()
 def version() -> None:
     """Print the mapgen version."""
     typer.echo(__version__)
