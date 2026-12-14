@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import os
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
@@ -27,7 +28,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import linemerge, polygonize, unary_union
 
 from mapgen.area import NZTM, WGS84, Area
-from mapgen.cache import Workspace, session
+from mapgen.cache import Workspace, atomic_write_json, session
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ ENDPOINTS = (
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
 )
+MAX_RETRY_AFTER_S = 120.0  # longest Retry-After wait honoured
 OVERPASS_ROUNDS = 4  # each round tries every endpoint once
 OVERPASS_BACKOFF_S = 10.0  # wait before round n: 10, 30, 90 s
 MAX_DATA_AGE_DAYS = 7  # older mirror data is used only if nothing fresher answers
@@ -161,7 +163,8 @@ def request_with_retry(
                 break
             retry_after = resp.headers.get("Retry-After", "")
             if retry_after.isdigit():
-                sleep(float(retry_after))
+                # Capped: a server asking for an hour must not stall the build that long.
+                sleep(min(float(retry_after), MAX_RETRY_AFTER_S))
                 continue
         if attempt < retries:
             delay = backoff_s * 3**attempt
@@ -347,15 +350,18 @@ def fetch_osm(
     raw = folder / "overpass.json"
     if force or not raw.exists():
         data = _run_overpass(overpass_query(area.bbox_wgs84()), http or session(), sleep)
-        tmp = raw.with_name(raw.name + ".part")
-        tmp.write_text(json.dumps(data))
-        tmp.replace(raw)
+        atomic_write_json(raw, data)
     data = json.loads(raw.read_text())
     frames = elements_to_frames(data.get("elements", []))
     out = folder / "osm.gpkg"
-    out.unlink(missing_ok=True)
+    part = folder / "osm.part.gpkg"
+    part.unlink(missing_ok=True)
     for layer, frame in frames.items():
-        frame.to_file(out, layer=layer, driver="GPKG")
+        frame.to_file(part, layer=layer, driver="GPKG")
+    if frames:
+        os.replace(part, out)
+    else:
+        out.unlink(missing_ok=True)
     log.info(
         "OSM: %s",
         ", ".join(f"{layer} {len(frame)}" for layer, frame in frames.items()),
