@@ -12,6 +12,10 @@ from mapgen import __version__
 from mapgen.tools import locate_all
 
 AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
+REFRESH_HELP = (
+    "Refetch every source, ignoring the cache (lidar tiles already downloaded are kept). "
+    "Caches are also refetched by themselves when the area's extent or settings change."
+)
 DEFAULT_RULES = Path("rules/issprom2019.yaml")
 
 app = typer.Typer(help="Generate draft orienteering maps from NZ lidar, LINZ and OSM data.")
@@ -34,6 +38,7 @@ def fetch(
     lidar: bool = typer.Option(
         True, help="Lidar terrain; --no-lidar derives terrain from the LINZ 1 m DEM."
     ),
+    refresh: bool = typer.Option(False, "--refresh", help=REFRESH_HELP),
 ) -> None:
     """Download all sources for an area into data/cache and run the terrain stage."""
     from mapgen.area import load_area
@@ -41,9 +46,11 @@ def fetch(
     from mapgen.pipeline import fetch_all
 
     a = load_area(area)
-    src = fetch_all(a, Workspace(a.name), lidar=lidar)
+    src = fetch_all(a, Workspace(a.name), lidar=lidar, refresh=refresh)
     for name in ("osm", "lds", "terrain", "aerial", "hillshade", "steepness", "vegetation"):
         typer.echo(f"{name:<11} {getattr(src, name) or '-'}")
+    for reason in src.skipped:
+        typer.echo(f"skipped    {reason}")
 
 
 @app.command()
@@ -53,6 +60,7 @@ def build(
         True, help="Lidar terrain; --no-lidar derives terrain from the LINZ 1 m DEM."
     ),
     rules: Path = typer.Option(DEFAULT_RULES, help="Symbol rules file."),
+    refresh: bool = typer.Option(False, "--refresh", help=REFRESH_HELP),
 ) -> None:
     """Fetch (cached), classify, clean and write output/<area>/<area>.omap."""
     from mapgen.area import load_area
@@ -60,7 +68,7 @@ def build(
     from mapgen.pipeline import build as run_build
 
     a = load_area(area)
-    result = run_build(a, Workspace(a.name), rules_path=rules, lidar=lidar)
+    result = run_build(a, Workspace(a.name), rules_path=rules, lidar=lidar, refresh=refresh)
     typer.echo(result.write.summary())
     typer.echo(f"field-check flags: {sum(result.flags.values())}")
     typer.echo(f"narrow passages:   {len(result.passages)}")
@@ -69,14 +77,22 @@ def build(
 
 
 @app.command()
-def topo50(area: str = typer.Argument(..., help=AREA_HELP)) -> None:
+def topo50(
+    area: str = typer.Argument(..., help=AREA_HELP),
+    refresh: bool = typer.Option(False, "--refresh", help=REFRESH_HELP),
+) -> None:
     """Export LINZ Topo50 (1:50k) layers for an area as shapefiles in output/<area>/topo50."""
     from mapgen.area import load_area
     from mapgen.cache import Workspace
+    from mapgen.extent import data_area
     from mapgen.fetch.topo50 import CREDIT, export_topo50
 
     a = load_area(area)
-    res = export_topo50(a, Workspace(a.name))
+    ws = Workspace(a.name)
+    # The whole printed frame, when the declination says how it is turned.
+    darea = data_area(a) if a.declination_deg is not None else a
+    ws.cache_for("topo50", {"extent": [round(v, 1) for v in darea.buffered_bbox]}, refresh=refresh)
+    res = export_topo50(darea, ws)
     for name, n in sorted(res.counts.items()):
         typer.echo(f"{name:<32} {n}")
     typer.echo(f"{len(res.counts)} non-empty layers -> {res.folder}")
