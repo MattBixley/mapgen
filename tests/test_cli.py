@@ -16,7 +16,10 @@ runner = CliRunner()
 
 def _area(tmp_path: Path) -> Path:
     path = tmp_path / "t.yaml"
-    path.write_text("name: t\nbbox: [1407000, 4917000, 1407600, 4917900]\ndeclination_deg: 26.4\n")
+    path.write_text(
+        "name: t\nbbox: [1407000, 4917000, 1407600, 4917900]\ndeclination_deg: 26.4\n",
+        encoding="utf-8",
+    )
     return path
 
 

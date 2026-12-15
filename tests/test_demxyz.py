@@ -39,9 +39,9 @@ def test_dem_to_xyz_writes_ground_points_at_cell_centres(tmp_path: Path) -> None
 def test_dem_to_xyz_is_cached(tmp_path: Path) -> None:
     dem = _dem(tmp_path / "dem.tif", np.ones((2, 2)))
     out = dem_to_xyz(dem, tmp_path / "dem.xyz")
-    out.write_text("cached\n")
-    assert dem_to_xyz(dem, out).read_text() == "cached\n"
-    assert dem_to_xyz(dem, out, force=True).read_text() != "cached\n"
+    out.write_text("cached\n", encoding="utf-8")
+    assert dem_to_xyz(dem, out).read_text(encoding="utf-8") == "cached\n"
+    assert dem_to_xyz(dem, out, force=True).read_text(encoding="utf-8") != "cached\n"
 
 
 def test_dem_to_xyz_rejects_empty_dem(tmp_path: Path) -> None:

@@ -94,7 +94,7 @@ def run_pullauta(
     log = workdir / "pullauta.log"
     recipe = _recipe(laz, ini)
 
-    if not force and stamp.is_file() and json.loads(stamp.read_text()) == recipe:
+    if not force and stamp.is_file() and json.loads(stamp.read_text(encoding="utf-8")) == recipe:
         outputs = collect_outputs(workdir, log)
         if "contours" in outputs.dxf:
             return outputs
@@ -111,5 +111,5 @@ def run_pullauta(
     outputs = collect_outputs(workdir, log)
     if "contours" not in outputs.dxf:
         raise ToolError(f"pullauta wrote no contours (temp/out2.dxf), see {log}")
-    stamp.write_text(json.dumps(recipe))
+    stamp.write_text(json.dumps(recipe), encoding="utf-8")
     return outputs

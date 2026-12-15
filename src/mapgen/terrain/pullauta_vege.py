@@ -59,7 +59,7 @@ FLAG = "green from lidar undergrowth density; runnability?"
 
 
 def read_world_file(pgw: Path) -> Affine:
-    a, d, b, e, c, f = (float(v) for v in pgw.read_text().split()[:6])
+    a, d, b, e, c, f = (float(v) for v in pgw.read_text(encoding="utf-8").split()[:6])
     # World files give the centre of the top-left pixel; Affine wants its corner.
     return Affine(a, b, c - a / 2 - b / 2, d, e, f - d / 2 - e / 2)
 

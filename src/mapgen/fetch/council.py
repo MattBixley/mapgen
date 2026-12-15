@@ -202,7 +202,7 @@ def load_council(name: str, folder: Path = COUNCIL_DIR) -> Council:
     path = folder / f"{name}.yaml"
     if not path.is_file():
         raise FileNotFoundError(f"no council config at {path}")
-    data = yaml.safe_load(path.read_text()) or {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     layers = tuple(_layer(item) for item in data.get("layers", []))
     if any(layer.kind and layer.kind not in CLASSES for layer in layers):
         raise ValueError(f"council {name}: unknown kind; use one of {sorted(CLASSES)}")
@@ -467,7 +467,9 @@ def _fetch_one(
             atomic_write_json(raw, {"type": "FeatureCollection", "features": feats})
         raws.append((layer, raw))
     for layer, raw in raws:
-        feats = [f for f in json.loads(raw.read_text())["features"] if f.get("geometry")]
+        feats = [
+            f for f in json.loads(raw.read_text(encoding="utf-8"))["features"] if f.get("geometry")
+        ]
         if feats:
             frame = gpd.GeoDataFrame.from_features(feats, crs=NZTM)
         else:

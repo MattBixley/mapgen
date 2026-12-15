@@ -171,7 +171,7 @@ def rules_from_list(data: Iterable[Mapping[str, Any]]) -> list[Rule]:
 
 
 def load_rules(path: Path) -> list[Rule]:
-    data = yaml.safe_load(path.read_text())
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
         raise ValueError(f"{path}: expected a mapping with a 'rules' list")
     return rules_from_list(data["rules"])

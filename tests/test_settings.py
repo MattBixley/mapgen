@@ -46,7 +46,7 @@ def test_missing_everywhere() -> None:
 
 
 def test_order_env_then_config_then_dotenv(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    (tmp_path / ".env").write_text(f"{LDS}=from-dotenv\n")
+    (tmp_path / ".env").write_text(f"{LDS}=from-dotenv\n", encoding="utf-8")
     assert settings.resolve_key(LDS) == settings.KeyValue(LDS, "from-dotenv", ".env")
     settings.write_key("lds", "from-config")
     assert settings.resolve_key(LDS) == settings.KeyValue(LDS, "from-config", "config")
@@ -65,10 +65,10 @@ def test_unknown_key() -> None:
 def test_write_keeps_other_keys_and_escapes() -> None:
     settings.write_key("lds", 'a"b\\c')
     path = settings.write_key("basemaps", "bm")
-    data = tomllib.loads(path.read_text())
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
     assert data["keys"] == {"lds": 'a"b\\c', "basemaps": "bm"}
     settings.write_key("basemaps", "")
-    assert tomllib.loads(path.read_text())["keys"] == {"lds": 'a"b\\c'}
+    assert tomllib.loads(path.read_text(encoding="utf-8"))["keys"] == {"lds": 'a"b\\c'}
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
@@ -80,7 +80,7 @@ def test_config_file_is_private() -> None:
 def test_bad_config_is_ignored() -> None:
     path = settings.config_path()
     path.parent.mkdir(parents=True)
-    path.write_text('keys = "not a table"\n')
+    path.write_text('keys = "not a table"\n', encoding="utf-8")
     assert not settings.resolve_key(LDS).found
 
 
@@ -92,7 +92,7 @@ def test_mask() -> None:
 
 def test_load_dev_env_skips_keys(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("DEMO_TOOL", raising=False)
-    (tmp_path / ".env").write_text(f"{LDS}=dotenv\nDEMO_TOOL=/x\nEMPTY\n")
+    (tmp_path / ".env").write_text(f"{LDS}=dotenv\nDEMO_TOOL=/x\nEMPTY\n", encoding="utf-8")
     settings.load_dev_env()
     assert os.environ["DEMO_TOOL"] == "/x"
     assert LDS not in os.environ

@@ -275,7 +275,7 @@ def find_symbol_set(
     pattern = f"{prefix}*_{scale}.omap"
     candidates = sorted((root / str(scale)).glob(pattern)) or sorted(root.rglob(pattern))
     if not candidates:
-        found = sorted(str(p.relative_to(root)) for p in root.rglob(f"{prefix}*.omap"))
+        found = sorted(p.relative_to(root).as_posix() for p in root.rglob(f"{prefix}*.omap"))
         listing = ", ".join(found) if found else "none"
         raise FileNotFoundError(
             f"no {prefix} symbol set for 1:{scale} under {root} "

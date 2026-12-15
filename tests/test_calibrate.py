@@ -193,7 +193,9 @@ def test_read_omap_errors(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="not an XML map"):
         read_omap(binary)
     nogeo = tmp_path / "n.omap"
-    nogeo.write_text('<map xmlns="http://openorienteering.org/apps/mapper/xml/v2"/>')
+    nogeo.write_text(
+        '<map xmlns="http://openorienteering.org/apps/mapper/xml/v2"/>', encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="georeferencing"):
         read_omap(nogeo)
     with pytest.raises(ValueError, match="unsupported map format"):
@@ -343,7 +345,8 @@ def test_report(tmp_path: Path) -> None:
 def test_cli_calibrate(tmp_path: Path) -> None:
     area_yaml = tmp_path / "cal.yaml"
     area_yaml.write_text(
-        f"name: cal\nbbox: [{E0}, {N0}, {E0 + 100}, {N0 + 100}]\ndeclination_deg: 25\n"
+        f"name: cal\nbbox: [{E0}, {N0}, {E0 + 100}, {N0 + 100}]\ndeclination_deg: 25\n",
+        encoding="utf-8",
     )
     ref = _omap(tmp_path / "ref.omap")
     built = _omap(tmp_path / "b.omap", green=False)
@@ -353,7 +356,7 @@ def test_cli_calibrate(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "kappa" in result.output and out.exists() and out.with_suffix(".json").exists()
     far = tmp_path / "far.yaml"
-    far.write_text("name: far\nbbox: [1300000, 5000000, 1300100, 5000100]\n")
+    far.write_text("name: far\nbbox: [1300000, 5000000, 1300100, 5000100]\n", encoding="utf-8")
     result = CliRunner().invoke(
         app, ["calibrate", str(far), "--reference", str(ref), "--built", str(built)]
     )
@@ -379,7 +382,8 @@ def test_score_counts_only_cells_inside_the_frame() -> None:
 def test_cli_calibrate_scores_the_frame_and_takes_crs(tmp_path: Path) -> None:
     area_yaml = tmp_path / "cal.yaml"
     area_yaml.write_text(
-        f"name: cal\nbbox: [{E0}, {N0}, {E0 + 100}, {N0 + 100}]\ndeclination_deg: 25\n"
+        f"name: cal\nbbox: [{E0}, {N0}, {E0 + 100}, {N0 + 100}]\ndeclination_deg: 25\n",
+        encoding="utf-8",
     )
     built = _omap(tmp_path / "b.omap")
     # An OCAD reference with an unknown grid id (no georeferencing): needs --crs.
@@ -393,7 +397,7 @@ def test_cli_calibrate_scores_the_frame_and_takes_crs(tmp_path: Path) -> None:
     assert result.exit_code != 0
     result = CliRunner().invoke(app, [*args, "--crs", "EPSG:2193"])
     assert result.exit_code == 0, result.output
-    scored = json.loads((tmp_path / "cal.json").read_text())[0]
+    scored = json.loads((tmp_path / "cal.json").read_text(encoding="utf-8"))[0]
     frame = frame_polygon_for(AREA)
     assert scored["km2"] <= frame.intersection(box(E0, N0, E0 + 40, N0 + 40)).area / 1e6 * 1.1
 

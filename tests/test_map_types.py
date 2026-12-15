@@ -77,7 +77,7 @@ def _fake_sets(root: Path) -> None:
         (15000, "ISOM 2017-2_15000.omap"),
     ):
         (root / str(scale)).mkdir()
-        (root / str(scale) / name).write_text("x")
+        (root / str(scale) / name).write_text("x", encoding="utf-8")
 
 
 def test_symbol_set_for(tmp_path: Path) -> None:

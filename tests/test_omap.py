@@ -89,15 +89,15 @@ def test_load_without_extras_and_bad_files(tmp_path: Path) -> None:
     sset = load_symbol_set(FIXTURE, add_extras=False)
     assert len(sset.infos) == 10 and sset.get(FRAME_CODE) is None
     bad = tmp_path / "bad.omap"
-    bad.write_text("<root/>")
+    bad.write_text("<root/>", encoding="utf-8")
     with pytest.raises(ValueError, match="not an OOM map"):
         load_symbol_set(bad)
-    bad.write_text(f'<map xmlns="{NS["o"]}" version="9"><notes/></map>')
+    bad.write_text(f'<map xmlns="{NS["o"]}" version="9"><notes/></map>', encoding="utf-8")
     with pytest.raises(ValueError, match="no <colors>"):
         load_symbol_set(bad)
-    nocolor = FIXTURE.read_text().replace('name="Black 100%"', 'name="Ink"')
+    nocolor = FIXTURE.read_text(encoding="utf-8").replace('name="Black 100%"', 'name="Ink"')
     nocolor = nocolor.replace('k="1"', 'k="0.9"')
-    bad.write_text(nocolor)
+    bad.write_text(nocolor, encoding="utf-8")
     with pytest.raises(ValueError, match="no black"):
         load_symbol_set(bad)
 
@@ -105,12 +105,12 @@ def test_load_without_extras_and_bad_files(tmp_path: Path) -> None:
 def test_find_symbol_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "4000").mkdir()
     target = tmp_path / "4000" / "ISSprOM 2019_4000.omap"
-    target.write_text("x")
+    target.write_text("x", encoding="utf-8")
     assert find_symbol_set(tmp_path, 4000) == target
     other = tmp_path / "x"
     (other / "flat").mkdir(parents=True)
-    (other / "flat" / "ISSprOM 2019_4000.omap").write_text("x")
-    (other / "ISSprOM 2019_3000.omap").write_text("x")
+    (other / "flat" / "ISSprOM 2019_4000.omap").write_text("x", encoding="utf-8")
+    (other / "ISSprOM 2019_3000.omap").write_text("x", encoding="utf-8")
     assert find_symbol_set(other, 4000).name == "ISSprOM 2019_4000.omap"  # any folder
     # Never another scale's set: the error lists what is there.
     with pytest.raises(FileNotFoundError, match=r"1:5000 .*ISSprOM 2019_3000\.omap"):
@@ -221,7 +221,9 @@ def test_write_round_trip(tmp_path: Path) -> None:
     assert report.objects == 7 and report.skipped_total == 4
     assert "999: unknown symbol" in report.summary()
 
-    assert out.read_text().startswith('<?xml version="1.0" encoding="UTF-8"?>\n<map ')
+    assert out.read_text(encoding="utf-8").startswith(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<map '
+    )
     root = _parse(out)
     assert root.get("version") == "9"
     assert [etree.QName(c).localname for c in root] == [

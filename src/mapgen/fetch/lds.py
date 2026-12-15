@@ -125,7 +125,7 @@ def fetch_lds_layer(
     if force or not raw.exists():
         features = _get_features(layer_id, area.buffered_bbox, http or session(), sleep)
         atomic_write_json(raw, {"type": "FeatureCollection", "features": features})
-    data = json.loads(raw.read_text())
+    data = json.loads(raw.read_text(encoding="utf-8"))
     features = [f for f in data["features"] if f.get("geometry")]
     if features:
         frame = gpd.GeoDataFrame.from_features(features, crs=NZTM)

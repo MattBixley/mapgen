@@ -90,7 +90,7 @@ def load_lds_layers(path: Path = DEFAULT_LDS_LAYERS) -> list[LdsLayer]:
     """Extra LINZ layers to fetch, from config/lds_layers.yaml."""
     if not path.exists():
         return []
-    data = yaml.safe_load(path.read_text()) or {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     layers = []
     for item in data.get("layers") or []:
         cols = item.get("columns")
@@ -152,7 +152,7 @@ def _tool(name: str) -> Path:
 
 def _lidar_credit(metadata: Path) -> str:
     """'Lidar 2021: <licensors> via OpenTopography (<licence>)', from the dataset citation."""
-    meta = json.loads(metadata.read_text())
+    meta = json.loads(metadata.read_text(encoding="utf-8"))
     year = str(meta.get("temporal_coverage", ""))[:4]
     licensors = str(meta.get("citation", "")).split(" (")[0] or str(meta.get("source", ""))
     licence = meta.get("licence", "CC BY 4.0")
@@ -164,7 +164,7 @@ def _dem_credit(dem: Path) -> str:
     meta_path = dem.with_suffix(".json")
     if not meta_path.exists():
         return "Elevation: Toitū Te Whenua LINZ (CC BY 4.0)"
-    sources = json.loads(meta_path.read_text()).get("sources", [])
+    sources = json.loads(meta_path.read_text(encoding="utf-8")).get("sources", [])
     licensors = sorted(
         {
             p.removesuffix(" (licensor)")
@@ -268,7 +268,7 @@ def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -
     interval = area.contour_interval_m
     if not (math.isfinite(interval) and interval > 0):
         raise ValueError(f"area {area.name}: contour_interval_m must be > 0, got {interval}")
-    text = base.read_text()
+    text = base.read_text(encoding="utf-8")
     settings = {"contour_interval": f"{interval:g}", "indexcontours": f"{5 * interval:g}"}
     if area.map == "forest":
         settings["greenshades"] = FOREST_GREENSHADES
@@ -278,7 +278,7 @@ def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -
         if n == 0:
             raise ValueError(f"{base}: no {key}= line to set")
     out = ws.cache("terrain") / "pullauta-build.ini"
-    if not out.exists() or out.read_text() != text:
+    if not out.exists() or out.read_text(encoding="utf-8") != text:
         atomic_write_text(out, text)
     return out
 

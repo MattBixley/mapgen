@@ -27,7 +27,7 @@ AREA = area_from_dict({"name": "t", "bbox": [1406486, 4917206, 1407809, 4918360]
 
 
 def test_parse_lasinfo_real_output() -> None:
-    report = parse_lasinfo((FIXTURES / "lasinfo_campus.txt").read_text())
+    report = parse_lasinfo((FIXTURES / "lasinfo_campus.txt").read_text(encoding="utf-8"))
     assert report.points == 27804665
     assert report.classes[2] == 5625809
     assert report.classes[6] == 5270332
@@ -71,7 +71,7 @@ class FakeRun:
         if "las2las" in cmd[0] and self.write:
             Path(cmd[cmd.index("-o") + 1]).write_bytes(b"LASF")
         if "lasinfo" in cmd[0]:
-            stdout = (FIXTURES / "lasinfo_campus.txt").read_text()
+            stdout = (FIXTURES / "lasinfo_campus.txt").read_text(encoding="utf-8")
         return subprocess.CompletedProcess(cmd, self.returncode, stdout, self.stderr)
 
 
@@ -92,7 +92,7 @@ def test_prepare_points_runs_and_caches(tmp_path: Path, monkeypatch: pytest.Monk
     assert got.laz.read_bytes() == b"LASF"
     assert got.report is not None and got.report.points == 27804665
     assert got.report_path is not None and got.report_path.is_file()
-    listed = (ws.cache("terrain") / "tiles.txt").read_text().splitlines()
+    listed = (ws.cache("terrain") / "tiles.txt").read_text(encoding="utf-8").splitlines()
     assert listed == [str(t.resolve()) for t in tiles]
 
     again = prepare_points(tiles, AREA, ws, Path("las2las64"), None)
@@ -150,11 +150,11 @@ def _fake_pullauta(contours: bool = True) -> Any:
         temp.mkdir()
         names = ["c2g.dxf", "c3g.dxf", "dotknolls.dxf", "vegetation.png", "vegetation.pgw"]
         for name in names + (["out2.dxf"] if contours else []):
-            (temp / name).write_text("0\nEOF\n")
+            (temp / name).write_text("0\nEOF\n", encoding="utf-8")
         (cwd / "pullautus.png").write_bytes(b"png")
-        (cwd / "pullautus.pgw").write_text("0.42\n")
+        (cwd / "pullautus.pgw").write_text("0.42\n", encoding="utf-8")
         (temp / "xyz2.hmap").write_bytes(b"big")
-        log.write_text("ok")
+        log.write_text("ok", encoding="utf-8")
         return "ok"
 
     run.calls = calls  # type: ignore[attr-defined]
@@ -168,13 +168,13 @@ def test_run_pullauta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     laz = tmp_path / "points.laz"
     laz.write_bytes(b"LASF")
     ini = tmp_path / "sprint.ini"
-    ini.write_text("contour_interval=2.5\n")
+    ini.write_text("contour_interval=2.5\n", encoding="utf-8")
 
     out = run_pullauta(laz, ws, Path("pullauta"), ini)
     assert set(out.dxf) == {"contours", "cliffs_small", "cliffs_large", "dotknolls"}
     assert set(out.png) == {"vegetation", "pullautus"}
     assert set(out.pgw) == {"vegetation", "pullautus"}
-    assert (out.workdir / "pullauta.ini").read_text() == "contour_interval=2.5\n"
+    assert (out.workdir / "pullauta.ini").read_text(encoding="utf-8") == "contour_interval=2.5\n"
     assert out.workdir == ws.cache("terrain") / "pullauta"  # products copied back
     assert fake.calls[0][1] != out.workdir  # pullauta ran in a scratch folder
     assert not (out.workdir / "temp" / "xyz2.hmap").exists()  # intermediates left behind
@@ -182,7 +182,7 @@ def test_run_pullauta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     run_pullauta(laz, ws, Path("pullauta"), ini)
     assert len(fake.calls) == 1  # cached
-    ini.write_text("contour_interval=5\n")
+    ini.write_text("contour_interval=5\n", encoding="utf-8")
     run_pullauta(laz, ws, Path("pullauta"), ini)
     assert len(fake.calls) == 2  # ini changed
 
@@ -195,7 +195,7 @@ def test_run_pullauta_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     laz.write_bytes(b"x")
     with pytest.raises(FileNotFoundError):
         run_pullauta(laz, ws, Path("pullauta"), ini)
-    ini.write_text("x=1\n")
+    ini.write_text("x=1\n", encoding="utf-8")
     monkeypatch.setattr(pullauta, "run_logged", _fake_pullauta(contours=False))
     with pytest.raises(ToolError, match="no contours"):
         run_pullauta(laz, ws, Path("pullauta"), ini)
@@ -205,7 +205,7 @@ def test_sprint_ini_has_required_keys() -> None:
     ini = Path(__file__).parents[1] / "config" / "pullauta-sprint.ini"
     keys = dict(
         line.split("=", 1)
-        for line in ini.read_text().splitlines()
+        for line in ini.read_text(encoding="utf-8").splitlines()
         if "=" in line and not line.lstrip().startswith("#")
     )
     keys = {k.strip(): v.strip() for k, v in keys.items()}

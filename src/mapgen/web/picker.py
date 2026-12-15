@@ -323,7 +323,7 @@ class BuildJob:
         if self.proc is None or self.log_path is None:
             return {"state": "idle"}
         code = self.proc.poll()
-        tail = self.log_path.read_text(errors="replace").splitlines()[-25:]
+        tail = self.log_path.read_text(errors="replace", encoding="utf-8").splitlines()[-25:]
         state = "running" if code is None else ("done" if code == 0 else "failed")
         return {"state": state, "area": self.area, "log": tail}
 
@@ -426,7 +426,7 @@ class PickerHandler(BaseHTTPRequestHandler):
         if path.exists() and not req.get("overwrite"):
             raise FileExistsError(f"{path} exists; tick 'overwrite' to replace it")
         self.areas_dir.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
         return path
 
     def _tile(self, z: str, x: str, y: str) -> None:

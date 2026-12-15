@@ -80,7 +80,9 @@ def inputs(tmp_path: Path) -> dict[str, Path]:
             None,
         ),
     }
-    (tmp_path / "dsm.json").write_text(json.dumps({"sources": [{"end": "2021-06-01"}]}))
+    (tmp_path / "dsm.json").write_text(
+        json.dumps({"sources": [{"end": "2021-06-01"}]}), encoding="utf-8"
+    )
     bld = gpd.GeoDataFrame(geometry=[box(LEFT + 4, TOP - 30, LEFT + 10, TOP - 24)], crs=2193)
     bld.to_file(tmp_path / "lds.gpkg", layer="buildings")
     out["buildings"] = tmp_path / "lds.gpkg"
@@ -155,7 +157,8 @@ def nir_catalog(tmp_path: Path, area: Area, nir_value: np.ndarray[Any, Any]) -> 
     )
     bb = list(area.bbox_wgs84())
     (coll_dir / "item.json").write_text(
-        json.dumps({"bbox": bb, "assets": {"visual": {"href": "./img.tif", "type": "image/tiff"}}})
+        json.dumps({"bbox": bb, "assets": {"visual": {"href": "./img.tif", "type": "image/tiff"}}}),
+        encoding="utf-8",
     )
     coll = {
         "title": "Test 0.25m Near-Infrared",
@@ -163,34 +166,45 @@ def nir_catalog(tmp_path: Path, area: Area, nir_value: np.ndarray[Any, Any]) -> 
         "extent": {"spatial": {"bbox": [bb]}, "temporal": {"interval": [["2019-01-01", None]]}},
         "links": [{"rel": "item", "href": "./item.json"}],
     }
-    (coll_dir / "collection.json").write_text(json.dumps(coll))
+    (coll_dir / "collection.json").write_text(json.dumps(coll), encoding="utf-8")
     links = [
         {"rel": "child", "href": "./reg/s1/rgbnir/2193/collection.json"},
         {"rel": "child", "href": "./reg/s1/rgb/2193/collection.json"},  # RGB only: never read
     ]
-    (root / "catalog.json").write_text(json.dumps({"links": links}))
+    (root / "catalog.json").write_text(json.dumps({"links": links}), encoding="utf-8")
     return root / "catalog.json"
 
 
 def file_get(url: str) -> dict[str, Any]:
-    data: dict[str, Any] = json.loads(Path(url).read_text())
+    data: dict[str, Any] = json.loads(Path(url).read_text(encoding="utf-8"))
     return data
 
 
-def test_nir_scene(area: Area, tmp_path: Path, inputs: dict[str, Path]) -> None:
+def local_url(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, catalog: Path) -> str:
+    """Catalogue path relative to tmp_path, with forward slashes.
+
+    urljoin resolves STAC links against URLs; it cannot join Windows paths (C:\\...).
+    """
+    monkeypatch.chdir(tmp_path)
+    return catalog.relative_to(tmp_path).as_posix()
+
+
+def test_nir_scene(
+    area: Area, tmp_path: Path, inputs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
     _, rgb = scene()
     green = (rgb[1] > rgb[0]) & (rgb[1] > 100)
     # NDVI ~0.5 on vegetation, ~0.05 elsewhere (asphalt, roofs: not water).
     nir_value = np.where(green, 200, np.clip(rgb[0] * 1.1 + 2, 0, 255)).astype(np.uint8)
-    catalog = nir_catalog(tmp_path, area, nir_value)
-    res, cls = run(area, tmp_path, inputs, nir_getter=file_get, nir_catalog_url=str(catalog))
+    catalog = local_url(monkeypatch, tmp_path, nir_catalog(tmp_path, area, nir_value))
+    res, cls = run(area, tmp_path, inputs, nir_getter=file_get, nir_catalog_url=catalog)
     assert res.greenness_source.startswith("NDVI (Test 0.25m Near-Infrared)")
     assert "RGB excess green for 25% of cells" in res.greenness_source
     assert res.nir_fraction == pytest.approx(0.75)
     assert cls[4, 4] == lc.CANOPY and cls[25, 25] == lc.SHRUB and cls[35, 10] == lc.PAVED
     assert cls[8, 34] == lc.CANOPY  # in the RGB-only strip
     # Second call reads the cached nir.tif (getter is never used).
-    res2, _ = run(area, tmp_path, inputs, nir_getter=_boom, nir_catalog_url=str(catalog))
+    res2, _ = run(area, tmp_path, inputs, nir_getter=_boom, nir_catalog_url=catalog)
     assert res2.nir_fraction == pytest.approx(0.75)
 
 
@@ -206,7 +220,7 @@ def test_nir_unavailable_falls_back_to_rgb(
 
 
 def test_no_nir_collection_over_area(area: Area, tmp_path: Path) -> None:
-    (tmp_path / "catalog.json").write_text(json.dumps({"links": []}))
+    (tmp_path / "catalog.json").write_text(json.dumps({"links": []}), encoding="utf-8")
     ws = Workspace("t", cache_root=tmp_path / "cache")
     grid = lc.Grid(TF, (N, N))
     got = lc.fetch_nir(area, ws, grid, get=file_get, catalog_url=str(tmp_path / "catalog.json"))
@@ -368,13 +382,16 @@ def test_building_mask_picks_buildings_layer(tmp_path: Path) -> None:
     assert lc.building_mask(path, grid)[0, 0]
 
 
-def test_landcover_nir_fetches_ahead(area: Area, tmp_path: Path, inputs: dict[str, Path]) -> None:
+def test_landcover_nir_fetches_ahead(
+    area: Area, tmp_path: Path, inputs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
     """B3: the pipeline fetches NIR before the water mask; derive_landcover reuses it."""
     _, rgb = scene()
-    catalog = nir_catalog(tmp_path, area, np.full(rgb.shape[1:], 200, np.uint8))
+    nir = nir_catalog(tmp_path, area, np.full(rgb.shape[1:], 200, np.uint8))
+    catalog = local_url(monkeypatch, tmp_path, nir)
     ws = Workspace("t", cache_root=tmp_path / "cache")
     got = lc.landcover_nir(
-        area, ws, inputs["dem"], inputs["dsm"], get=file_get, catalog_url=str(catalog)
+        area, ws, inputs["dem"], inputs["dsm"], get=file_get, catalog_url=catalog
     )
     assert got == ws.cache("landcover") / "nir.tif" and got.exists()
     assert lc.landcover_nir(area, ws, inputs["dem"], inputs["dsm"], get=_boom) == got  # cached

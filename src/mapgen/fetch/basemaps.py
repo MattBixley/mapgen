@@ -149,7 +149,7 @@ def _load_matrices(
     # Only the parsed matrices are cached: the raw XML has the key in its URLs.
     cached = folder / f"{TILE_MATRIX_SET}.json"
     if cached.exists():
-        return [TileMatrix(**m) for m in json.loads(cached.read_text())]
+        return [TileMatrix(**m) for m in json.loads(cached.read_text(encoding="utf-8"))]
     resp = request_with_retry(
         http,
         "GET",

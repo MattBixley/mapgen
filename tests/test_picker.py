@@ -76,8 +76,10 @@ def test_parse_declination() -> None:
 def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     areas = tmp_path / "areas"
     areas.mkdir()
-    (areas / "a.yaml").write_text("name: a\nbbox: [1406486, 4917206, 1407809, 4918360]\n")
-    (areas / "broken.yaml").write_text("name: b\nbbox: [5, 0, 1, 1]\n")
+    (areas / "a.yaml").write_text(
+        "name: a\nbbox: [1406486, 4917206, 1407809, 4918360]\n", encoding="utf-8"
+    )
+    (areas / "broken.yaml").write_text("name: b\nbbox: [5, 0, 1, 1]\n", encoding="utf-8")
     monkeypatch.setattr(PickerHandler, "areas_dir", areas)
     monkeypatch.setattr(picker, "declination", lambda lat, lon: 26.4)
     monkeypatch.setattr(picker, "lidar_options", lambda bbox, http: [{"dataset": "NZ21_Dunedin"}])
@@ -132,7 +134,9 @@ def test_build_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="save it first"):
         job.start("nowhere", lidar=False)
     (tmp_path / "areas").mkdir()
-    (tmp_path / "areas" / "nowhere.yaml").write_text("name: nowhere\n")  # invalid area
+    (tmp_path / "areas" / "nowhere.yaml").write_text(
+        "name: nowhere\n", encoding="utf-8"
+    )  # invalid area
     job.start("nowhere", lidar=False)  # a build of a bad area fails quickly
     assert job.proc is not None
     job.proc.wait(timeout=120)

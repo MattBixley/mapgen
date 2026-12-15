@@ -39,12 +39,12 @@ def test_area_rejects_bad_input(patch: dict[str, Any]) -> None:
 
 
 def test_load_area_by_name_and_path(tmp_path: Path) -> None:
-    (tmp_path / "x.yaml").write_text("name: x\nbbox: [0, 0, 10, 10]\n")
+    (tmp_path / "x.yaml").write_text("name: x\nbbox: [0, 0, 10, 10]\n", encoding="utf-8")
     assert load_area("x", tmp_path).name == "x"
     assert load_area(str(tmp_path / "x.yaml")).bbox == (0, 0, 10, 10)
     with pytest.raises(FileNotFoundError):
         load_area("nope", tmp_path)
-    (tmp_path / "bad.yaml").write_text("- 1\n")
+    (tmp_path / "bad.yaml").write_text("- 1\n", encoding="utf-8")
     with pytest.raises(ValueError):
         load_area("bad", tmp_path)
 
