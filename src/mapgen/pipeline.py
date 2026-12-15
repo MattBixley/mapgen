@@ -69,7 +69,7 @@ from mapgen.terrain.pullauta_vege import (
     write_level_shapefiles,
 )
 from mapgen.terrain.rasters import hillshade, local_relief, steepness
-from mapgen.terrain.rock import steep_rock
+from mapgen.terrain.rock import steep_rock, write_roughness_template
 from mapgen.terrain.water import ndvi_on_grid, water_mask, write_water_mask
 from mapgen.tools import TOOLS, locate
 
@@ -126,6 +126,7 @@ class Sources:
     water: Bool2D | None = None  # water mask on the lidar grid
     water_tif: Path | None = None
     intensity: Path | None = None  # lidar intensity template
+    roughness: Path | None = None  # lidar ground roughness template (rock hints)
     skipped: list[str] = field(default_factory=list)  # "<stage> skipped: <reason>", for report.md
 
 
@@ -392,6 +393,7 @@ def _lidar_grid(points: Path, ws: Workspace, src: Sources) -> None:
     src.water = water_mask(grid, ndvi)
     src.water_tif = write_water_mask(src.water, grid.transform, ws.cache("terrain") / "water.tif")
     src.intensity = write_intensity_template(grid, ws.cache("terrain") / "intensity.tif")
+    src.roughness = write_roughness_template(grid, ws.cache("terrain") / "roughness.tif")
     log.info("lidar grid: %.1f returns/m2, water %d cells", grid.density, int(src.water.sum()))
 
 
@@ -638,6 +640,7 @@ def build(
             (_copy_template(src.vegetation, out), False, 0.6),
             (_copy_template(src.pullauta_map, out), False, 0.6),
             (_copy_template(src.intensity, out), False, 0.6),
+            (_copy_template(src.roughness, out), False, 0.6),
         ]
         if p is not None
     ]

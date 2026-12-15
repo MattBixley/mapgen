@@ -23,18 +23,21 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
+import rasterio
 from rasterio.features import shapes
 from shapely import STRtree
 from shapely.geometry import Point, shape
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from mapgen.area import NZTM
 from mapgen.features.model import MapFeature
 from mapgen.terrain.barriers import trace, zhang_suen
-from mapgen.terrain.lidar_grid import LidarRasters, closing, dilate, opening
+from mapgen.terrain.lidar_grid import LidarRasters, box_sum, closing, dilate, opening
 from mapgen.terrain.water import label_components
 
 log = logging.getLogger(__name__)
@@ -191,3 +194,44 @@ def _away_from_buildings(
     return [
         f for f in feats if not len(tree.query(f.geometry, predicate="dwithin", distance=distance))
     ]
+
+
+# --- ground roughness template --------------------------------------------------
+
+# Detrend over 3 m, RMS over 5 m. Against the Waikaia club map (2026-12-15) the
+# roughest 2 % (RMS > 0.55 m) lay within 10 m of a mapped rock feature (stony
+# ground, boulders, boulder fields) 44 % of the time, against 15 % for any spot:
+# a guide for the mapper, not good enough to draw rock automatically.
+ROUGH_DETREND_M = 3.0
+ROUGH_WINDOW_M = 5.0
+ROUGH_FULL_M = 0.8  # RMS shown black; 0 m is white
+
+
+def _box_mean(values: npt.NDArray[np.float64], r: int) -> npt.NDArray[np.float64]:
+    """Mean over the (2r+1)² window, edges averaged over the cells inside."""
+    ones = np.ones(values.shape, dtype=np.float64)
+    return box_sum(values, r) / box_sum(ones, r)
+
+
+def ground_roughness(r: LidarRasters) -> npt.NDArray[np.float32]:
+    """RMS height (m) of the 0.5 m ground model about its 3 m local mean, over 5 m."""
+    cell = float(abs(r.fine_transform.a))
+    dem = np.asarray(r.dem, dtype=np.float64)
+    dem = np.where(np.isfinite(dem), dem, np.nanmean(dem) if np.isfinite(dem).any() else 0.0)
+    resid = dem - _box_mean(dem, max(1, round(ROUGH_DETREND_M / cell)))
+    rms = np.sqrt(np.maximum(_box_mean(resid**2, max(1, round(ROUGH_WINDOW_M / 2 / cell))), 0))
+    return rms.astype(np.float32)
+
+
+def write_roughness_template(r: LidarRasters, path: Path) -> Path:
+    """Ground roughness as a greyscale GeoTIFF for a hidden OOM template: dark
+    where the ground is rough (stony ground, boulders, tailings), white where smooth."""
+    rough = ground_roughness(r)
+    out = (255 - 254 * np.clip(rough / ROUGH_FULL_M, 0, 1)).astype(np.uint8)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with rasterio.open(
+        path, "w", driver="GTiff", width=out.shape[1], height=out.shape[0], count=1,
+        dtype="uint8", crs=NZTM, transform=r.fine_transform, nodata=0, compress="deflate",
+    ) as dst:  # fmt: skip
+        dst.write(out, 1)
+    return path

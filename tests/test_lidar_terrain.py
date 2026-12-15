@@ -388,3 +388,18 @@ def test_rock_face_along_existing_edge_is_dropped() -> None:
     assert _along_edges(LineString([(5, 51), (30, 51)]), edges, tree, 1.5)  # wall
     assert not _along_edges(LineString([(0, 30), (20, 30)]), edges, tree, 1.5)  # open slope
     assert not _along_edges(LineString([(9, 11), (9, 40)]), edges, tree, 1.5)  # mostly away
+
+
+def test_ground_roughness_and_template(tmp_path: Path) -> None:
+    from mapgen.terrain.rock import ground_roughness, write_roughness_template
+
+    rng = np.random.default_rng(0)
+    dem = np.zeros((120, 120), "f4") + np.linspace(0, 6, 120, dtype="f4")  # smooth slope
+    dem[20:50, 60:100] += rng.normal(0, 0.6, (30, 40)).astype("f4")  # stony patch
+    r = _dem_rasters(dem)
+    rough = ground_roughness(r)
+    assert rough[35, 80] > 0.3 and rough[90, 20] < 0.05  # a plain slope is not rough
+    with rasterio.open(write_roughness_template(r, tmp_path / "t" / "roughness.tif")) as src:
+        a = src.read(1)
+        assert src.transform == r.fine_transform and src.nodata == 0
+    assert a[35, 80] < a[90, 20] == 255 and a.min() >= 1
