@@ -79,8 +79,9 @@ def test_forest_codes_in_barriers(tmp_path: Path) -> None:
             dst.write(data, 1)
         paths.append(path)
     road = osm("503", LineString([(0, 49.5), (60, 49.5)]))
-    assert [f.symbol for f in detect_barriers(*paths, [road])] == ["515"]
-    assert detect_barriers(*paths, [road], codes=FOREST_CODES) == []
+    ndsm, land = paths
+    assert [f.symbol for f in detect_barriers(ndsm, land, [road])] == ["515"]
+    assert detect_barriers(ndsm, land, [road], codes=FOREST_CODES) == []
 
 
 def test_isom_compliance_checks_stage_codes() -> None:
