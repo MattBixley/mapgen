@@ -84,3 +84,20 @@ def test_doctor_passes_when_all_found(tmp_path: Path, monkeypatch: pytest.Monkey
     result = runner.invoke(app, ["doctor"])
     assert result.exit_code == 0
     assert "MISSING" not in result.output
+
+
+def test_doctor_names_a_configured_path_that_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mp = monkeypatch
+    mp.chdir(tmp_path)
+    mp.setenv("PATH", "")
+    for spec in TOOLS:
+        mp.delenv(spec.env_var, raising=False)
+    gone = tmp_path / "moved" / "pullauta"
+    mp.setenv("MAPGEN_PULLAUTA", str(gone))
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == 1
+    assert f"MAPGEN_PULLAUTA points to a missing path: {gone}" in result.output
+    assert "set MAPGEN_LAS2LAS in .env" in result.output
+    assert "ISOM 2017-2" in result.output

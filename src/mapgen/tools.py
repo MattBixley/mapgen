@@ -28,6 +28,7 @@ class ToolStatus:
     spec: ToolSpec
     path: Path | None
     source: str  # "env", "PATH" or "missing"
+    configured: str | None = None  # the env var's value when it points nowhere
 
     @property
     def found(self) -> bool:
@@ -57,7 +58,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         name="OOM symbol sets",
         env_var="MAPGEN_OOM_SYMBOLS",
         path_names=(),
-        purpose="ISSprOM 2019 symbol set from OpenOrienteering Mapper",
+        purpose="ISSprOM 2019 (sprint) and ISOM 2017-2 (forest) symbol sets from OOM",
         is_dir=True,
     ),
 )
@@ -70,7 +71,9 @@ def locate(spec: ToolSpec, env: dict[str, str] | None = None) -> ToolStatus:
     if configured:
         path = Path(configured)
         exists = path.is_dir() if spec.is_dir else path.is_file()
-        return ToolStatus(spec, path if exists else None, "env" if exists else "missing")
+        if exists:
+            return ToolStatus(spec, path, "env")
+        return ToolStatus(spec, None, "missing", configured=configured)
     for name in spec.path_names:
         found = shutil.which(name, path=environ.get("PATH"))
         if found:

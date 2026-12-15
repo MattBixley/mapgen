@@ -195,11 +195,12 @@ def doctor() -> None:
     statuses = locate_all()
     for status in statuses:
         mark = "ok     " if status.found else "MISSING"
-        where = (
-            f"{status.path} ({status.source})"
-            if status.found
-            else (f"set {status.spec.env_var} in .env")
-        )
+        if status.found:
+            where = f"{status.path} ({status.source})"
+        elif status.configured:
+            where = f"{status.spec.env_var} points to a missing path: {status.configured}"
+        else:
+            where = f"set {status.spec.env_var} in .env"
         typer.echo(f"{mark} {status.spec.name:<16} {where}")
         typer.echo(f"        {status.spec.purpose}")
     if not all(s.found for s in statuses):
