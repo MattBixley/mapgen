@@ -67,6 +67,22 @@ You also need:
 
 ## How to use
 
+The commands below are written as `mapgen ...`, which works once mapgen is installed (see Install). **Running from a git checkout instead?** Either put `uv run` in front of every command:
+
+```bash
+uv run mapgen -v build <name>
+uv run mapgen calibrate <name> --reference club-map.ocd
+```
+
+or, once, from the checkout folder, install it as a command that follows your checkout (re-run after `uv sync` adds dependencies):
+
+```bash
+uv tool install --editable . --python 3.14
+mapgen --version     # now works from any folder
+```
+
+Builds read `areas/` and write `output/` and `data/cache/` in the folder you run them from, so run them from the checkout folder.
+
 ### 1. Choose the map area
 
 ```bash
