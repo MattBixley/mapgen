@@ -67,14 +67,14 @@ You also need:
 
 ## How to use
 
-The commands below are written as `mapgen ...`, which works once mapgen is installed (see Install). **Running from a git checkout instead?** Either put `uv run` in front of every command:
+With mapgen installed (see [Install](#install)), run commands as `mapgen ...`:
 
 ```bash
-uv run mapgen -v build <name>
-uv run mapgen calibrate <name> --reference club-map.ocd
+mapgen -v build <name>
+mapgen calibrate <name> --reference club-map.ocd
 ```
 
-or install it once as a command that follows your checkout (change the path to where you cloned it):
+**Working from a git checkout?** Install the command from it once (change the path to where you cloned it):
 
 ```bash
 cd ~/Code/map_app && uv tool install --editable . --python 3.14 && mapgen --version
