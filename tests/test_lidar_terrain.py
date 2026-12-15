@@ -329,6 +329,15 @@ def test_clean_levels_nests_and_removes_specks() -> None:
     assert gen.levels_to_polygons(np.zeros((4, 4), np.uint8), T1, ("406",)) == {"406": []}
 
 
+def test_clean_levels_keeps_isolated_dense_patch() -> None:
+    """B2: a 12 m² 410 patch alone passes its 5 m² minimum, not 406's 16 m²."""
+    lv = np.zeros((20, 20), dtype=np.uint8)
+    lv[5:8, 5:9] = 3  # 3 x 4 m of 410, nothing around it
+    lv[15, 15] = 3  # 1 m² speck: below every minimum
+    out = gen.clean_levels(lv, 1.0, gen.CleanupParams(kernels_m=()))
+    assert (out[5:8, 5:9] == 3).all() and out[15, 15] == 0
+
+
 # --- steep rock ------------------------------------------------------------------------
 
 
