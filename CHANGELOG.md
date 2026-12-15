@@ -6,6 +6,8 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-16
+
 ### Changed
 
 - The install line installs the release marked Latest and no longer picks up pre-releases. To try one, set `MAPGEN_VERSION`, e.g. `0.3.0-rc1`.
@@ -46,6 +48,7 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/MattBixley/mapgen/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/MattBixley/mapgen/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/MattBixley/mapgen/releases/tag/v0.2.0
