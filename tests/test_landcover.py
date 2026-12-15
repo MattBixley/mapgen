@@ -366,3 +366,17 @@ def test_building_mask_picks_buildings_layer(tmp_path: Path) -> None:
         path, layer="buildings"
     )
     assert lc.building_mask(path, grid)[0, 0]
+
+
+def test_landcover_nir_fetches_ahead(area: Area, tmp_path: Path, inputs: dict[str, Path]) -> None:
+    """B3: the pipeline fetches NIR before the water mask; derive_landcover reuses it."""
+    _, rgb = scene()
+    catalog = nir_catalog(tmp_path, area, np.full(rgb.shape[1:], 200, np.uint8))
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    got = lc.landcover_nir(
+        area, ws, inputs["dem"], inputs["dsm"], get=file_get, catalog_url=str(catalog)
+    )
+    assert got == ws.cache("landcover") / "nir.tif" and got.exists()
+    assert lc.landcover_nir(area, ws, inputs["dem"], inputs["dsm"], get=_boom) == got  # cached
+    offline = Workspace("u", cache_root=tmp_path / "cache2")
+    assert lc.landcover_nir(area, offline, inputs["dem"], inputs["dsm"], get=_boom) is None

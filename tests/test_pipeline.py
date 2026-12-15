@@ -201,6 +201,7 @@ def test_landcover_failure_is_logged_and_reported(
     area = area_from_dict(DUNEDIN)
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
     monkeypatch.setattr(pl, "fetch_dem", lambda *a, **k: tmp_path / "dsm.tif")
+    monkeypatch.setattr(pl, "landcover_nir", lambda *a: None)
 
     def bug(*_a: object, **_k: object) -> None:
         raise TypeError("bad argument")
@@ -385,3 +386,58 @@ def test_forest_maps_get_form_lines(tmp_path: Path) -> None:
         Sources(terrain=terrain), load_rules(Path("rules/isom2017.yaml")), 5.0
     )
     assert sorted(f.symbol for f in feats) == ["101", "103"]
+
+
+def test_water_mask_uses_this_builds_nir_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B3: the water mask never reads a nir.tif an earlier build left behind, and
+    landcover's own NIR fetch runs before it, so every build gets the same water."""
+    import numpy as np
+
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    (ws.cache("landcover") / "nir.tif").write_text("stale")
+    seen: list[object] = []
+    monkeypatch.setattr(pl, "ndvi_on_grid", lambda path, t, s: f"ndvi of {Path(path).name}")
+
+    def mask(_grid: object, ndvi: object) -> Any:
+        seen.append(ndvi)
+        return np.zeros((1, 1))
+
+    monkeypatch.setattr(pl, "water_mask", mask)
+    monkeypatch.setattr(pl, "write_water_mask", lambda m, t, path: path)
+
+    class Grid:
+        transform = None
+        returns = np.zeros((1, 1))
+
+    grid: Any = Grid()
+    src = pl.Sources(grid=grid)
+    pl._water(ws, src)  # no landcover in this build: no NDVI, whatever is cached
+    pl._water(ws, src)  # once per build
+    assert seen == [None]
+
+    # With landcover: NIR is fetched first and the water mask built before landcover.
+    nir = tmp_path / "nir.tif"
+    order: list[str] = []
+    monkeypatch.setattr(pl, "fetch_dem", lambda *a, **k: tmp_path / "dsm.tif")
+
+    def fetch_nir(*_a: object) -> Path:
+        order.append("nir")
+        return nir
+
+    monkeypatch.setattr(pl, "landcover_nir", fetch_nir)
+
+    def derive(*_a: object, **kw: Any) -> None:
+        order.append(f"landcover water={kw['water'].name} use_nir={kw['use_nir']}")
+        raise ValueError("stop here")
+
+    monkeypatch.setattr(pl, "derive_landcover", derive)
+    src = pl.Sources(grid=grid, aerial=tmp_path / "aerial.tif")
+    pl._landcover(area_from_dict(DUNEDIN), ws, tmp_path / "dem.tif", src)
+    assert order == ["nir", "landcover water=water.tif use_nir=True"]
+    assert seen[-1] == "ndvi of nir.tif" and src.nir == nir

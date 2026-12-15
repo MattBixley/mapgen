@@ -599,6 +599,45 @@ def _dsm_year(dsm: Path) -> int | None:
         return None
 
 
+def _nir_imagery(
+    area: Area,
+    ws: Workspace,
+    grid: Grid,
+    dsm: Path,
+    *,
+    get: JsonGetter | None = None,
+    catalog_url: str = IMAGERY_CATALOG_URL,
+) -> tuple[FloatArray, list[str]] | None:
+    """``fetch_nir`` for the DSM's survey year; None (with a warning) if unreadable."""
+    try:
+        return fetch_nir(area, ws, grid, get=get, catalog_url=catalog_url, ref_year=_dsm_year(dsm))
+    except (OSError, requests.RequestException, rasterio.errors.RasterioError) as err:
+        log.warning("landcover: NIR imagery unavailable (%s); using RGB", err)
+        return None
+
+
+def landcover_nir(
+    area: Area,
+    ws: Workspace,
+    dem: Path,
+    dsm: Path,
+    *,
+    get: JsonGetter | None = None,
+    catalog_url: str = IMAGERY_CATALOG_URL,
+) -> Path | None:
+    """Fetch the RGBNIR imagery ``derive_landcover`` uses, ahead of it.
+
+    Returns ``landcover/nir.tif`` (on the DEM grid), or None when no RGBNIR
+    survey covers the area or it can't be read. The pipeline calls this before
+    the lidar water mask, so every build's water mask sees the same NDVI, not
+    whatever an earlier build left in the cache (review B3).
+    """
+    with rasterio.open(dem) as src:
+        grid = Grid(src.transform, (src.height, src.width))
+    got = _nir_imagery(area, ws, grid, dsm, get=get, catalog_url=catalog_url)
+    return ws.cache("landcover") / "nir.tif" if got is not None else None
+
+
 def derive_landcover(
     area: Area,
     ws: Workspace,
@@ -631,18 +670,7 @@ def derive_landcover(
     nir: FloatArray | None = None
     source = "RGB excess green (LINZ aerial basemap)"
     if use_nir:
-        try:
-            got = fetch_nir(
-                area,
-                ws,
-                grid,
-                get=nir_getter,
-                catalog_url=nir_catalog_url,
-                ref_year=_dsm_year(dsm),
-            )
-        except (OSError, requests.RequestException, rasterio.errors.RasterioError) as err:
-            log.warning("landcover: NIR imagery unavailable (%s); using RGB", err)
-            got = None
+        got = _nir_imagery(area, ws, grid, dsm, get=nir_getter, catalog_url=nir_catalog_url)
         if got is not None:
             nir = got[0]
             source = "NDVI (" + "; ".join(got[1]) + ")"

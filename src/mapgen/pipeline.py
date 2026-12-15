@@ -58,7 +58,7 @@ from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, 
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.generalise import scaled_cleanup
-from mapgen.terrain.landcover import derive_landcover
+from mapgen.terrain.landcover import derive_landcover, landcover_nir
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
 from mapgen.terrain.lidar_vege import DEFAULT_DENSITY, lidar_greens
@@ -125,6 +125,7 @@ class Sources:
     grid: LidarRasters | None = None  # lidar point grids (density, canopy, DEM, intensity)
     water: Bool2D | None = None  # water mask on the lidar grid
     water_tif: Path | None = None
+    nir: Path | None = None  # landcover/nir.tif fetched in this build (RGBNIR imagery)
     intensity: Path | None = None  # lidar intensity template
     roughness: Path | None = None  # lidar ground roughness template (rock hints)
     skipped: list[str] = field(default_factory=list)  # "<stage> skipped: <reason>", for report.md
@@ -201,7 +202,19 @@ def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
         dsm = fetch_dem(area, ws, kind="dsm")
         if src.aerial is None:
             raise RuntimeError("no aerial imagery")
-        result = derive_landcover(area, ws, dem, dsm, src.aerial, src.lds, water=src.water_tif)
+        # NIR first, so the lidar water mask (which landcover reads) gets its NDVI test.
+        src.nir = landcover_nir(area, ws, dem, dsm)
+        _water(ws, src)
+        result = derive_landcover(
+            area,
+            ws,
+            dem,
+            dsm,
+            src.aerial,
+            src.lds,
+            use_nir=src.nir is not None,
+            water=src.water_tif,
+        )
     except Exception as err:  # the map builds without landcover; the report says why
         reason = f"landcover skipped: {type(err).__name__}: {err}"
         if isinstance(err, EXPECTED_LANDCOVER_ERRORS):
@@ -378,6 +391,7 @@ def fetch_all(
         # No vegetation template: a bare DEM has no canopy returns.
     if dem is not None:  # after lidar, so landcover can use the lidar water mask
         _landcover(darea, ws, dem, src)
+    _water(ws, src)  # no-op if landcover made it; else without NDVI
     if lidar_terrain or dem is not None:
         src.terrain = read_terrain(outputs, darea, ws)
     return src
@@ -394,13 +408,25 @@ def _lidar_grid(points: Path, ws: Workspace, src: Sources) -> None:
         src.skipped.append(reason)
         return
     src.grid = grid
-    nir = ws.cache("landcover") / "nir.tif"  # from an earlier build's landcover, if any
-    ndvi = ndvi_on_grid(nir, grid.transform, grid.returns.shape) if nir.exists() else None
-    src.water = water_mask(grid, ndvi)
-    src.water_tif = write_water_mask(src.water, grid.transform, ws.cache("terrain") / "water.tif")
     src.intensity = write_intensity_template(grid, ws.cache("terrain") / "intensity.tif")
     src.roughness = write_roughness_template(grid, ws.cache("terrain") / "roughness.tif")
-    log.info("lidar grid: %.1f returns/m2, water %d cells", grid.density, int(src.water.sum()))
+    log.info("lidar grid: %.1f returns/m2", grid.density)
+
+
+def _water(ws: Workspace, src: Sources) -> None:
+    """The lidar water mask, once per build, after this build's NIR fetch.
+
+    It uses the NDVI test only with ``src.nir`` (fetched in this build), never a
+    nir.tif an earlier build left behind, so the first build, a ``--refresh``
+    and a plain rebuild of the same area all get the same water (review B3).
+    """
+    if src.grid is None or src.water is not None:
+        return
+    grid = src.grid
+    ndvi = ndvi_on_grid(src.nir, grid.transform, grid.returns.shape) if src.nir else None
+    src.water = water_mask(grid, ndvi)
+    src.water_tif = write_water_mask(src.water, grid.transform, ws.cache("terrain") / "water.tif")
+    log.info("lidar water mask: %d cells (NDVI: %s)", int(src.water.sum()), ndvi is not None)
 
 
 def _explode(features: list[MapFeature]) -> list[MapFeature]:
@@ -587,11 +613,10 @@ def build(
     if src.grid is not None and area.vegetation_source == "lidar":
         # Lidar undergrowth density on a 1 m grid (Trier NDVD); pullauta's
         # undergrowth uses 18 m cells, too coarse for 1:4000.
-        nir = ws.cache("landcover") / "nir.tif"
         greens = lidar_greens(
             src.grid,
             landcover=src.landcover_tif,
-            nir=nir if nir.exists() else None,
+            nir=src.nir,
             water=src.water,
             params=replace(DEFAULT_DENSITY, ndvd_thresholds=area.standard.ndvd_thresholds),
             cleanup=scaled_cleanup(area.green_smoothing),
