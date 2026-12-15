@@ -16,6 +16,30 @@ rules:
   - {source: lds, layer: property, symbol: null}
   - {source: lds, layer: facilities, symbol: null}
   - {source: lds, layer: reserves, symbol: null}
+  - {source: lds, layer: crown_land, symbol: null}
+  # Topo50 (1:50k, position about ±22 m) is far too coarse for 1:4000: these
+  # layers are drawn on forest maps only (rules/isom2017.yaml).
+  - {source: lds, layer: streams, symbol: null}
+  - {source: lds, layer: river_areas, symbol: null}
+  - {source: lds, layer: lakes, symbol: null}
+  - {source: lds, layer: ponds, symbol: null}
+  - {source: lds, layer: drains, symbol: null}
+  - {source: lds, layer: water_races, symbol: null}
+  - {source: lds, layer: swamps, symbol: null}
+  - {source: lds, layer: springs, symbol: null}
+  - {source: lds, layer: waterfall_points, symbol: null}
+  - {source: lds, layer: waterfall_lines, symbol: null}
+  - {source: lds, layer: waterfall_edges, symbol: null}
+  - {source: lds, layer: dams, symbol: null}
+  - {source: lds, layer: weirs, symbol: null}
+  - {source: lds, layer: fords, symbol: null}
+  - {source: lds, layer: tracks, symbol: null}
+  - {source: lds, layer: fences, symbol: null}
+  - {source: lds, layer: powerlines, symbol: null}
+  - {source: lds, layer: pylons, symbol: null}
+  - {source: lds, layer: tailings, symbol: null}
+  - {source: lds, layer: shafts, symbol: null}
+  - {source: lds, layer: mines, symbol: null}
 
   # ------------------------------------- council open data (config/council/*.yaml)
   # Each council config maps its own values to common classes (column cls);
