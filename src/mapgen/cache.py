@@ -1,17 +1,18 @@
 """On-disk cache layout and a safe HTTP download helper.
 
-Layout:  <root>/<area name>/<kind>/...   e.g. data/cache/otago-campus/lidar/x.laz
+Layout:  <root>/<area name>/<kind>/...   e.g. data/cache/otago-campus/lidar/tiles/<dataset>/x.laz
 Outputs: <output root>/<area name>/      e.g. output/otago-campus/map.omap
 """
 
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
 import logging
 import os
 import shutil
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ import requests
 USER_AGENT = "mapgen/0.1 (+https://github.com/MattBixley/mapgen)"
 TIMEOUT_S = 60
 MANIFEST = "manifest.json"
+MAX_PAGES = 200  # paged downloads: far more than any area needs; stops a runaway loop
 
 log = logging.getLogger(__name__)
 
@@ -159,3 +161,42 @@ def env_key(name: str) -> str:
     if not value:
         raise RuntimeError(f"{name} is not set: add it to .env (see PLAN.md section 3)")
     return value
+
+
+Page = list[dict[str, Any]]
+
+
+def fetch_pages(
+    get_page: Callable[[int], tuple[Page, bool]], what: str, max_pages: int = MAX_PAGES
+) -> Page:
+    """Every feature from ``get_page(offset) -> (features, more)``, page by page.
+
+    Guards against servers that ignore the offset (pre-10.3 ArcGIS, hosted
+    views without pagination, a WFS without startIndex): they return the same
+    page with "more" set forever. A repeated page, or ``max_pages`` pages, ends
+    the loop with a warning instead of growing the list until memory runs out.
+    """
+    features: Page = []
+    previous = ""
+    for _ in range(max_pages):
+        page, more = get_page(len(features))
+        key = hashlib.sha256(json.dumps(page, sort_keys=True).encode()).hexdigest()
+        if page and key == previous:
+            log.warning(
+                "%s: server ignored the paging offset (same page twice); "
+                "kept %d features, the layer may be incomplete",
+                what,
+                len(features),
+            )
+            return features
+        features += page
+        if not more or not page:
+            return features
+        previous = key
+    log.warning(
+        "%s: stopped after %d pages (%d features); the layer may be incomplete",
+        what,
+        max_pages,
+        len(features),
+    )
+    return features

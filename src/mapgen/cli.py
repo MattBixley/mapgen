@@ -13,7 +13,7 @@ from mapgen.tools import locate_all
 
 AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
 REFRESH_HELP = (
-    "Refetch every source, ignoring the cache (lidar tiles already downloaded are kept). "
+    "Refetch every source, ignoring the cache (lidar tiles included). "
     "Caches are also refetched by themselves when the area's extent or settings change."
 )
 
@@ -134,22 +134,36 @@ def calibrate(
     tolerance: float = typer.Option(2.0, help="Line match tolerance in metres."),
     classes: Path | None = typer.Option(None, help="Symbol class YAML (default: built in)."),
     out: Path | None = typer.Option(None, help="Report path [output/<area>/calibration.md]."),
+    crs: str | None = typer.Option(
+        None, help="CRS of an OCAD file without georeferencing, e.g. EPSG:2193."
+    ),
 ) -> None:
-    """Score output/<area>/<area>.omap against a reference map; write a markdown + JSON report."""
+    """Score output/<area>/<area>.omap against a reference map; write a markdown + JSON report.
+
+    Only cells inside the area's printed frame are scored (the bbox when the
+    area has no declination to place the frame).
+    """
     from mapgen.area import load_area
     from mapgen.calibrate import load_classes, read_map, score
     from mapgen.calibrate.report import write_report
     from mapgen.calibrate.score import overlap
+    from mapgen.omap.georef import georef_for_area
+    from mapgen.omap.surround import frame_polygon
 
     a = load_area(area)
     built_paths = built or [Path("output") / a.name / f"{a.name}.omap"]
     config = load_classes(classes)
-    ref = read_map(reference)
+    ref = read_map(reference, crs=crs)
+    try:
+        frame = frame_polygon(a, georef_for_area(a))
+    except ValueError as err:
+        typer.echo(f"scoring the area bbox, not the printed frame: {err}")
+        frame = None
     results = []
     for path in built_paths:
-        bld = read_map(path)
+        bld = read_map(path, crs=crs)
         both = overlap(ref, bld)
-        minx, miny, maxx, maxy = a.bbox
+        minx, miny, maxx, maxy = frame.bounds if frame is not None else a.bbox
         region = both and (
             max(both[0], minx),
             max(both[1], miny),
@@ -158,7 +172,7 @@ def calibrate(
         )
         if not region or region[0] >= region[2] or region[1] >= region[3]:
             raise typer.BadParameter(f"{path} and {reference} do not overlap inside {a.name}")
-        s = score(bld, ref, region, cell=cell, tolerance_m=tolerance, classes=config)
+        s = score(bld, ref, region, cell=cell, tolerance_m=tolerance, classes=config, within=frame)
         results.append(s)
         typer.echo(
             f"{path}: accuracy {s.accuracy:.3f}  kappa {s.kappa:.3f}  area kappa {s.area_kappa:.3f}"
@@ -181,11 +195,12 @@ def doctor() -> None:
     statuses = locate_all()
     for status in statuses:
         mark = "ok     " if status.found else "MISSING"
-        where = (
-            f"{status.path} ({status.source})"
-            if status.found
-            else (f"set {status.spec.env_var} in .env")
-        )
+        if status.found:
+            where = f"{status.path} ({status.source})"
+        elif status.configured:
+            where = f"{status.spec.env_var} points to a missing path: {status.configured}"
+        else:
+            where = f"set {status.spec.env_var} in .env"
         typer.echo(f"{mark} {status.spec.name:<16} {where}")
         typer.echo(f"        {status.spec.purpose}")
     if not all(s.found for s in statuses):

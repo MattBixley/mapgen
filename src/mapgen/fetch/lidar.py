@@ -8,7 +8,8 @@ OpenTopography serves LINZ point clouds from a public bucket, no key needed:
    replaced by the empty stub used when the catalogue is unreachable.
 2. ``<NAME>_TileIndex.zip`` (a zipped shapefile, EPSG:2193) lists every tile
    with its bounds, ``file_name`` and download ``URL``.
-3. The tiles that touch the buffered bbox are downloaded into the lidar cache.
+3. The tiles that touch the buffered bbox are downloaded into the lidar cache,
+   one folder per dataset (lidar/tiles/<dataset>/).
 
 Dataset metadata (name, DOI, temporal coverage, citation) is saved as JSON
 next to the tiles, for the map's credits.
@@ -40,6 +41,7 @@ CATALOG_URL = "https://portal.opentopography.org/API/otCatalog"
 BULK_URL = "https://opentopography.s3.sdsc.edu/pc-bulk"
 LICENCE = "CC BY 4.0"
 METADATA_FILE = "dataset.json"
+TILES_DIR = "tiles"  # tiles go in lidar/tiles/<dataset>/: names repeat across surveys
 
 
 @dataclass(frozen=True)
@@ -185,6 +187,11 @@ def resolve_dataset(
         catalog = query_catalog(area.bbox_wgs84(buffered=True), http=http, sleep=sleep)
     except RuntimeError as err:
         if not wanted:
+            # Offline rebuild of an area that names no dataset: the dataset
+            # chosen last time (with its tiles cached) is still the best guess.
+            if cached is not None and _good_metadata(cached):
+                log.warning("lidar: %s; using cached dataset %s", err, cached["dataset"])
+                return cached
             raise
         log.warning("lidar: %s; using dataset %s without catalogue metadata", err, wanted)
         catalog = []
@@ -202,6 +209,36 @@ def select_tiles(index: gpd.GeoDataFrame, bbox: tuple[float, float, float, float
     return sorted(str(u) for u in hits["URL"])
 
 
+def _migrate_flat_tiles(
+    folder: Path, tile_dir: Path, cached: dict[str, Any] | None, urls: list[str]
+) -> None:
+    """Move tiles from the old flat cache (lidar/<file>.laz) into tile_dir.
+
+    LINZ tile names hold only sheet, year and tile, so two surveys can share a
+    name: a flat tile is moved only when the cached metadata says it was
+    downloaded for this same dataset. Flat tiles that can't be attributed are
+    deleted; they would never be used again.
+    """
+    flat = sorted(folder.glob("*.laz"))
+    if not flat:
+        return
+    tile_dir.mkdir(parents=True, exist_ok=True)
+    ours = set()
+    if cached is not None and cached.get("dataset") == tile_dir.name:
+        ours = {str(t) for t in cached.get("tiles", [])}
+    wanted = {u.rsplit("/", 1)[-1] for u in urls}
+    moved = 0
+    for tile in flat:
+        if tile.name in ours and tile.name in wanted and not (tile_dir / tile.name).exists():
+            tile.replace(tile_dir / tile.name)
+            moved += 1
+        else:
+            tile.unlink()
+    log.info(
+        "lidar: moved %d cached tiles to %s, dropped %d", moved, tile_dir.name, len(flat) - moved
+    )
+
+
 def fetch_lidar(
     area: Area,
     ws: Workspace,
@@ -212,8 +249,11 @@ def fetch_lidar(
 ) -> LidarFetch:
     """Download the lidar tiles covering area.buffered_bbox (cached).
 
-    ``force`` asks the catalogue again and re-downloads the tile index; tiles
-    already downloaded are kept (a tile's content never changes for its name).
+    Tiles are cached per dataset (lidar/tiles/<dataset>/), because LINZ tile
+    names hold only sheet, year and tile: two surveys of the same year over
+    the same sheet share names. ``force`` asks the catalogue again and
+    re-downloads the tile index; tiles already downloaded for this dataset are
+    kept (``mapgen build --refresh`` empties the whole lidar cache instead).
     """
     client = http or session()
     folder = ws.cache("lidar")
@@ -222,7 +262,8 @@ def fetch_lidar(
     if area.lidar.source != "opentopography":
         raise ValueError(f"lidar source {area.lidar.source!r} is not supported")
 
-    meta = resolve_dataset(area, _read_metadata(meta_path), http=client, refresh=force, sleep=sleep)
+    cached = _read_metadata(meta_path)
+    meta = resolve_dataset(area, cached, http=client, refresh=force, sleep=sleep)
     name = str(meta["dataset"])
 
     index_zip = download(
@@ -239,7 +280,9 @@ def fetch_lidar(
     if not urls:
         raise LookupError(f"{name}: no tiles intersect the area bbox")
 
-    tiles = [download(url, folder / url.rsplit("/", 1)[-1], http=client) for url in urls]
+    tile_dir = folder / TILES_DIR / name
+    _migrate_flat_tiles(folder, tile_dir, cached, urls)
+    tiles = [download(url, tile_dir / url.rsplit("/", 1)[-1], http=client) for url in urls]
     meta = {**meta, "tiles": [t.name for t in tiles]}
     atomic_write_json(meta_path, meta, indent=2)
     return LidarFetch(tiles=tiles, dataset=name, metadata=meta_path)

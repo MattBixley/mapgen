@@ -51,7 +51,10 @@ TILE_MATRIX_SET = "NZTM2000Quad"
 BASE = "https://basemaps.linz.govt.nz/v1/tiles"
 CAPS_URL = BASE + "/{layer}/{tms}/WMTSCapabilities.xml"
 TILE_URL = BASE + "/{layer}/{tms}/{z}/{col}/{row}.jpeg"
-TARGET_RES_M = 0.3
+TARGET_RES_M = 0.3  # aerial resolution at sprint scale (1:4000)
+MAX_RES_M = 1.0  # coarsest aerial: landcover averages it onto a 1 m grid
+RES_PER_SCALE = 1 / 13000  # metres per pixel per unit of scale: 0.3 m at 1:4000
+MAX_PIXELS = 150_000_000  # one template band; RGB aerial ~450 MB in memory
 WORKERS = 4
 EPS = 1e-6  # pixels: absorbs float error so exact edges don't add a pixel
 PIXEL_SIZE_M = 0.00028  # OGC standardized rendering pixel: metres per pixel per scale
@@ -107,6 +110,20 @@ def parse_tile_matrices(xml: bytes, tms: str = TILE_MATRIX_SET) -> list[TileMatr
             )
         return matrices
     raise ValueError(f"tile matrix set {tms} not found in capabilities")
+
+
+def aerial_resolution(scale: int) -> float:
+    """Target aerial resolution for a map scale: about 0.3 m at 1:4000, 0.8 m
+    at 1:10000 and 1 m (the cap) at 1:15000. A forest map doesn't need sprint
+    pixels, and at 0.3 m an A2 forest extent is a 3 GB mosaic."""
+    return min(max(TARGET_RES_M, scale * RES_PER_SCALE), MAX_RES_M)
+
+
+def capped_resolution(res: float, bbox: tuple[float, float, float, float]) -> float:
+    """res, coarsened so a raster over bbox has at most MAX_PIXELS pixels."""
+    minx, miny, maxx, maxy = bbox
+    pixels = (maxx - minx) * (maxy - miny) / res**2
+    return res if pixels <= MAX_PIXELS else math.sqrt((maxx - minx) * (maxy - miny) / MAX_PIXELS)
 
 
 def choose_matrix(matrices: list[TileMatrix], target_res: float = TARGET_RES_M) -> TileMatrix:
@@ -200,8 +217,16 @@ def fetch_aerial(
         return out
     client = http or session()
     key = _basemaps_key()
-    tm = choose_matrix(_load_matrices(folder, client, key, sleep), target_res)
+    matrices = _load_matrices(folder, client, key, sleep)
+    tm = choose_matrix(matrices, target_res)
     cols, rows = tile_range(tm, area.buffered_bbox)
+    # The whole tile mosaic is held in memory: coarser zooms until it fits.
+    while len(cols) * len(rows) * tm.tile_size**2 > MAX_PIXELS:
+        coarser = [m for m in matrices if m.resolution > tm.resolution * 1.05]
+        if not coarser:
+            break
+        tm = min(coarser, key=lambda m: m.resolution)
+        cols, rows = tile_range(tm, area.buffered_bbox)
     size = tm.tile_size
     mosaic = np.zeros((3, len(rows) * size, len(cols) * size), dtype=np.uint8)
     jobs = [(c, r) for r in rows for c in cols]

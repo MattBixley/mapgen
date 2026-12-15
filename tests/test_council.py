@@ -381,13 +381,78 @@ def test_fetch_councils_skips_a_failing_config(tmp_path: Path) -> None:
     bad = Council("bad", "credit B", (CouncilLayer("t", "https://h/1", kind="tree"),))
     ws = Workspace("t", tmp_path / "c", tmp_path / "o")
     http = _Http([{"error": {"code": 500}}, {"features": [_feature(0)]}])
-    out, credits = fetch_councils(AREA, ws, [bad, good], http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    out, credits, skipped = fetch_councils(AREA, ws, [bad, good], http=http, sleep=lambda s: None)  # type: ignore[arg-type]
     assert out is not None and list(gpd.list_layers(out)["name"]) == ["good_t"]
     assert credits == ["credit G"]
+    # The failure reaches report.md through Sources.skipped, not just the log.
+    assert len(skipped) == 1 and skipped[0].startswith("council data (bad) skipped:")
     ws2 = Workspace("u", tmp_path / "c2", tmp_path / "o2")
     http = _Http([{"error": {"code": 500}}])
-    out, credits = fetch_councils(AREA, ws2, [bad], http=http, sleep=lambda s: None)  # type: ignore[arg-type]
-    assert out is None and credits == []
+    out, credits, skipped = fetch_councils(AREA, ws2, [bad], http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    assert out is None and credits == [] and len(skipped) == 1
+
+
+def test_paging_stops_when_server_ignores_the_offset(tmp_path: Path) -> None:
+    """A server that ignores resultOffset returns page 1 with the "more" flag
+    forever; the fetch must stop at the repeated page, not loop."""
+    page = {"features": [_feature(0), _feature(1)], "exceededTransferLimit": True}
+
+    class _Stuck(_Http):
+        def request(self, method: str, url: str, **kw: Any) -> _Resp:
+            self.params.append(kw.get("params") or {})
+            assert len(self.params) < 10, "paging did not stop"
+            return _Resp(page)
+
+    http = _Stuck([])
+    council = Council("x", "c", (CouncilLayer("trees", "https://h/0", kind="tree"),))
+    ws = Workspace("t", tmp_path / "c", tmp_path / "o")
+    out = fetch_council(AREA, ws, council, http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    assert len(http.params) == 2
+    assert len(gpd.read_file(out, layer="x_trees")) == 2
+
+
+def test_paging_is_capped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import mapgen.fetch.council as council_mod
+
+    monkeypatch.setattr(council_mod, "MAX_PAGES", 3)
+    pages = [{"features": [_feature(i)], "exceededTransferLimit": True} for i in range(5)]
+    http = _Http(pages)
+    council = Council("x", "c", (CouncilLayer("trees", "https://h/0", kind="tree"),))
+    ws = Workspace("t", tmp_path / "c", tmp_path / "o")
+    out = fetch_council(AREA, ws, council, http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    assert len(http.params) == 3 and len(gpd.read_file(out, layer="x_trees")) == 3
+
+
+def test_query_edits_refetch_the_layer(tmp_path: Path) -> None:
+    """Editing a layer's where/fields/url/typename must not reuse the cached
+    GeoJSON fetched with the old query."""
+    ws = Workspace("t", tmp_path / "c", tmp_path / "o")
+    old = CouncilLayer("trees", "https://h/0", ("A",), kind="tree")
+    new = CouncilLayer("trees", "https://h/0", ("A", "HEIGHT"), where="X=1", kind="tree")
+    page = {"features": [_feature(0)]}
+    http = _Http([page, page])
+    fetch_council(AREA, ws, Council("x", "c", (old,)), http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    fetch_council(AREA, ws, Council("x", "c", (old,)), http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    assert len(http.params) == 1  # unchanged query: cached
+    fetch_council(AREA, ws, Council("x", "c", (new,)), http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    assert len(http.params) == 2
+    assert http.params[1]["where"] == "X=1" and http.params[1]["outFields"] == "A,HEIGHT"
+    cached = sorted(p.name for p in (tmp_path / "c" / "t" / "council").glob("*.geojson"))
+    assert len(cached) == 1  # the old query's file is gone
+
+
+def test_wfs_layer_pages(tmp_path: Path) -> None:
+    layer = CouncilLayer("notable", "https://h/ows", typename="g:n", kind="notable_tree")
+    http = _Http(
+        [
+            {"features": [_feature(0), _feature(1)], "numberMatched": 3},
+            {"features": [_feature(2)], "numberMatched": 3},
+        ]
+    )
+    ws = Workspace("t", tmp_path / "c", tmp_path / "o")
+    out = fetch_council(AREA, ws, Council("x", "c", (layer,)), http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    assert len(gpd.read_file(out, layer="x_notable")) == 3
+    assert [q["startIndex"] for q in http.params] == ["0", "2"]
 
 
 def test_load_council_new_options_and_errors(tmp_path: Path) -> None:

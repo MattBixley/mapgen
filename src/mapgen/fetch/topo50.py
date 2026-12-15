@@ -79,14 +79,15 @@ def export_topo50(
     out = ws.output / "topo50"
     out.mkdir(parents=True, exist_ok=True)
     gpkg = out / "topo50.gpkg"
-    for old in out.iterdir():  # a re-run replaces the previous export
-        if old.suffix in (".gpkg", ".shp", ".shx", ".dbf", ".prj", ".cpg"):
-            old.unlink()
 
+    # Fetch first: a network failure must leave the previous export in place.
     with ThreadPoolExecutor(workers) as pool:
         results = dict(
             zip(layers, pool.map(lambda i: fetch(i, bbox), layers.values()), strict=True)
         )
+    for old in out.iterdir():  # a re-run replaces the previous export
+        if old.suffix in (".gpkg", ".shp", ".shx", ".dbf", ".prj", ".cpg"):
+            old.unlink()
 
     counts: dict[str, int] = {}
     for name, feats in results.items():

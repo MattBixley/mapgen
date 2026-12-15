@@ -183,8 +183,46 @@ def test_retry_after_and_runtime_error_remark(tmp_path: Path) -> None:
 
     http = FakeSession(handler)
     osm.fetch_osm(AREA, Workspace("t", cache_root=tmp_path), http=http, sleep=sleeps.append)
-    assert sleeps == [7.0]
+    # Overpass endpoints get one attempt each: no point waiting for Retry-After
+    # when no retry follows, so the next endpoint is tried at once.
+    assert sleeps == []
     assert http.calls[-1] == osm.ENDPOINTS[1]
+
+
+def test_retry_after_only_waits_before_another_attempt() -> None:
+    sleeps: list[float] = []
+    http = FakeSession(lambda _m, _u, _k: (429, b"", {"Retry-After": "30"}))
+    with pytest.raises(RuntimeError, match="HTTP 429"):
+        osm.request_with_retry(
+            http, "GET", "https://x/", what="thing", retries=2, sleep=sleeps.append
+        )
+    assert sleeps == [30.0, 30.0]  # two retries, no wait after the last attempt
+    assert len(http.calls) == 3
+
+
+def test_spiky_closed_way_keeps_only_its_polygon() -> None:
+    # A closed ring with a spike out and back: make_valid gives Polygon + LineString.
+    pts = [
+        (170.0, -45.0),
+        (170.001, -45.0),
+        (170.002, -45.0),
+        (170.001, -45.0),
+        (170.001, -45.001),
+        (170.0, -45.001),
+        (170.0, -45.0),
+    ]
+    element = {
+        "type": "way",
+        "nodes": [1, 2, 3, 2, 4, 5, 1],
+        "tags": {"landuse": "grass"},
+        "geometry": [{"lon": x, "lat": y} for x, y in pts],
+    }
+    got = osm.element_geometry(element)
+    assert got is not None
+    layer, shape = got
+    assert layer == "polygons"
+    assert shape.geom_type in ("Polygon", "MultiPolygon")
+    assert shape.area > 0
 
 
 def test_all_endpoints_fail(tmp_path: Path) -> None:

@@ -65,7 +65,8 @@ Everything is fetched for the whole printed frame (turned to magnetic north)
 plus `buffer_m`, so the frame corners get real data. Each cache folder records
 the extent and settings it was made for (`manifest.json`) and is refetched when
 they change, for example after the area is redrawn. `mapgen build --refresh`
-refetches everything (lidar tiles already downloaded are kept). Sources that
+refetches everything, lidar tiles included. Lidar tiles are cached per dataset
+(`lidar/tiles/<dataset>/`), so they survive a redrawn area. Sources that
 could not be used (no DSM, a council server down) are listed at the top of
 `report.md`.
 

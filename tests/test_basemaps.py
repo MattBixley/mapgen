@@ -137,3 +137,24 @@ def test_server_error_does_not_leak_key(tmp_path: Path) -> None:
             AREA, Workspace("t", cache_root=tmp_path), http=Down(), sleep=lambda _s: None
         )
     assert KEY not in str(err.value)
+
+
+def test_aerial_resolution_scales_with_the_map() -> None:
+    assert basemaps.aerial_resolution(4000) == pytest.approx(0.31, abs=0.01)
+    assert basemaps.aerial_resolution(3000) == basemaps.TARGET_RES_M
+    assert basemaps.aerial_resolution(10000) == pytest.approx(0.77, abs=0.01)
+    assert basemaps.aerial_resolution(15000) == basemaps.MAX_RES_M
+    # Capped by pixel count: a 10 x 10 km extent at 0.3 m is 1.1 G pixels.
+    big = (0.0, 0.0, 10_000.0, 10_000.0)
+    res = basemaps.capped_resolution(0.3, big)
+    assert 100e6 < (10_000 / res) ** 2 <= basemaps.MAX_PIXELS * 1.0001
+    assert basemaps.capped_resolution(0.3, (0.0, 0.0, 100.0, 100.0)) == 0.3
+
+
+def test_fetch_aerial_caps_the_mosaic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Zoom 1 needs 3 tiles (196608 px); with room for 2 tiles, zoom 0 is used.
+    monkeypatch.setattr(basemaps, "MAX_PIXELS", 2 * 256 * 256)
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    out = basemaps.fetch_aerial(AREA, ws, target_res=5.0, http=FakeSession(), sleep=lambda _s: None)
+    with rasterio.open(out) as src:
+        assert src.res == pytest.approx((10.0, 10.0))

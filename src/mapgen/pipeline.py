@@ -44,11 +44,11 @@ from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
 from mapgen.features.symbols import ground_m
-from mapgen.fetch.basemaps import TARGET_RES_M, fetch_aerial
+from mapgen.fetch.basemaps import aerial_resolution, capped_resolution, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
 from mapgen.fetch.lds import fetch_lds
-from mapgen.fetch.lidar import METADATA_FILE, fetch_lidar
+from mapgen.fetch.lidar import METADATA_FILE, TILES_DIR, fetch_lidar
 from mapgen.fetch.osm import fetch_osm
 from mapgen.omap.georef import Georef, georef_for_area
 from mapgen.omap.surround import build_surround, frame_polygon
@@ -189,6 +189,16 @@ EXPECTED_LANDCOVER_ERRORS: tuple[type[BaseException], ...] = (
 )
 
 
+# Failures that mean "no DEM this build": no survey covers the area (RuntimeError),
+# or the network or an S3 COG read failed. Lidar terrain doesn't need the DEM.
+EXPECTED_DEM_ERRORS: tuple[type[BaseException], ...] = (
+    RuntimeError,
+    OSError,
+    requests.RequestException,
+    RasterioError,
+)
+
+
 def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
     """Trees, vegetation, grass and paved candidates from lidar heights + imagery.
 
@@ -279,8 +289,8 @@ def fetch_all(
     """Download every source and run the terrain stage (lidar, or the DEM without it).
 
     Everything covers the printed frame plus buffer (mapgen.extent), so the
-    area needs its declination. ``refresh`` refetches every source (lidar tiles
-    already downloaded are kept: a tile never changes for its name).
+    area needs its declination. ``refresh`` refetches every source, lidar
+    tiles included.
     """
     g = georef if georef is not None else georef_for_area(area)
     darea = data_area(area, g)
@@ -308,8 +318,9 @@ def fetch_all(
         try:
             councils = [load_council(name) for name in area.councils]
             # council.gpkg is rebuilt from the cached layers; failed configs are skipped.
-            src.council, credits = fetch_councils(darea, ws, councils)
+            src.council, credits, skipped = fetch_councils(darea, ws, councils)
             src.credits += credits
+            src.skipped += skipped
         except Exception as err:  # council servers come and go; the map still builds
             reason = f"council data ({', '.join(area.councils)}) skipped: {err}"
             log.warning("%s", reason)
@@ -317,9 +328,10 @@ def fetch_all(
 
     log.info("fetch: LINZ aerial imagery")
     # Tiles are keyed by zoom/col/row and the tile matrices never change: keep them.
-    basemaps = {**base, "target_res": TARGET_RES_M}
+    target_res = aerial_resolution(area.scale)  # coarser for forest scales
+    basemaps = {**base, "target_res": target_res}
     ws.cache_for("basemaps", basemaps, refresh=refresh, keep=("tiles", "*.json"))
-    src.aerial = fetch_aerial(darea, ws)
+    src.aerial = fetch_aerial(darea, ws, target_res=target_res)
     src.credits.append("Buildings, imagery: Toitū Te Whenua LINZ (CC BY 4.0)")
 
     log.info("fetch: LINZ 1 m DEM + hillshade")
@@ -328,7 +340,7 @@ def fetch_all(
     ws.cache_for("landcover", base, refresh=refresh)
     try:
         dem: Path | None = fetch_dem(darea, ws)
-    except RuntimeError as err:
+    except EXPECTED_DEM_ERRORS as err:
         # Lidar terrain doesn't need the DEM: only its templates and landcover are lost.
         effect = "no hillshade or landcover" if lidar_terrain else "no contours or cliffs"
         log.warning("no 1 m elevation for %s (%s): map has %s", area.name, err, effect)
@@ -347,8 +359,10 @@ def fetch_all(
             "lidar",
             lidar_stamp,
             refresh=refresh,
-            keep=("*_TileIndex.zip", METADATA_FILE),
-            keep_on_refresh=("*.laz", "*.las"),
+            # Tiles live per dataset (lidar/tiles/<dataset>/), so they survive
+            # extent and dataset changes; --refresh refetches them. Flat *.laz
+            # from older caches are kept until fetch_lidar migrates them.
+            keep=("*_TileIndex.zip", METADATA_FILE, TILES_DIR, "*.laz"),
         )
         got = fetch_lidar(darea, ws)
         src.credits.insert(0, _lidar_credit(got.metadata))
@@ -625,7 +639,10 @@ def build(
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
 
     extent = src.extent if src.extent is not None else data_area(area, georef).buffered_bbox
-    src.property = property_template(src.lds, extent, ws.cache("lds") / "property.tif")
+    property_res = capped_resolution(max(0.5, aerial_resolution(area.scale)), extent)
+    src.property = property_template(
+        src.lds, extent, ws.cache("lds") / "property.tif", property_res
+    )
     notes = access_notes(src.lds, frame)
     out = ws.output
     templates = [

@@ -162,7 +162,8 @@ def request_with_retry(
             if resp.status_code not in RETRY_STATUS:
                 break
             retry_after = resp.headers.get("Retry-After", "")
-            if retry_after.isdigit():
+            # Only worth waiting when another attempt follows.
+            if retry_after.isdigit() and attempt < retries:
                 # Capped: a server asking for an hour must not stall the build that long.
                 sleep(min(float(retry_after), MAX_RETRY_AFTER_S))
                 continue
@@ -254,6 +255,22 @@ def _coords(geometry: Sequence[Mapping[str, float] | None]) -> list[tuple[float,
     return [(g["lon"], g["lat"]) for g in geometry if g]
 
 
+def _valid_polygon(polygon: Polygon) -> shapely.Geometry | None:
+    """A valid polygonal geometry: make_valid can return a GeometryCollection
+    (a ring with a spike gives Polygon + LineString), which must not reach the
+    polygons layer. Only the polygon parts are kept; None when there are none."""
+    if polygon.is_valid:
+        return polygon
+    parts = [
+        p
+        for p in shapely.get_parts(shapely.make_valid(polygon))
+        if isinstance(p, Polygon) and not p.is_empty  # get_parts flattens multis
+    ]
+    if not parts:
+        return None
+    return parts[0] if len(parts) == 1 else unary_union(parts)
+
+
 def _multipolygon(element: Mapping[str, Any]) -> shapely.Geometry | None:
     rings: dict[str, list[LineString]] = {"outer": [], "inner": []}
     for member in element.get("members", []):
@@ -289,10 +306,8 @@ def element_geometry(element: Mapping[str, Any]) -> tuple[str, shapely.Geometry]
         nodes = element.get("nodes") or []
         closed = (nodes[0] == nodes[-1]) if len(nodes) > 1 else coords[0] == coords[-1]
         if closed and len(coords) >= 4 and is_area(tags):
-            polygon = Polygon(coords)
-            if not polygon.is_valid:
-                polygon = shapely.make_valid(polygon)
-            return "polygons", polygon
+            polygon = _valid_polygon(Polygon(coords))
+            return ("polygons", polygon) if polygon is not None else None
         if not tags:
             return None  # untagged ways only matter as relation members
         return "lines", LineString(coords)
