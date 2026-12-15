@@ -1,16 +1,17 @@
 [project]
 name = "mapgen"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Generate draft orienteering maps (OpenOrienteering Mapper .omap) from NZ lidar, LINZ and OpenStreetMap data"
 readme = "README.md"
 license = "GPL-3.0-or-later"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "CREDITS.md"]  # CREDITS.md: third-party attributions
 requires-python = ">=3.12"
 dependencies = [
     "ezdxf>=1.4.5",
     "geopandas>=1.2.1",
     "lxml>=6.2.1",
     "numpy>=2.5.5",
+    "platformdirs>=4.14.9",
     "pyproj>=3.8.0",
     "python-dotenv>=1.0",  # API keys and tool paths from .env
     "pyyaml>=6.0.4",
@@ -37,8 +38,16 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+# The version comes from the git tag: v0.2.0 builds mapgen 0.2.0.
+source = "vcs"
+
+[tool.hatch.version.raw-options]
+# Plain X.Y.devN+gHASH between tags, so local builds never look like a release.
+local_scheme = "no-local-version"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mapgen"]
@@ -61,7 +70,8 @@ files = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=mapgen --cov-report=term-missing --cov-fail-under=80"
+addopts = "-m 'not network' --cov=mapgen --cov-report=term-missing --cov-fail-under=80"
+markers = ["network: calls a live web service (excluded by default; run with -m network)"]
 
 [[tool.mypy.overrides]]
 # Geospatial libraries without bundled type stubs.

@@ -25,7 +25,6 @@ from typing import Any
 import numpy as np
 import rasterio
 import requests
-from dotenv import load_dotenv
 from lxml import etree
 from pyproj import CRS
 from rasterio.errors import NotGeoreferencedWarning
@@ -38,10 +37,10 @@ from mapgen.cache import (
     atomic_write_bytes,
     atomic_write_json,
     atomic_write_text,
-    env_key,
     session,
 )
 from mapgen.fetch.osm import Sleep, request_with_retry
+from mapgen.settings import require_key
 
 log = logging.getLogger(__name__)
 
@@ -78,8 +77,7 @@ class TileMatrix:
 
 
 def _basemaps_key() -> str:
-    load_dotenv(Path.cwd() / ".env")
-    return env_key(KEY_VAR)
+    return require_key(KEY_VAR)
 
 
 def parse_tile_matrices(xml: bytes, tms: str = TILE_MATRIX_SET) -> list[TileMatrix]:

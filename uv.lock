@@ -791,13 +791,13 @@ wheels = [
 
 [[package]]
 name = "mapgen"
-version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "ezdxf" },
     { name = "geopandas" },
     { name = "lxml" },
     { name = "numpy" },
+    { name = "platformdirs" },
     { name = "pyproj" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
@@ -826,6 +826,7 @@ requires-dist = [
     { name = "geopandas", specifier = ">=1.2.1" },
     { name = "lxml", specifier = ">=6.2.1" },
     { name = "numpy", specifier = ">=2.5.5" },
+    { name = "platformdirs", specifier = ">=4.14.9" },
     { name = "pyproj", specifier = ">=3.8.0" },
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },

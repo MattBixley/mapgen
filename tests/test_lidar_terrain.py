@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import struct
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -189,18 +190,18 @@ def test_scratch_dir_falls_back_when_temp_is_small(
 ) -> None:
     laz = tmp_path / "p.laz"
     laz.write_bytes(bytes(1000))
-    assert lastools.scratch_dir(laz, tmp_path) == Path(lastools.tempfile.gettempdir())
+    assert lastools.scratch_dir(laz, tmp_path) == Path(tempfile.gettempdir())
 
     class Usage:
         free = 5000  # < 12 x the LAZ
 
-    monkeypatch.setattr(lastools.shutil, "disk_usage", lambda _: Usage())
+    monkeypatch.setattr("mapgen.terrain.lastools.shutil.disk_usage", lambda _: Usage())
     assert lastools.scratch_dir(laz, tmp_path) == tmp_path
 
     def broken(_: object) -> None:
         raise OSError("no temp")
 
-    monkeypatch.setattr(lastools.shutil, "disk_usage", broken)
+    monkeypatch.setattr("mapgen.terrain.lastools.shutil.disk_usage", broken)
     assert lastools.scratch_dir(laz, tmp_path) == tmp_path
 
 
@@ -407,7 +408,8 @@ def test_rock_face_along_existing_edge_is_dropped() -> None:
     from shapely.geometry import LineString, box
 
     from mapgen.features.model import MapFeature
-    from mapgen.terrain.rock import _along_edges, _edges
+    from mapgen.terrain.barriers import along_edges as _along_edges
+    from mapgen.terrain.rock import _edges
 
     mapped = [
         MapFeature("521", box(0, 0, 10, 10)),
