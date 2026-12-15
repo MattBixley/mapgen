@@ -103,10 +103,12 @@ def clean_levels(levels: Levels, cell_m: float, params: CleanupParams = DEFAULT_
         return round(seq[min(k, len(seq) - 1)] / cell2)
 
     # Islands, densest first; a removed dense island falls back to the level below.
+    # The denser level is added back after the drop: a dense patch that passed its
+    # own minimum must not be lost to a lighter level's bigger one (review B2).
     for k in range(n - 1, -1, -1):
+        masks[k] = _drop_islands(masks[k], area(params.min_area_m2, k))
         if k + 1 < n:
             masks[k] = masks[k] | masks[k + 1]
-        masks[k] = _drop_islands(masks[k], area(params.min_area_m2, k))
     # Holes, lightest first, never outside the level below.
     for k in range(n):
         masks[k] = _fill_holes(masks[k], area(params.min_hole_m2, k))

@@ -27,6 +27,7 @@ SEA = "301"
 COASTLINE_TAG = ("natural", "coastline")
 SIDE_OFFSET_M = 0.05  # test points this far off each coastline segment
 SEA_FLAG = "sea from OSM coastline: check the shoreline"
+NO_SEA_FLAG = "OSM coastline, no sea area found (open or tied coastline): draw the sea"
 
 
 def is_coastline(f: MapFeature) -> bool:
@@ -97,13 +98,21 @@ def add_sea(features: list[MapFeature], extent: BBox | Polygon) -> list[MapFeatu
     """Replace coastline lines with sea (301) areas inside `extent`.
 
     Call before landcover is merged, so the sea counts as mapped and no paved
-    or green landcover is laid over it.
+    or green landcover is laid over it. When no sea face is found (coastlines
+    that dangle or are tied), the coastlines are kept, flagged, so the shore
+    still shows and the report counts them.
     """
     coast = [f for f in features if is_coastline(f)]
     if not coast:
         return features
     rest = [f for f in features if not is_coastline(f)]
     sea = sea_polygon([f.geometry for f in coast], extent)
+    if sea.is_empty:
+        log.warning("sea: no sea area from %d coastline lines; kept as lines", len(coast))
+        return rest + [
+            MapFeature(f.symbol, f.geometry, dict(f.tags), [*f.flags, NO_SEA_FLAG], f.rotation_deg)
+            for f in coast
+        ]
     tags = {"source": "osm", "natural": "coastline"}
     out = rest + [
         MapFeature(SEA, p, dict(tags), [SEA_FLAG])

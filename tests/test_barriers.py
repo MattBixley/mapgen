@@ -86,7 +86,7 @@ def test_cliffs_duplicating_walls_or_building_edges_are_dropped() -> None:
 
 
 def test_road_lines_are_real_line_symbols() -> None:
-    from mapgen.terrain.barriers import ROAD_LINES
+    from mapgen.features.symbols import ROAD_LINES
 
     assert "501.10" not in ROAD_LINES and "501.20" not in ROAD_LINES
     assert {"501.8", "501.19", "509.1"} <= ROAD_LINES

@@ -25,7 +25,8 @@ from mapgen.features.model import MapFeature
 from mapgen.features.symbols import (
     DEFAULT_SCALE,
     LIDAR_SOURCES,
-    UNCROSSABLE,
+    SPRINT_CODES,
+    StageCodes,
     ground_m,
 )
 
@@ -227,25 +228,16 @@ def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]
 
 
 NO_ENTRY = "520"
-# Kept inside 520 (IOF sprint best practice): every building (521), railways,
-# water (301/302), prominent trees (417), contours (101/102), impassable
-# cliffs (201) and the map surround. Green vegetation is kept too, so the
-# draft shows both and the field check decides which stays. Everything else
-# there is left out, including knolls, depressions and passable rock (202).
-GREENS = frozenset({"406", "408", "410"})
-KEEP_IN_NO_ENTRY = (
-    frozenset(
-        {"520", "521", "509.1", "509.2", "301", "302", "417", "101", "102", "201", "601", "900"}
-    )
-    | GREENS
-)
+# What stays inside 520: symbols.KEEP_IN_NO_ENTRY (per standard in StageCodes).
 
 
 EDGE_TOLERANCE_M = 0.5
 LIDAR_EDGE_TOLERANCE_M = 2.0
 
 
-def simplify_no_entry(features: list[MapFeature], inside: float = 0.9) -> list[MapFeature]:
+def simplify_no_entry(
+    features: list[MapFeature], inside: float = 0.9, *, codes: StageCodes = SPRINT_CODES
+) -> list[MapFeature]:
     """Drop detail lying (mostly) inside areas that shall not be entered."""
     areas = [f.geometry for f in features if f.symbol == NO_ENTRY]
     if not areas:
@@ -257,7 +249,7 @@ def simplify_no_entry(features: list[MapFeature], inside: float = 0.9) -> list[M
     lidar_interior = no_entry.buffer(-LIDAR_EDGE_TOLERANCE_M)
     out = []
     for f in features:
-        if f.symbol not in KEEP_IN_NO_ENTRY and f.geometry.intersects(no_entry):
+        if f.symbol not in codes.keep_in_no_entry and f.geometry.intersects(no_entry):
             g = f.geometry
             size = g.area if g.geom_type.endswith("Polygon") else g.length
             if g.geom_type.endswith("Polygon"):
@@ -275,15 +267,15 @@ def simplify_no_entry(features: list[MapFeature], inside: float = 0.9) -> list[M
 # Lidar steps: pullauta cliffs, and the 513.2 retaining walls that
 # terrain/barriers.py converts from them near buildings.
 LIDAR_CLIFFS = frozenset({"201", "202", "513.2"})
-# Mapped man-made edges that lidar also sees as cliffs.
-EDGE_SYMBOLS = frozenset({"521", "515", "513.1", "513.2", "518", "516", "522", "532.6"})
 
 
 def _from_lidar(f: MapFeature) -> bool:
     return f.tags.get("source") in LIDAR_SOURCES
 
 
-def drop_duplicate_cliffs(features: list[MapFeature], distance_m: float = 2.0) -> list[MapFeature]:
+def drop_duplicate_cliffs(
+    features: list[MapFeature], distance_m: float = 2.0, *, codes: StageCodes = SPRINT_CODES
+) -> list[MapFeature]:
     """Drop lidar steps lying mostly along a mapped wall, fence or building edge.
 
     Only mapped edges (OSM, LINZ, council) count: a lidar-derived 513.2 is
@@ -292,7 +284,7 @@ def drop_duplicate_cliffs(features: list[MapFeature], distance_m: float = 2.0) -
     edges = [
         f.geometry.boundary if f.geometry.geom_type.endswith("Polygon") else f.geometry
         for f in features
-        if f.symbol in EDGE_SYMBOLS and not _from_lidar(f)
+        if f.symbol in codes.edges and not _from_lidar(f)
     ]
     if not edges:
         return features
@@ -389,7 +381,11 @@ def _pinches(g: BaseGeometry, h: BaseGeometry, min_width: float) -> list[tuple[P
 
 
 def narrow_passages(
-    features: list[MapFeature], min_width_m: float | None = None, *, scale: int = DEFAULT_SCALE
+    features: list[MapFeature],
+    min_width_m: float | None = None,
+    *,
+    scale: int = DEFAULT_SCALE,
+    codes: StageCodes = SPRINT_CODES,
 ) -> list[NarrowPassage]:
     """Find gaps narrower than the minimum between separate uncrossable features.
 
@@ -398,7 +394,7 @@ def narrow_passages(
     their length, and each pinch between a pair is reported.
     """
     width = ground_m(MIN_PASSAGE_MM, scale) if min_width_m is None else min_width_m
-    hard = [f for f in features if f.symbol in UNCROSSABLE]
+    hard = [f for f in features if f.symbol in codes.uncrossable]
     geoms = [f.geometry for f in hard]
     if len(geoms) < 2:
         return []
@@ -440,12 +436,14 @@ def clean(
     building_merge_m: float | None = None,
     *,
     scale: int = DEFAULT_SCALE,
+    codes: StageCodes = SPRINT_CODES,
 ) -> tuple[list[MapFeature], list[NarrowPassage]]:
     """Run every cleanup step in order; return features and legibility problems.
 
     building_merge_m: buildings closer than the minimum same-colour gap
     (MIN_SAME_COLOUR_GAP_MM on paper at `scale`) are merged, as the gap
     couldn't be printed. Narrow passages are tested at MIN_PASSAGE_MM.
+    ``codes``: the map standard's symbol groups (symbols.stage_codes).
     """
     if building_merge_m is None:
         building_merge_m = ground_m(MIN_SAME_COLOUR_GAP_MM, scale)
@@ -453,6 +451,6 @@ def clean(
     out = merge_touching(out, BUILDING, building_merge_m)
     out = repair_areas(clip_to_extent(out, extent))
     out = remove_terrain_on_structures(out)
-    out = drop_duplicate_cliffs(out)
-    out = simplify_no_entry(out)
-    return out, narrow_passages(out, scale=scale)
+    out = drop_duplicate_cliffs(out, codes=codes)
+    out = simplify_no_entry(out, codes=codes)
+    return out, narrow_passages(out, scale=scale, codes=codes)

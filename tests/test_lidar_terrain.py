@@ -361,6 +361,15 @@ def test_clean_levels_nests_and_removes_specks() -> None:
     assert gen.levels_to_polygons(np.zeros((4, 4), np.uint8), T1, ("406",)) == {"406": []}
 
 
+def test_clean_levels_keeps_isolated_dense_patch() -> None:
+    """B2: a 12 m² 410 patch alone passes its 5 m² minimum, not 406's 16 m²."""
+    lv = np.zeros((20, 20), dtype=np.uint8)
+    lv[5:8, 5:9] = 3  # 3 x 4 m of 410, nothing around it
+    lv[15, 15] = 3  # 1 m² speck: below every minimum
+    out = gen.clean_levels(lv, 1.0, gen.CleanupParams(kernels_m=()))
+    assert (out[5:8, 5:9] == 3).all() and out[15, 15] == 0
+
+
 # --- steep rock ------------------------------------------------------------------------
 
 
@@ -436,3 +445,17 @@ def test_ground_roughness_and_template(tmp_path: Path) -> None:
         a = src.read(1)
         assert src.transform == r.fine_transform and src.nodata == 0
     assert a[35, 80] < a[90, 20] == 255 and a.min() >= 1
+
+
+def test_roughness_windows_and_no_data(tmp_path: Path) -> None:
+    """B13: both windows are diameters; cells far from ground points are no data."""
+    from mapgen.terrain import rock
+
+    assert round(rock.ROUGH_DETREND_M / 2 / 0.5) == 6  # the calibrated 13-cell window
+    dem = np.zeros((120, 120), "f4") + np.linspace(0, 6, 120, dtype="f4")
+    r = _dem_rasters(dem)
+    r.dem_support[:, 60:] = False  # no ground points: outside the lidar
+    with rasterio.open(rock.write_roughness_template(r, tmp_path / "rough.tif")) as src:
+        a = src.read(1)
+    assert a[50, 20] > 250 and a[50, 62] > 250  # near ground points: smooth
+    assert (a[:, 70:] == 0).all()  # hole-filled DEM: no data, not white

@@ -16,9 +16,11 @@ from pathlib import Path
 
 import geopandas as gpd
 import pyogrio
+from shapely.geometry import box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from mapgen.area import BBox
 from mapgen.features.model import MapFeature
 from mapgen.features.symbols import DEFAULT_SCALE, ground_m, ground_m2
 
@@ -74,10 +76,14 @@ def private_land(
     *,
     max_lot_m2: float = MAX_LOT_M2,
     scale: int = DEFAULT_SCALE,
+    extent: BBox | BaseGeometry | None = None,
 ) -> list[MapFeature]:
     """Merged 520 blocks of private residential lots; [] without property data.
 
     Lots closer than the minimum same-colour gap at `scale` are merged.
+    Multi-part titles are split into their parts first, and parts outside
+    ``extent`` are left out: a title can hold land hundreds of km apart, so
+    the lot size and land-use shares are judged per contiguous part.
     """
     layers = _layers(lds)
     if "property" not in layers:
@@ -87,6 +93,10 @@ def private_land(
         lots = lots[~lots["source"].isin(PUBLIC_SOURCES)]
     if "title_type" in lots.columns:
         lots = lots[lots["title_type"].isin(PRIVATE_TITLES)]
+    lots = lots[lots.geometry.notna()].explode(index_parts=False)
+    if extent is not None:
+        area = box(*extent) if isinstance(extent, tuple) else extent
+        lots = lots[lots.intersects(area)]
     lots = lots[lots.area <= max_lot_m2]
 
     residential, public = _osm_masks(osm)

@@ -44,6 +44,7 @@ from shapely.ops import linemerge, unary_union
 
 from mapgen.area import NZTM
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import SPRINT_CODES, StageCodes
 from mapgen.terrain.lidar_grid import LidarRasters, dilate, opening
 
 log = logging.getLogger(__name__)
@@ -62,12 +63,8 @@ ROAD_CLEARANCE_M = 5.0  # from a road centreline: parked cars, kerbs
 DUPLICATE_M = 1.5
 NEAR_BUILDING_M = 15.0
 BUILDING, CANOPY, SHRUB = 1, 2, 3
-# Road and rail centrelines where parked cars and kerbs look like walls
-# (ISSprOM 2019 line symbols; review features.md #12: 501.10 is an area and
-# 501.20 does not exist). Footpaths (501.6/501.7) are left out on purpose:
-# real walls and fences run along them.
-ROAD_LINES = frozenset({"501.8", "501.9", "501.16", "501.17", "501.18", "501.19", "509.1", "509.2"})
-MAPPED_BARRIERS = frozenset({"513.1", "513.2", "515", "516", "518", "410.1"})
+# Road clearance and mapped barriers: symbols.ROAD_LINES and MAPPED_BARRIERS
+# (per standard in StageCodes).
 FLAG = "lidar barrier: wall or fence? passable? (height in the height_m tag)"
 HEDGE_FLAG = "lidar hedge: impassable? gaps?"
 RETAINING_FLAG = "lidar step near buildings: retaining wall (513.2) or bank?"
@@ -199,7 +196,9 @@ def _mean_along(line: BaseGeometry, grid: npt.NDArray[np.float32], transform: Af
     return float(np.mean(vals)) if vals else 0.0
 
 
-def detect_barriers(ndsm: Path, landcover: Path, mapped: list[MapFeature]) -> list[MapFeature]:
+def detect_barriers(
+    ndsm: Path, landcover: Path, mapped: list[MapFeature], *, codes: StageCodes = SPRINT_CODES
+) -> list[MapFeature]:
     """Wall/fence/hedge lines from the nDSM; see the module docstring."""
     height, transform = _read(ndsm)
     classes = _read_on(landcover, height.shape, transform)
@@ -209,9 +208,9 @@ def detect_barriers(ndsm: Path, landcover: Path, mapped: list[MapFeature]) -> li
     lines = trace(zhang_suen(thin), transform)
     green = np.isin(classes, (CANOPY, SHRUB)).astype(np.float32)
 
-    roads = [f.geometry for f in mapped if f.symbol in ROAD_LINES]
+    roads = [f.geometry for f in mapped if f.symbol in codes.road_lines]
     road_zone = _prepared(roads, ROAD_CLEARANCE_M)
-    existing = [f.geometry for f in mapped if f.symbol in MAPPED_BARRIERS]
+    existing = [f.geometry for f in mapped if f.symbol in codes.mapped_barriers]
     existing_zone = _prepared(existing, DUPLICATE_M)
     paved = [f.geometry for f in mapped if f.symbol.startswith("501") and _is_area(f)]
     paved_zone = _prepared(paved)
@@ -274,7 +273,9 @@ def _is_area(f: MapFeature) -> bool:
     return f.geometry.geom_type in ("Polygon", "MultiPolygon")
 
 
-def cliffs_to_retaining_walls(features: list[MapFeature]) -> list[MapFeature]:
+def cliffs_to_retaining_walls(
+    features: list[MapFeature], *, codes: StageCodes = SPRINT_CODES
+) -> list[MapFeature]:
     """Small lidar cliffs (202) within NEAR_BUILDING_M of a building become 513.2.
 
     A cliff that runs along a mapped wall, fence or hedge, or along a building
@@ -289,7 +290,7 @@ def cliffs_to_retaining_walls(features: list[MapFeature]) -> list[MapFeature]:
     edges = [
         f.geometry
         for f in features
-        if f.symbol in MAPPED_BARRIERS and f.tags.get("source") != "terrain"
+        if f.symbol in codes.mapped_barriers and f.tags.get("source") != "terrain"
     ]
     edges += [b.boundary for b in buildings]
     edge_tree = STRtree(edges)

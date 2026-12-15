@@ -35,6 +35,7 @@ from shapely.geometry.base import BaseGeometry
 
 from mapgen.area import NZTM
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import SPRINT_CODES, StageCodes
 from mapgen.terrain.barriers import along_edges as _along_edges
 from mapgen.terrain.barriers import trace, zhang_suen
 from mapgen.terrain.lidar_grid import LidarRasters, box_sum, closing, dilate, opening
@@ -47,7 +48,6 @@ SOURCE = "lidar-rock"
 BOULDER_FLAG = "steep rock from lidar: boulder (205)? height in height_m"
 OUTCROP_FLAG = "steep rock from lidar: rock pillar / outcrop (206)?"
 FACE_FLAG = "steep rock from lidar: rock face (202), bank or wall?"
-EXISTING_EDGES = frozenset({"201", "202", "513.1", "513.2", "515", "104"})
 
 
 @dataclass(frozen=True)
@@ -95,7 +95,11 @@ def steep_mask(r: LidarRasters, params: RockParams = DEFAULT_ROCK) -> Bool2D:
 
 
 def steep_rock(
-    r: LidarRasters, mapped: list[MapFeature] | None = None, params: RockParams = DEFAULT_ROCK
+    r: LidarRasters,
+    mapped: list[MapFeature] | None = None,
+    params: RockParams = DEFAULT_ROCK,
+    *,
+    codes: StageCodes = SPRINT_CODES,
 ) -> list[MapFeature]:
     """205 points, 206 areas and 202 lines from steep cells (module docstring)."""
     p = params
@@ -148,7 +152,7 @@ def steep_rock(
             out.append(MapFeature("206", poly.simplify(cell / 2), tags, [OUTCROP_FLAG]))
     faces = keep & ~dilate(wide, 1)
     lines = [ln.simplify(cell / 2) for ln in trace(zhang_suen(faces), t)]
-    edges = _edges(mapped or [])
+    edges = _edges(mapped or [], codes.rock_edges)
     tree = STRtree(edges) if edges else None
     for line in lines:
         if line.length < p.min_line_m:
@@ -163,9 +167,11 @@ def steep_rock(
     return _away_from_buildings(out, mapped or [], p.building_clear_m)
 
 
-def _edges(mapped: list[MapFeature]) -> list[BaseGeometry]:
+def _edges(
+    mapped: list[MapFeature], symbols: frozenset[str] = SPRINT_CODES.rock_edges
+) -> list[BaseGeometry]:
     """Existing cliffs, walls and building outlines a rock face may duplicate."""
-    edges = [f.geometry for f in mapped if f.symbol in EXISTING_EDGES]
+    edges = [f.geometry for f in mapped if f.symbol in symbols]
     return edges + [f.geometry.boundary for f in mapped if f.symbol == "521"]
 
 
@@ -183,13 +189,18 @@ def _away_from_buildings(
 
 # --- ground roughness template --------------------------------------------------
 
-# Detrend over 3 m, RMS over 5 m. Against the Waikaia club map (2026-12-15) the
+# Window diameters: detrend over 6 m, RMS over 5 m (13 and 11 cells of 0.5 m,
+# 6.5 and 5.5 m across; the detrend size used to be read as a 3 m radius, the
+# window that was calibrated). Against the Waikaia club map (2026-12-15) the
 # roughest 2 % (RMS > 0.55 m) lay within 10 m of a mapped rock feature (stony
 # ground, boulders, boulder fields) 44 % of the time, against 15 % for any spot:
 # a guide for the mapper, not good enough to draw rock automatically.
-ROUGH_DETREND_M = 3.0
+ROUGH_DETREND_M = 6.0
 ROUGH_WINDOW_M = 5.0
 ROUGH_FULL_M = 0.8  # RMS shown black; 0 m is white
+# Cells farther than this from a cell with ground points of its own are no data
+# (0) in the template: the DEM there is hole-filled, smooth, and would read white.
+ROUGH_SUPPORT_M = 3.0
 
 
 def _box_mean(values: npt.NDArray[np.float64], r: int) -> npt.NDArray[np.float64]:
@@ -199,20 +210,23 @@ def _box_mean(values: npt.NDArray[np.float64], r: int) -> npt.NDArray[np.float64
 
 
 def ground_roughness(r: LidarRasters) -> npt.NDArray[np.float32]:
-    """RMS height (m) of the 0.5 m ground model about its 3 m local mean, over 5 m."""
+    """RMS height (m) of the 0.5 m ground model about its 6 m local mean, over 5 m."""
     cell = float(abs(r.fine_transform.a))
     dem = np.asarray(r.dem, dtype=np.float64)
     dem = np.where(np.isfinite(dem), dem, np.nanmean(dem) if np.isfinite(dem).any() else 0.0)
-    resid = dem - _box_mean(dem, max(1, round(ROUGH_DETREND_M / cell)))
+    resid = dem - _box_mean(dem, max(1, round(ROUGH_DETREND_M / 2 / cell)))
     rms = np.sqrt(np.maximum(_box_mean(resid**2, max(1, round(ROUGH_WINDOW_M / 2 / cell))), 0))
     return rms.astype(np.float32)
 
 
 def write_roughness_template(r: LidarRasters, path: Path) -> Path:
     """Ground roughness as a greyscale GeoTIFF for a hidden OOM template: dark
-    where the ground is rough (stony ground, boulders, tailings), white where smooth."""
+    where the ground is rough (stony ground, boulders, tailings), white where smooth,
+    no data (0) away from ground points (outside the lidar, water)."""
     rough = ground_roughness(r)
     out = (255 - 254 * np.clip(rough / ROUGH_FULL_M, 0, 1)).astype(np.uint8)
+    reach = max(1, round(ROUGH_SUPPORT_M / float(abs(r.fine_transform.a))))
+    out[box_sum(r.dem_support, reach) == 0] = 0
     path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(
         path, "w", driver="GTiff", width=out.shape[1], height=out.shape[0], count=1,

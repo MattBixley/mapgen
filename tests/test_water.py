@@ -61,6 +61,16 @@ def test_add_sea_replaces_coastline_lines() -> None:
     assert add_sea([other], EXTENT) == [other]
 
 
+def test_add_sea_keeps_coastline_without_a_sea_face() -> None:
+    """B10: a dangling coastline gives no sea; the line stays, flagged."""
+    from mapgen.features.water import NO_SEA_FLAG
+
+    dangling = coast(LineString([(-10, 40), (50, 40)]))
+    out = add_sea([dangling], EXTENT)
+    assert [f.geometry for f in out] == [dangling.geometry]
+    assert out[0].flags == [NO_SEA_FLAG] and out[0].tags == dangling.tags
+
+
 def test_landcover_never_covers_the_sea() -> None:
     """review M1: bayfield's harbour came out as landcover 'paved'."""
     paved = MapFeature("501.5", box(0, 0, 100, 100), {"source": "landcover"}, ["paved?"])
