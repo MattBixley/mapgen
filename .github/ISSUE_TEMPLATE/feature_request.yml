@@ -1,0 +1,21 @@
+name: Feature request
+description: Something mapgen should map, or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What do you want to map or do?
+      description: E.g. "map council playground equipment as 540", "support 1:5000 sprint maps".
+    validations:
+      required: true
+  - type: input
+    id: region
+    attributes:
+      label: Council or region
+      description: Which council's data or which part of New Zealand, if it matters.
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: An area, a data layer link, or a screenshot of how a mapper would draw it.
