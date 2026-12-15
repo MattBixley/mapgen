@@ -32,13 +32,13 @@ Tested in CI: Windows x64, macOS on Apple silicon, Ubuntu x64. Intel Macs and ar
 ### What the install line does
 
 1. Installs [uv](https://docs.astral.sh/uv/) from Astral if you do not have it. uv fetches Python 3.14 for mapgen and keeps it separate from any other Python on your machine.
-2. Downloads the mapgen wheel from the newest [GitHub Release](https://github.com/MattBixley/mapgen/releases) (pre-releases included) and installs it with `uv tool install`.
+2. Downloads the mapgen wheel from the latest [GitHub Release](https://github.com/MattBixley/mapgen/releases) and installs it with `uv tool install`.
 3. Runs `mapgen setup`, which:
    - downloads [karttapullautin](https://github.com/karttapullautin/karttapullautin) v2.16.1 (GPL-3.0) for your system from its official GitHub release and checks its SHA-256 checksum;
    - asks for your two LINZ keys (press Enter to skip and add them later);
    - runs `mapgen doctor`.
 
-To install a particular version, set `MAPGEN_VERSION` first: `$env:MAPGEN_VERSION="0.2.0"` in PowerShell, or `curl -LsSf .../install.sh | MAPGEN_VERSION=0.2.0 sh`.
+To install a particular version, set `MAPGEN_VERSION` first: `$env:MAPGEN_VERSION="0.2.0"` in PowerShell, or `curl -LsSf .../install.sh | MAPGEN_VERSION=0.2.0 sh`. This is also how to try a pre-release (for example `0.3.0-rc1`); the plain install line never installs one.
 
 ## 2. Get the two LINZ keys
 

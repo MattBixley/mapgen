@@ -6,7 +6,8 @@
 # `uv tool install`, then runs `mapgen setup`. Re-run to update.
 #
 # Options (environment variables):
-#   MAPGEN_VERSION=0.2.0    install this version instead of the newest release
+#   MAPGEN_VERSION=0.2.0    install this version instead of the latest release
+#                           (the only way to get a pre-release, e.g. 0.3.0-rc1)
 #   MAPGEN_NO_SETUP=1       skip `mapgen setup`
 #   MAPGEN_REPO=owner/name  install from a fork
 set -eu
@@ -41,13 +42,16 @@ if ! command -v uv >/dev/null 2>&1; then
     command -v uv >/dev/null 2>&1 || die "uv installed but not found; open a new terminal and re-run"
 fi
 
-# 2. Wheel URL. /releases/latest skips pre-releases, so list releases and take
-# the newest (GitHub lists them newest first), pre-releases included.
+# 2. Wheel URL. /releases/latest skips pre-releases; ask for those by version,
+# as in the tag (0.3.0-rc1) or as `mapgen --version` prints it (0.3.0rc1).
 if [ -n "${MAPGEN_VERSION:-}" ]; then
     tag="v${MAPGEN_VERSION#v}"
-    json=$(fetch "$API/tags/$tag") || die "no release $tag in $REPO"
+    dashed=$(printf '%s\n' "$tag" | sed -e 's/\([0-9]\)rc\([0-9]\)/\1-rc\2/' \
+        -e 's/\([0-9]\)b\([0-9]\)/\1-beta\2/' -e 's/\([0-9]\)a\([0-9]\)/\1-alpha\2/')
+    json=$(fetch "$API/tags/$tag" 2>/dev/null) || json=$(fetch "$API/tags/$dashed") \
+        || die "no release $tag in $REPO"
 else
-    json=$(fetch "$API?per_page=10") || die "could not list releases of $REPO"
+    json=$(fetch "$API/latest") || die "could not find the latest release of $REPO"
 fi
 wheel=$(printf '%s\n' "$json" \
     | grep -o '"browser_download_url": *"[^"]*\.whl"' \

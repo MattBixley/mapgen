@@ -6,6 +6,11 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+### Changed
+
+- The install line installs the release marked Latest and no longer picks up pre-releases. To try one, set `MAPGEN_VERSION`, e.g. `0.3.0-rc1`.
+- `vX.Y.Z` releases are now marked Latest on GitHub, 0.x included. Only `-rc`, `-beta` and `-alpha` tags are pre-releases.
+
 ## [0.2.1] - 2026-12-16
 
 ### Added

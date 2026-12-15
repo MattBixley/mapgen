@@ -58,7 +58,7 @@ See `docs/research/linz_vector_layers.md` section 6.
 
    Use the path of your own checkout. It must print `mapgen X.Y.Z`. A `.dev` version means the tag is not on the current commit or there are uncommitted changes: fix that and re-tag before pushing.
 4. `git push origin main vX.Y.Z`.
-5. The release workflow builds the wheel and sdist, repeats the checkout install, smoke-installs the wheel on three OSes and publishes the GitHub Release with the install scripts. Versions `0.x` and tags with `-rc`/`-beta`/`-alpha` are marked pre-release.
+5. The release workflow builds the wheel and sdist, repeats the checkout install, smoke-installs the wheel on three OSes and publishes the GitHub Release with the install scripts. A plain `vX.Y.Z` tag becomes the Latest release, which the install line uses. Tags such as `vX.Y.Z-rc1`, `-beta1` or `-alpha1` are marked pre-release and are installed only when asked for with `MAPGEN_VERSION`. Their changelog heading uses the Python form, e.g. `## [X.Y.Zrc1]`.
 
 ## Licence
 
