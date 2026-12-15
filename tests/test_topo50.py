@@ -60,3 +60,17 @@ def test_mixed_geometry_split_and_nothing_found(tmp_path: Path) -> None:
 def test_repo_layer_list() -> None:
     layers = load_topo50_layers()
     assert layers["road_centrelines"] == 50329 and len(layers) > 100
+
+
+def test_failed_fetch_keeps_the_previous_export(tmp_path: Path) -> None:
+    import pytest
+
+    ws = Workspace("t", tmp_path / "c", tmp_path / "o")
+    first = export_topo50(AREA, ws, {"roads": 1}, fetcher=lambda i, b: DATA[i])
+
+    def down(layer_id: int, bbox: tuple[float, float, float, float]) -> list[dict[str, Any]]:
+        raise RuntimeError("LDS WFS layer 1 failed: ConnectionError")
+
+    with pytest.raises(RuntimeError):
+        export_topo50(AREA, ws, {"roads": 1}, fetcher=down)
+    assert (first.folder / "roads.shp").exists() and first.gpkg is not None and first.gpkg.exists()
