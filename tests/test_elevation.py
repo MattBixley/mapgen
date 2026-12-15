@@ -343,9 +343,9 @@ def test_stac_offline_uses_old_listing_and_retries(tmp_path: Path) -> None:
     class Down(requests.Session):
         calls = 0
 
-        def request(
+        def request(  # type: ignore[override]
             self, method: str | bytes, url: str | bytes, **kwargs: Any
-        ) -> requests.Response:  # type: ignore[override]
+        ) -> requests.Response:
             Down.calls += 1
             raise requests.ConnectionError("offline")
 
