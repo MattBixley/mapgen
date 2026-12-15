@@ -44,7 +44,7 @@ from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
 from mapgen.features.symbols import ground_m
-from mapgen.fetch.basemaps import TARGET_RES_M, fetch_aerial
+from mapgen.fetch.basemaps import aerial_resolution, capped_resolution, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
 from mapgen.fetch.lds import fetch_lds
@@ -328,9 +328,10 @@ def fetch_all(
 
     log.info("fetch: LINZ aerial imagery")
     # Tiles are keyed by zoom/col/row and the tile matrices never change: keep them.
-    basemaps = {**base, "target_res": TARGET_RES_M}
+    target_res = aerial_resolution(area.scale)  # coarser for forest scales
+    basemaps = {**base, "target_res": target_res}
     ws.cache_for("basemaps", basemaps, refresh=refresh, keep=("tiles", "*.json"))
-    src.aerial = fetch_aerial(darea, ws)
+    src.aerial = fetch_aerial(darea, ws, target_res=target_res)
     src.credits.append("Buildings, imagery: Toitū Te Whenua LINZ (CC BY 4.0)")
 
     log.info("fetch: LINZ 1 m DEM + hillshade")
@@ -638,7 +639,10 @@ def build(
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
 
     extent = src.extent if src.extent is not None else data_area(area, georef).buffered_bbox
-    src.property = property_template(src.lds, extent, ws.cache("lds") / "property.tif")
+    property_res = capped_resolution(max(0.5, aerial_resolution(area.scale)), extent)
+    src.property = property_template(
+        src.lds, extent, ws.cache("lds") / "property.tif", property_res
+    )
     notes = access_notes(src.lds, frame)
     out = ws.output
     templates = [
