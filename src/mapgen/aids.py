@@ -4,7 +4,8 @@ LINZ has no large-scale vegetation or urban detail (Topo50 is 1:50k, about
 ±22 m), but its property, facility and reserve layers help the field check:
 
 - property boundaries become a transparent template (they often follow fences);
-- school/hospital grounds and DOC reserves become access notes in the report.
+- school/hospital grounds, DOC reserves and LINZ-managed Crown land become
+  access notes in the report.
 
 See docs/research/linz_vector_layers.md.
 """
@@ -31,7 +32,7 @@ LINE_RGB = (220, 0, 0)
 
 @dataclass(frozen=True)
 class AccessNote:
-    kind: str  # "facility" or "reserve"
+    kind: str  # "facility", "reserve" or "Crown land"
     name: str
     detail: str
 
@@ -98,20 +99,38 @@ def _present(value: object) -> bool:
     return not (isinstance(value, float) and np.isnan(value))
 
 
+PASTORAL = "Pastoral Legislation"  # crown_land administered_under: Crown pastoral lease
+PASTORAL_ADVICE = "pastoral lease: permission from LINZ and the lessee"
+# (layer, kind, detail columns, name for rows without one)
+ACCESS_SPECS: list[tuple[str, str, tuple[str, ...], str]] = [
+    ("facilities", "facility", ("use", "use_type"), "(unnamed)"),
+    ("reserves", "reserve", ("type", "reserve_purpose"), "(unnamed)"),
+    (
+        "crown_land",
+        "Crown land",
+        ("land_use", "administered_under", "purpose"),
+        "LINZ-managed Crown property (ask LINZ)",
+    ),
+]
+
+
 def access_notes(gpkg: Path | None, frame: BaseGeometry) -> list[AccessNote]:
-    """School/hospital grounds and public reserves inside the map frame."""
+    """School/hospital grounds, public reserves and Crown land inside the map frame."""
     notes: list[AccessNote] = []
-    specs = [
-        ("facilities", "facility", ("use", "use_type")),
-        ("reserves", "reserve", ("type", "reserve_purpose")),
-    ]
-    for layer, kind, detail_cols in specs:
+    for layer, kind, detail_cols, unnamed in ACCESS_SPECS:
         if not _has_layer(gpkg, layer):
             continue
         df = gpd.read_file(gpkg, layer=layer)
         for _, row in df[df.intersects(frame)].iterrows():
-            detail = ", ".join(
-                str(row[c]) for c in detail_cols if c in df.columns and _present(row[c])
+            details = [
+                str(row[c])
+                for c in detail_cols
+                if c in df.columns and _present(row[c]) and str(row[c]) != "None"
+            ]
+            if layer == "crown_land" and PASTORAL in details:
+                details.append(PASTORAL_ADVICE)
+            name = row.get("name")
+            notes.append(
+                AccessNote(kind, str(name) if _present(name) else unnamed, ", ".join(details))
             )
-            notes.append(AccessNote(kind, str(row.get("name") or "(unnamed)"), detail))
-    return sorted(set(notes), key=lambda n: (n.kind, n.name))
+    return sorted(set(notes), key=lambda n: (n.kind, n.name, n.detail))

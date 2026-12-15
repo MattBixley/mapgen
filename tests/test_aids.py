@@ -60,3 +60,26 @@ def test_access_notes_inside_frame(tmp_path: Path) -> None:
         AccessNote("reserve", "Anderson Park", "Recreation Reserve"),
     ]
     assert access_notes(None, box(0, 0, 1, 1)) == []
+
+
+def test_access_notes_crown_land(tmp_path: Path) -> None:
+    path = tmp_path / "lds.gpkg"
+    gpd.GeoDataFrame(
+        {
+            "land_use": ["Production Land", "Parks / Recreational", "Production Land"],
+            "administered_under": ["Pastoral Legislation", "Land Act", "Land Act"],
+            "purpose": [None, "Riverbed", "None"],
+        },
+        geometry=[box(0, 0, 10, 10), box(20, 20, 30, 30), box(900, 900, 910, 910)],
+        crs="EPSG:2193",
+    ).to_file(path, layer="crown_land")
+    unnamed = "LINZ-managed Crown property (ask LINZ)"
+    assert access_notes(path, box(0, 0, 50, 50)) == [
+        AccessNote("Crown land", unnamed, "Parks / Recreational, Land Act, Riverbed"),
+        AccessNote(
+            "Crown land",
+            unnamed,
+            "Production Land, Pastoral Legislation, "
+            "pastoral lease: permission from LINZ and the lessee",
+        ),
+    ]
