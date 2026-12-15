@@ -11,6 +11,38 @@ The output is a draft for field checking, not a finished map. Two map types are 
 
 See [docs/WORKFLOW.md](docs/WORKFLOW.md) for the full process and [PLAN.md](PLAN.md) for the design.
 
+## Built on
+
+mapgen runs two open-source lidar programs and writes maps for a third:
+
+- [karttapullautin](https://github.com/karttapullautin/karttapullautin) (`pullauta`, GPL-3.0) by Jarkko Ryyppö and the karttapullautin contributors draws contours, cliffs, knolls and vegetation. `mapgen setup` downloads its official release.
+- [LAStools](https://github.com/LAStools/LAStools) by rapidlasso GmbH: only the open-source `las2las` and `lasinfo` (LGPL-2.1) clean the lidar.
+- [OpenOrienteering Mapper](https://github.com/OpenOrienteering/mapper) (GPL-3.0) opens the maps and supplies the ISSprOM and ISOM symbol sets.
+
+[CREDITS.md](CREDITS.md) lists every tool, library, data source and published method mapgen uses.
+
+## Install
+
+Windows (PowerShell, no WSL needed):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://github.com/MattBixley/mapgen/releases/latest/download/install.ps1 | iex"
+```
+
+macOS and Linux:
+
+```sh
+curl -LsSf https://github.com/MattBixley/mapgen/releases/latest/download/install.sh | sh
+```
+
+The script installs [uv](https://docs.astral.sh/uv/) and mapgen, then runs `mapgen setup` to download karttapullautin and ask for your two free LINZ keys. Re-run the same line to update. [docs/INSTALL.md](docs/INSTALL.md) has the details (LINZ keys, LAStools, Mapper, where files go, uninstalling), and [docs/FIRST-MAP.md](docs/FIRST-MAP.md) walks through a first map.
+
+You also need:
+- [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/) 0.9.6 to open the maps (mapgen reads its symbol sets; set `MAPGEN_OOM_SYMBOLS` if `mapgen doctor` cannot find them);
+- for lidar builds, the open-source [LAStools](https://github.com/LAStools/LAStools) `las2las` and `lasinfo` on PATH, or `MAPGEN_LAS2LAS` / `MAPGEN_LASINFO`.
+
+`mapgen doctor` checks all of these.
+
 ## How it works
 
 1. **Fetch** for the printed frame plus a buffer (the frame is turned to magnetic north, so this is larger than the area you drew):
@@ -33,28 +65,12 @@ See [docs/WORKFLOW.md](docs/WORKFLOW.md) for the full process and [PLAN.md](PLAN
    - hidden background templates: aerial, hillshade, slope, landcover, lidar intensity and pullauta's own render;
    - a `report.md` listing everything to field check.
 
-## Requirements
-
-- Linux or WSL, Python 3.12+, [uv](https://docs.astral.sh/uv/)
-- [karttapullautin](https://github.com/karttapullautin/karttapullautin/releases) (`pullauta` binary)
-- [LAStools](https://github.com/LAStools/LAStools): only its open-source tools are used (`las2las`, `lasinfo`)
-- OpenOrienteering Mapper 0.9.6 installed, for its ISSprOM 2019 and ISOM 2017-2 symbol sets
-- Free API keys for the LINZ Data Service and LINZ Basemaps (see PLAN.md, section 3)
-
-## Setup
-
-```bash
-uv sync
-cp .env.example .env    # add the two LINZ keys and the tool paths
-uv run mapgen doctor    # checks the external tools can be found
-```
-
 ## How to use
 
 ### 1. Choose the map area
 
 ```bash
-uv run mapgen pick
+mapgen pick
 ```
 
 1. Open http://127.0.0.1:8765/ in your browser (use that address; others are refused).
@@ -91,9 +107,9 @@ lidar:
 Press **Build map** in the picker, or run:
 
 ```bash
-uv run mapgen -v build <name>            # -v shows progress
-uv run mapgen build <name> --no-lidar    # no point cloud: terrain from the LINZ 1 m DEM
-uv run mapgen build <name> --refresh     # download everything again
+mapgen -v build <name>            # -v shows progress
+mapgen build <name> --no-lidar    # no point cloud: terrain from the LINZ 1 m DEM
+mapgen build <name> --refresh     # download everything again
 ```
 
 The first build downloads everything, which can take 10–30 minutes. Later builds reuse the downloads unless the area or its settings change.
@@ -120,10 +136,10 @@ Work through `report.md`. Objects with something to confirm carry a flag. Exampl
 ### Other commands
 
 ```bash
-uv run mapgen topo50 <name>                                  # LINZ Topo50 layers as shapefiles (reference only)
-uv run mapgen calibrate <name> --reference club-map.ocd      # score the build against a field-checked map
-uv run mapgen fetch <name>                                   # download and run terrain only
-uv run mapgen --help                                         # every command and option
+mapgen topo50 <name>                                  # LINZ Topo50 layers as shapefiles (reference only)
+mapgen calibrate <name> --reference club-map.ocd      # score the build against a field-checked map
+mapgen fetch <name>                                   # download and run terrain only
+mapgen --help                                         # every command and option
 ```
 
 `calibrate` reads OCAD 11–2018 `.ocd` and Mapper `.omap`/`.xmap` files. See [docs/CALIBRATION.md](docs/CALIBRATION.md).
@@ -139,10 +155,17 @@ Council open data is configured in `config/council/<name>.yaml`:
 ## Development
 
 ```bash
+git clone https://github.com/MattBixley/mapgen && cd mapgen
+uv sync
 uv run pre-commit install
+uv run mapgen doctor     # in a checkout, prefix every command with `uv run`
 uv run pytest
 uv run ruff check . && uv run mypy
 ```
+
+In a development checkout, keys and tool paths can also go in a `.env` file in the repository folder (copy `.env.example`). Environment variables win, then `config.toml` from `mapgen keys set`, then `.env`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+To install an unreleased version for testing (needs git): `uv tool install --python 3.14 git+https://github.com/MattBixley/mapgen@main`.
 
 ## Data credits
 
@@ -156,4 +179,4 @@ Generated maps must credit their sources:
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
 
-karttapullautin (GPL-3.0) and LAStools are run as separate programs and are not bundled. OpenOrienteering Mapper symbol sets (GPL) are read from your Mapper installation and not redistributed.
+karttapullautin (GPL-3.0) and LAStools are run as separate programs and are not bundled; `mapgen setup` downloads karttapullautin's official release from upstream. See [CREDITS.md](CREDITS.md). OpenOrienteering Mapper symbol sets (GPL) are read from your Mapper installation and not redistributed.
