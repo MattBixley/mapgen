@@ -441,3 +441,35 @@ def test_water_mask_uses_this_builds_nir_only(
     pl._landcover(area_from_dict(DUNEDIN), ws, tmp_path / "dem.tif", src)
     assert order == ["nir", "landcover water=water.tif use_nir=True"]
     assert seen[-1] == "ndvi of nir.tif" and src.nir == nir
+
+
+def test_paper_sizes_use_the_standards_m_per_mm() -> None:
+    """B8: one m-per-mm for every stage, the same as the compliance tables."""
+    from mapgen.area import STANDARDS
+    from mapgen.features.compliance import TABLES
+
+    for map_type, std in STANDARDS.items():
+        for scale in std.scales:
+            assert std.m_per_mm(scale) == TABLES[map_type].m_per_mm(scale)
+    assert STANDARDS["forest"].m_per_mm(10000) == 15.0
+    assert STANDARDS["sprint"].m_per_mm(3000) == 3.0
+
+
+def test_report_names_the_maps_standard(tmp_path: Path) -> None:
+    """B9: forest reports say ISOM 2017-2 and give the 1:10000 gap (0.4 mm = 6 m)."""
+    from collections import Counter
+
+    from mapgen.area import area_from_dict
+    from mapgen.features.compliance import ComplianceReport
+    from mapgen.features.rules import RuleReport
+    from mapgen.omap.writer import WriteReport
+    from mapgen.pipeline import write_report
+
+    path = tmp_path / "report.md"
+    forest = area_from_dict({**DUNEDIN, "map": "forest", "scale": 10000})
+    write_report(
+        path, forest, WriteReport(path), RuleReport(), [], Counter(), None, ComplianceReport(10000)
+    )
+    text = path.read_text()
+    assert "## Compliance (ISOM 2017-2 minimum sizes)" in text and "ISSprOM" not in text
+    assert "## Narrow passages (< 6 m)" in text and "0.4 mm" not in text

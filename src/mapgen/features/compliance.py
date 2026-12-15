@@ -234,7 +234,7 @@ class ComplianceReport:
     def markdown(self) -> list[str]:
         lines = [
             f"Scale 1:{self.scale}. Features {self.features_in} -> {self.features_out}.",
-            "Minimum gaps (0.4 mm between uncrossable features) are listed under Narrow passages.",
+            "Minimum gaps between uncrossable features are listed under Narrow passages.",
             "",
         ]
         for title, counts in (

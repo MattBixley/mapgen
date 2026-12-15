@@ -43,7 +43,7 @@ from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
-from mapgen.features.symbols import ground_m, stage_codes
+from mapgen.features.symbols import stage_codes
 from mapgen.fetch.basemaps import TARGET_RES_M, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
@@ -564,7 +564,7 @@ def write_report(
         lines += [f"- {k}: {n}" for k, n in write.skipped.most_common()]
     lines += ["", "## Field-check flags", ""]
     lines += [f"- {k}: {n}" for k, n in flags.most_common()]
-    min_gap = ground_m(MIN_PASSAGE_MM, area.scale)
+    min_gap = MIN_PASSAGE_MM * area.standard.m_per_mm(area.scale)
     lines += ["", f"## Narrow passages (< {min_gap:g} m): {len(passages)}", ""]
     lines += [
         f"- {p.width_m} m between {p.symbols[0]} and {p.symbols[1]} "
@@ -572,7 +572,7 @@ def write_report(
         for p in passages[:200]
     ]
     if compliance is not None:
-        lines += ["", "## Compliance (ISSprOM 2019-2 minimum sizes)", ""]
+        lines += ["", f"## Compliance ({area.standard.standard} minimum sizes)", ""]
         lines += compliance.markdown()
     lines += ["", "## Unmapped source features (no rule)", ""]
     lines += [f"- {k}: {n}" for k, n in rules.unmapped.most_common(50)]
@@ -604,10 +604,13 @@ def build(
     )
 
     scale = area.scale
+    # Paper sizes convert to ground at the standard's m per mm (review B8): the
+    # stages take that as a "scale" (15000 for ISOM at 1:10000 and 1:15000).
+    size_scale = round(1000 * area.standard.m_per_mm(scale))
     codes = stage_codes(area.map)  # symbol groups of the map's standard (review B4)
     if area.private_land:
         private = private_land(
-            src.lds, src.osm, extent=src.extent, **_scale_kw(private_land, scale)
+            src.lds, src.osm, extent=src.extent, **_scale_kw(private_land, size_scale)
         )
         log.info("private land: %d olive (520) blocks", len(private))
         features += private
@@ -635,29 +638,33 @@ def build(
         log.info("pullauta vegetation: %d green areas -> %s", len(greens), shp_dir)
         # Lidar undergrowth density replaces the landcover shrub patches.
         landcover = [f for f in landcover if f.symbol != "408"]
-    features = merge_landcover(features, landcover, scale=scale, extent=src.extent)
-    features = add_greens(features, greens, codes=codes, **_scale_kw(add_greens, scale))
+    features = merge_landcover(features, landcover, scale=size_scale, extent=src.extent)
+    features = add_greens(features, greens, codes=codes, **_scale_kw(add_greens, size_scale))
     if src.grid is not None:
         belts = detect_shelterbelts(src.grid, features)
         log.info("lidar shelterbelts and tall hedges: %d", len(belts))
         features += belts
     features = cliffs_to_retaining_walls(
-        features, codes=codes, **_scale_kw(cliffs_to_retaining_walls, scale)
+        features, codes=codes, **_scale_kw(cliffs_to_retaining_walls, size_scale)
     )
     if src.landcover_tif is not None and src.landcover_tif.with_name("ndsm.tif").exists():
         ndsm = src.landcover_tif.with_name("ndsm.tif")
         features += detect_barriers(
-            ndsm, src.landcover_tif, features, codes=codes, **_scale_kw(detect_barriers, scale)
+            ndsm,
+            src.landcover_tif,
+            features,
+            codes=codes,
+            **_scale_kw(detect_barriers, size_scale),
         )
     if src.grid is not None:
         rock = steep_rock(src.grid, features, codes=codes)
         log.info("lidar steep rock: %d features", len(rock))
         features += rock
-    features, passages = clean(features, frame, codes=codes, **_scale_kw(clean, scale))
+    features, passages = clean(features, frame, codes=codes, **_scale_kw(clean, size_scale))
     features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
     features, _gaps = fill_gaps(
-        features, frame, src.landcover_tif, scale=scale, pullauta_greens=bool(greens)
+        features, frame, src.landcover_tif, scale=size_scale, pullauta_greens=bool(greens)
     )
     if area.map == "forest":
         features = isom_lines(features)

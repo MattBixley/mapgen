@@ -32,10 +32,23 @@ class MapStandard:
     # which the 1:4000-tuned smoothing is multiplied by 1 (None: never scaled).
     ndvd_thresholds: tuple[float, float, float] = (-0.2, 0.20, 0.60)
     green_smooth_scale: int | None = None
+    # Scale the symbol dimensions are specified at, when the map enlarges them
+    # at other scales (ISOM: 1:15000; 1:10000 prints every symbol at 150 %).
+    # None: paper millimetres are map millimetres at every allowed scale.
+    spec_scale: int | None = None
 
     @property
     def default_contour_m(self) -> float:
         return self.contour_intervals[0]
+
+    def m_per_mm(self, scale: int) -> float:
+        """Ground metres per paper millimetre of the standard's symbol sizes.
+
+        ISSprOM: scale/1000 (4 m at 1:4000). ISOM: 15 m at 1:15000 and at
+        1:10000, whose symbols are enlarged to 150 %. Every legibility size
+        (gaps, merges, slivers, minimum areas) converts through this.
+        """
+        return (self.spec_scale or scale) / 1000
 
     def symbol_scale(self, scale: int) -> int:
         """Scale of the OOM symbol set that a map at ``scale`` uses."""
@@ -73,6 +86,7 @@ STANDARDS: dict[str, MapStandard] = {
         vegetation="lidar",
         ndvd_thresholds=(-0.6, -0.1, 0.3),
         green_smooth_scale=2500,  # 4x at 1:10000, 6x at 1:15000
+        spec_scale=15000,
     ),
 }
 
