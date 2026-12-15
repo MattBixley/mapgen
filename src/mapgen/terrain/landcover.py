@@ -18,7 +18,7 @@ code  class     rule
 2     canopy    nDSM >= 2.5 m and green (or rough and in shadow)
 3     shrub     0.5 <= nDSM < 2.5 m and green
 4     grass     nDSM < 0.3 m and green
-5     paved     nDSM < 0.3 m, not green, grey or dark, slope < 8 degrees
+5     paved     nDSM < 0.3 m, not green, grey or dark, slope < 15 degrees
 6     other     everything else (bare soil, coloured surfaces, cars...)
 7     water     lidar water mask (class 9 returns, voids, dark sparse
                 returns; see ``water.py``), or NDVI < 0, low and flat

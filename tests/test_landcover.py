@@ -380,3 +380,8 @@ def test_landcover_nir_fetches_ahead(area: Area, tmp_path: Path, inputs: dict[st
     assert lc.landcover_nir(area, ws, inputs["dem"], inputs["dsm"], get=_boom) == got  # cached
     offline = Workspace("u", cache_root=tmp_path / "cache2")
     assert lc.landcover_nir(area, offline, inputs["dem"], inputs["dsm"], get=_boom) is None
+
+
+def test_docstring_paved_slope_matches_code() -> None:
+    """B14: the class table states the slope limit the code uses."""
+    assert f"slope < {lc.PAVED_MAX_SLOPE_DEG:g} degrees" in (lc.__doc__ or "")
