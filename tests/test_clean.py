@@ -135,6 +135,16 @@ def test_drop_duplicate_cliffs() -> None:
     assert drop_duplicate_cliffs([along]) == [along]
 
 
+def test_lidar_rock_faces_are_lidar_lines() -> None:
+    """B11: steep-rock 202 faces (source lidar-rock) along a mapped wall are duplicates."""
+    from mapgen.features.clean import drop_duplicate_cliffs
+    from mapgen.terrain.rock import SOURCE
+
+    wall = f("515", LineString([(0, 0), (20, 0)]))
+    face = MapFeature("202", LineString([(1, 1), (19, 1)]), {"source": SOURCE})
+    assert drop_duplicate_cliffs([wall, face]) == [wall]
+
+
 def test_lidar_retaining_walls_dropped_along_mapped_walls() -> None:
     """features.md #1: a 202 converted to 513.2 near a building still duplicates a 515."""
     from mapgen.features.clean import drop_duplicate_cliffs

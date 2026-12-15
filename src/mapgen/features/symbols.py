@@ -20,8 +20,9 @@ from dataclasses import dataclass
 DEFAULT_SCALE = 4000
 
 # Sources whose lines are derived from lidar: "terrain" (pullauta cliffs and
-# the 513.2 retaining walls converted from them) and "lidar" (barriers.py).
-LIDAR_SOURCES = frozenset({"terrain", "lidar"})
+# the 513.2 retaining walls converted from them), "lidar" (barriers.py) and
+# "lidar-rock" (rock.py steep rock faces).
+LIDAR_SOURCES = frozenset({"terrain", "lidar", "lidar-rock"})
 
 WATER = frozenset({"301", "302", "303"})
 
