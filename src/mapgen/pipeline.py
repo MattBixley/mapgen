@@ -227,6 +227,11 @@ def uses_lidar(area: Area, lidar: bool) -> bool:
 # white; 0.15 and 0.4 give more slow run and walk than the 7-shade ini's 0.2 and 0.5,
 # 2.0 keeps fight below its 2.6; 0.2|0.5|1.3 made fight too heavy (2026-12-15).
 FOREST_GREENSHADES = "0.15|0.4|2.0"
+# Forest maps: pullauta form line mode 2 ("5m interval, with some dashed form
+# lines in between if needed", from pullauta's default ini). The half-interval
+# lines become *_intermed contours (dropped by the rules) and the selected
+# pieces go to formlines.dxf, which the ISOM rules draw as 103. Sprint maps keep 0.
+FOREST_FORMLINE = "2"
 
 
 def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -> Path:
@@ -244,6 +249,7 @@ def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -
     settings = {"contour_interval": f"{interval:g}", "indexcontours": f"{5 * interval:g}"}
     if area.map == "forest":
         settings["greenshades"] = FOREST_GREENSHADES
+        settings["formline"] = FOREST_FORMLINE
     for key, value in settings.items():
         text, n = re.subn(rf"^{key}\s*=.*$", f"{key}={value}", text, count=1, flags=re.M)
         if n == 0:
@@ -416,12 +422,15 @@ def on_interval(df: gpd.GeoDataFrame, interval_m: float) -> gpd.GeoDataFrame:
     """Keep contours whose height is a whole multiple of the contour interval.
 
     With form lines off, pullauta still writes its half-interval lines to the
-    plain contour layer; they are dropped here. Rows without a height stay.
+    plain contour layer; they are dropped here. Rows without a height, and
+    form lines (which sit between contours by design), stay.
     """
     if "elevation" not in df.columns:
         return df
     ratio = df["elevation"] / interval_m
     off = (ratio - ratio.round()).abs() > 0.01
+    if "kind" in df.columns:
+        off &= df["kind"] != "formline"
     return df[~off.fillna(False).astype(bool)]
 
 

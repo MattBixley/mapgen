@@ -359,3 +359,29 @@ def test_pullauta_ini_forest_greenshades(tmp_path: Path) -> None:
     assert f"\ngreenshades={FOREST_GREENSHADES}\n" in text and "contour_interval=5\n" in text
     sprint = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text()
     assert "greenshades=0.27|0.81|1.89" in sprint
+
+
+def test_forest_maps_get_form_lines(tmp_path: Path) -> None:
+    """B1: forest inis turn pullauta's form lines on; the 103 rule then matches."""
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+    from mapgen.features.rules import load_rules
+    from mapgen.pipeline import FOREST_FORMLINE, pullauta_ini
+
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    forest = {**DUNEDIN, "map": "forest", "scale": 10000, "contour_interval_m": 5}
+    assert f"\nformline={FOREST_FORMLINE}\n" in pullauta_ini(area_from_dict(forest), ws).read_text()
+    assert "\nformline=0\n" in pullauta_ini(area_from_dict(DUNEDIN), ws).read_text()
+
+    # Form lines sit at half intervals; on_interval keeps them, the contour goes.
+    terrain = tmp_path / "terrain.gpkg"
+    line = LineString([(0, 0), (100, 0)])
+    gpd.GeoDataFrame(
+        {"kind": ["contour", "formline", "intermediate"], "elevation": [5.0, 7.5, 7.5]},
+        geometry=[line, line, line],
+        crs="EPSG:2193",
+    ).to_file(terrain, layer="contour")
+    feats, _ = classify_sources(
+        Sources(terrain=terrain), load_rules(Path("rules/isom2017.yaml")), 5.0
+    )
+    assert sorted(f.symbol for f in feats) == ["101", "103"]
