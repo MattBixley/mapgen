@@ -10,10 +10,11 @@ data/cache/<area>/council/council.gpkg, one layer per config entry, named
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,13 +30,14 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import linemerge
 
 from mapgen.area import NZTM, Area
-from mapgen.cache import Workspace, session
+from mapgen.cache import Workspace, atomic_write_json, session
 from mapgen.fetch.osm import Sleep, _run_overpass, request_with_retry
 
 log = logging.getLogger(__name__)
 
 COUNCIL_DIR = Path("config/council")
 PAGE_SIZE = 1000
+MAX_PAGES = 200  # 200k features: far more than any area needs; stops a runaway loop
 MAX_LINE_WIDTH_M = 6.0  # as_lines: polygons wider than this keep their outline
 RECT_FILL = 0.6  # as_lines: a polygon filling its bounding rectangle this much is straight
 
@@ -348,31 +350,87 @@ def _annotate(frame: gpd.GeoDataFrame, layer: CouncilLayer) -> gpd.GeoDataFrame:
 # ------------------------------------------------------------------- fetch
 
 
+def _page_key(page: list[dict[str, Any]]) -> str:
+    return hashlib.sha256(json.dumps(page, sort_keys=True).encode()).hexdigest()
+
+
+def _paged(
+    get_page: Callable[[int], tuple[list[dict[str, Any]], bool]], what: str
+) -> list[dict[str, Any]]:
+    """Every feature from get_page(offset) -> (features, more), page by page.
+
+    Guards against servers that ignore the offset (pre-10.3 ArcGIS, hosted
+    views without pagination, a WFS without startIndex): they return the same
+    page with "more" set forever. A repeated page or MAX_PAGES pages stop the
+    loop with a warning instead of growing the list until memory runs out.
+    """
+    features: list[dict[str, Any]] = []
+    previous = ""
+    for _ in range(MAX_PAGES):
+        page, more = get_page(len(features))
+        key = _page_key(page)
+        if page and key == previous:
+            log.warning(
+                "%s: server ignored the paging offset (same page twice); "
+                "kept %d features, the layer may be incomplete",
+                what,
+                len(features),
+            )
+            return features
+        features += page
+        if not more or not page:
+            return features
+        previous = key
+    log.warning(
+        "%s: stopped after %d pages (%d features); the layer may be incomplete",
+        what,
+        MAX_PAGES,
+        len(features),
+    )
+    return features
+
+
 def _query_wfs(
     layer: CouncilLayer,
     bbox: tuple[float, float, float, float],
     http: requests.Session,
     sleep: Sleep,
 ) -> list[dict[str, Any]]:
-    """GeoServer WFS 1.0.0: bbox and output in NZTM, easting first."""
-    params = {
-        "service": "WFS",
-        "version": "1.0.0",
-        "request": "GetFeature",
-        "typeName": str(layer.typename),
-        "outputFormat": "application/json",
-        "srsName": NZTM,
-        "bbox": ",".join(str(v) for v in bbox) + f",{NZTM}",
-    }
-    resp = request_with_retry(
-        http, "GET", layer.url, what=f"council {layer.name}", sleep=sleep, params=params, timeout=60
-    )
-    try:
-        data = resp.json()
-    except ValueError:
-        raise RuntimeError(f"council layer {layer.name}: WFS reply was not GeoJSON") from None
-    features: list[dict[str, Any]] = data.get("features", [])
-    return features
+    """GeoServer WFS 1.0.0: bbox and output in NZTM, easting first, paged with
+    GeoServer's startIndex so a server feature cap can't truncate the layer."""
+
+    def page(offset: int) -> tuple[list[dict[str, Any]], bool]:
+        params = {
+            "service": "WFS",
+            "version": "1.0.0",
+            "request": "GetFeature",
+            "typeName": str(layer.typename),
+            "outputFormat": "application/json",
+            "srsName": NZTM,
+            "bbox": ",".join(str(v) for v in bbox) + f",{NZTM}",
+            "maxFeatures": str(PAGE_SIZE),
+            "startIndex": str(offset),
+        }
+        resp = request_with_retry(
+            http,
+            "GET",
+            layer.url,
+            what=f"council {layer.name}",
+            sleep=sleep,
+            params=params,
+            timeout=60,
+        )
+        try:
+            data = resp.json()
+        except ValueError:
+            raise RuntimeError(f"council layer {layer.name}: WFS reply was not GeoJSON") from None
+        features: list[dict[str, Any]] = data.get("features", [])
+        total = data.get("numberMatched", data.get("totalFeatures"))
+        if isinstance(total, int):
+            return features, offset + len(features) < total
+        return features, len(features) >= PAGE_SIZE
+
+    return _paged(page, f"council {layer.name}")
 
 
 def _query(
@@ -382,9 +440,8 @@ def _query(
     sleep: Sleep,
 ) -> list[dict[str, Any]]:
     """All features in the bbox, as GeoJSON features in NZTM, paging as needed."""
-    features: list[dict[str, Any]] = []
-    offset = 0
-    while True:
+
+    def page(offset: int) -> tuple[list[dict[str, Any]], bool]:
         params = {
             "where": layer.where,
             "geometry": ",".join(str(v) for v in bbox),
@@ -409,14 +466,20 @@ def _query(
         data = resp.json()
         if "error" in data:
             raise RuntimeError(f"council layer {layer.name}: {data['error']}")
-        page = data.get("features", [])
-        features += page
         more = data.get("exceededTransferLimit") or data.get("properties", {}).get(
             "exceededTransferLimit"
         )
-        if not more or not page:
-            return features
-        offset += len(page)
+        return data.get("features", []), bool(more)
+
+    return _paged(page, f"council {layer.name}")
+
+
+def _query_key(layer: CouncilLayer) -> str:
+    """Short hash of a layer's query-side settings: the raw cache file is named
+    after it, so editing url, where, fields or typename refetches the layer
+    (class mappings are applied after the fetch and need no refetch)."""
+    query = [layer.url, layer.where, list(layer.fields), layer.typename]
+    return hashlib.sha256(json.dumps(query).encode()).hexdigest()[:10]
 
 
 def _fetch_one(
@@ -432,13 +495,16 @@ def _fetch_one(
     all to out; a failed download raises before anything is written."""
     raws = []
     for layer in council.layers:
-        raw = folder / f"{council.name}-{layer.name}.geojson"
+        stem = f"{council.name}-{layer.name}"
+        raw = folder / f"{stem}.{_query_key(layer)}.geojson"
         if force or not raw.exists():
             query = _query_wfs if layer.typename else _query
             feats = query(layer, area.buffered_bbox, client, sleep)
-            tmp = raw.with_name(raw.name + ".part")
-            tmp.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
-            tmp.replace(raw)
+            # Files for older query settings (or the old unhashed name) go.
+            for old in [folder / f"{stem}.geojson", *folder.glob(f"{stem}.*.geojson")]:
+                if old != raw:
+                    old.unlink(missing_ok=True)
+            atomic_write_json(raw, {"type": "FeatureCollection", "features": feats})
         raws.append((layer, raw))
     for layer, raw in raws:
         feats = [f for f in json.loads(raw.read_text())["features"] if f.get("geometry")]
@@ -487,17 +553,22 @@ def fetch_councils(
     http: requests.Session | None = None,
     force: bool = False,
     sleep: Sleep = time.sleep,
-) -> tuple[Path | None, list[str]]:
+) -> tuple[Path | None, list[str], list[str]]:
     """Like fetch_council, but a config whose server fails is skipped with a
     warning (council servers come and go; the map still builds). Returns
-    council.gpkg (None if no config was fetched) and the fetched credits."""
+    council.gpkg (None if no config was fetched), the fetched credits and one
+    "council data (<name>) skipped: <reason>" line per failed config, for
+    report.md."""
     folder, out = _start(ws)
     client = http or session()
     credits = []
+    skipped = []
     for c in councils:
         try:
             _fetch_one(area, folder, out, c, client, force, sleep)
             credits.append(c.credit)
         except Exception as err:
-            log.warning("council data (%s) skipped: %s", c.name, err)
-    return (out if out.exists() else None), credits
+            reason = f"council data ({c.name}) skipped: {err}"
+            log.warning("%s", reason)
+            skipped.append(reason)
+    return (out if out.exists() else None), credits, skipped

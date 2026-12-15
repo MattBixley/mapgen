@@ -308,8 +308,9 @@ def fetch_all(
         try:
             councils = [load_council(name) for name in area.councils]
             # council.gpkg is rebuilt from the cached layers; failed configs are skipped.
-            src.council, credits = fetch_councils(darea, ws, councils)
+            src.council, credits, skipped = fetch_councils(darea, ws, councils)
             src.credits += credits
+            src.skipped += skipped
         except Exception as err:  # council servers come and go; the map still builds
             reason = f"council data ({', '.join(area.councils)}) skipped: {err}"
             log.warning("%s", reason)
