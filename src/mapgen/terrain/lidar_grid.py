@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import tempfile
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
@@ -212,8 +213,9 @@ class _Grid:
         inside = (c >= 0) & (c < self.cols) & (r >= 0) & (r < self.rows)
         return r * self.cols + c, inside
 
-    def count(self, idx: npt.NDArray[np.int64], weights: Any = None) -> npt.NDArray[np.float64]:
-        return np.bincount(idx, weights=weights, minlength=self.size).astype(np.float64)
+    def count(self, idx: npt.NDArray[np.int64], weights: Any = None) -> npt.NDArray[Any]:
+        """Points (int64) or summed weights (float64) per cell, no extra copy."""
+        return np.bincount(idx, weights=weights, minlength=self.size)
 
     def shape2d(self, flat: npt.NDArray[Any]) -> npt.NDArray[Any]:
         return flat.reshape(self.rows, self.cols)
@@ -223,7 +225,11 @@ def zero(grid: _Grid) -> npt.NDArray[np.float64]:
     return np.zeros(grid.size, dtype=np.float64)
 
 
-def _mean(total: npt.NDArray[np.float64], n: npt.NDArray[np.float64]) -> F32:
+def counter(grid: _Grid) -> npt.NDArray[np.int64]:
+    return np.zeros(grid.size, dtype=np.int64)
+
+
+def _mean(total: npt.NDArray[np.float64], n: npt.NDArray[Any]) -> F32:
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(n > 0, total / n, np.nan).astype(np.float32)
 
@@ -238,6 +244,10 @@ def fill_holes(values: F32, support: Bool2D, max_px: int = 400) -> F32:
         dtype=np.float32,
     )
     # fillnodata leaves cells beyond max_px unchanged (0); use the mean there.
+    # Only a filled 0 can be such a cell, so the second fill (to tell them from
+    # true zeros) runs only when there is one: most areas have none.
+    if not (~support & (filled == 0)).any():
+        return filled
     reached = (
         np.asarray(
             fillnodata(
@@ -261,9 +271,9 @@ def grid_points(
     hdr = read_header(las)
     g = _Grid(bounds or hdr.bounds, p.cell_m)
     fine = _Grid((g.x0, g.y0 - g.rows * p.cell_m, g.x0 + g.cols * p.cell_m, g.y0), p.fine_m)
-    returns, pulses, ground, water, building = (zero(g) for _ in range(5))
-    last_i, last_n = zero(g), zero(g)
-    gz, gn = zero(fine), zero(fine)
+    returns, pulses, ground, water, building = (counter(g) for _ in range(5))
+    last_i, last_n = zero(g), counter(g)
+    gz, gn = zero(fine), counter(fine)
 
     # Pass 1: counts and the ground DEM.
     for ch in iter_points(las, p.chunk_points):
@@ -288,12 +298,14 @@ def grid_points(
 
     # Pass 2: heights above the DEM.
     chm = np.full(g.size, -np.inf, dtype=np.float64)
-    low_i, low_n = zero(fine), zero(fine)
+    low_i, low_n = zero(fine), counter(fine)
     vox = _Grid((g.x0, g.y0 - g.rows * p.cell_m, g.x0 + g.cols * p.cell_m, g.y0), p.voxel_m)
     layers = int(np.ceil((p.band_high_m - p.band_low_m) / p.voxel_m))
     below_layers = int(np.ceil((p.band_low_m - p.below_min_m) / p.voxel_m))
-    below_ids: list[npt.NDArray[np.int64]] = []
-    band_ids: list[npt.NDArray[np.int64]] = []
+    # Occupancy flags per voxel (one byte each), set as the chunks stream by;
+    # far cheaper than collecting voxel ids and np.unique over all of them.
+    below_occ = np.zeros((below_layers, vox.size), dtype=np.bool_)
+    band_occ = np.zeros((layers, vox.size), dtype=np.bool_)
     for ch in iter_points(las, p.chunk_points):
         fidx, inside = fine.index(ch.x, ch.y)
         x, y, cls, inten = ch.x[inside], ch.y[inside], ch.cls[inside], ch.intensity[inside]
@@ -305,17 +317,19 @@ def grid_points(
         low = h < p.low_max_m
         low_i += fine.count(fidx[low], inten[low])
         low_n += fine.count(fidx[low])
-        vidx, _ = vox.index(x, y)
-        nb = cls != BUILDING_CLASS
+        vidx, vinside = vox.index(x, y)
+        nb = (cls != BUILDING_CLASS) & vinside
         b = nb & (h >= p.below_min_m) & (h < p.band_low_m)
         layer = np.floor((h[b] - p.below_min_m) / p.voxel_m).astype(np.int64)
-        below_ids.append(np.clip(layer, 0, below_layers - 1) * vox.size + vidx[b])
+        below_occ[np.clip(layer, 0, below_layers - 1), vidx[b]] = True
         v = nb & (h >= p.band_low_m) & (h < p.band_high_m)
         layer = np.floor((h[v] - p.band_low_m) / p.voxel_m).astype(np.int64)
-        band_ids.append(np.clip(layer, 0, layers - 1) * vox.size + vidx[v])
+        band_occ[np.clip(layer, 0, layers - 1), vidx[v]] = True
 
-    below = _voxel_cells(below_ids, vox, g)
-    band = _voxel_cells(band_ids, vox, g)
+    below = _voxel_cells(below_occ, vox, g)
+    del below_occ
+    band = _voxel_cells(band_occ, vox, g)
+    del band_occ
     chm2 = g.shape2d(np.where(np.isfinite(chm), np.maximum(chm, 0.0), np.nan).astype(np.float32))
     n_ret = g.shape2d(returns)
     covered = max(1, int((n_ret > 0).sum()))
@@ -339,15 +353,18 @@ def grid_points(
     )
 
 
-def _voxel_cells(ids: list[npt.NDArray[np.int64]], vox: _Grid, g: _Grid) -> I32:
-    """Occupied voxels per grid cell."""
-    if not ids:
-        return np.zeros((g.rows, g.cols), dtype=np.int32)
-    flat = np.unique(np.concatenate(ids)) % vox.size
-    r, c = np.divmod(flat, vox.cols)
+def _voxel_cells(occupied: npt.NDArray[np.bool_], vox: _Grid, g: _Grid) -> I32:
+    """Occupied voxels per grid cell (``occupied`` is layers x voxel columns)."""
+    per_column = occupied.sum(axis=0, dtype=np.int32).reshape(vox.rows, vox.cols)
     k = round(g.cell / vox.cell)
-    cell = (r // k) * g.cols + (c // k)
-    return g.shape2d(np.bincount(cell, minlength=g.size)).astype(np.int32)
+    if vox.rows == g.rows * k and vox.cols == g.cols * k:  # the usual exact nesting
+        blocks = per_column.reshape(g.rows, k, g.cols, k).sum(axis=(1, 3), dtype=np.int32)
+        return np.asarray(blocks, dtype=np.int32)
+    r, c = np.nonzero(per_column)
+    inside = (r // k < g.rows) & (c // k < g.cols)
+    cell = (r[inside] // k) * g.cols + (c[inside] // k)
+    counts = np.bincount(cell, weights=per_column[r, c][inside], minlength=g.size)
+    return g.shape2d(counts).astype(np.int32)
 
 
 # --- files -----------------------------------------------------------------------
@@ -366,6 +383,7 @@ def _write_stack(
     with rasterio.open(
         path, "w", driver="GTiff", width=w, height=h, count=len(arrays), dtype="float32",
         crs=NZTM, transform=t, nodata=np.nan, compress="deflate", tiled=True,
+        num_threads="ALL_CPUS",
     ) as dst:  # fmt: skip
         for i, (a, name) in enumerate(zip(arrays, names, strict=True), start=1):
             dst.write(a.astype(np.float32), i)
@@ -406,6 +424,22 @@ def read_rasters(folder: Path, params: GridParams | None = None) -> LidarRasters
     )
 
 
+LAS_PER_LAZ = 12  # decompressed LAS is ~6-7x its LAZ; headroom for the estimate
+
+
+def scratch_dir(points: Path, fallback: Path) -> Path:
+    """Where to decompress ``points``: the system temp folder (``TMPDIR``) when
+    it has room, else ``fallback``. Under WSL the repo usually sits on a
+    Windows drive (drvfs), where writing and re-reading a multi-GB LAS is
+    6x slower than on the Linux filesystem that holds /tmp."""
+    tmp = Path(tempfile.gettempdir())
+    try:
+        free = shutil.disk_usage(tmp).free
+    except OSError:
+        return fallback
+    return tmp if free > LAS_PER_LAZ * points.stat().st_size else fallback
+
+
 def grid_lidar(
     points: Path,
     folder: Path,
@@ -417,7 +451,8 @@ def grid_lidar(
 ) -> LidarRasters:
     """Grid a LAS/LAZ point cloud into ``folder`` (cached by file size, mtime,
     bounds and parameters). A LAZ is decompressed to a temporary LAS with the
-    open-source ``las2las`` first, and the temporary file is removed."""
+    open-source ``las2las`` first (in the system temp folder if it has room,
+    see :func:`scratch_dir`), and the temporary file is removed."""
     p = params or GridParams()
     st = points.stat()
     recipe = {
@@ -435,7 +470,7 @@ def grid_lidar(
     if points.suffix.lower() == ".laz":
         if las2las is None:
             raise ValueError("a .laz needs las2las to decompress it")
-        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        with tempfile.TemporaryDirectory(dir=scratch_dir(points, folder)) as tmp:
             las = Path(tmp) / "points.las"
             run_logged([str(las2las), "-i", str(points), "-o", str(las)], folder / "decompress.log")
             rasters = grid_points(las, p, bounds)
@@ -563,6 +598,7 @@ def write_intensity_template(r: LidarRasters, path: Path) -> Path:
     with rasterio.open(
         path, "w", driver="GTiff", width=out.shape[1], height=out.shape[0], count=1,
         dtype="uint8", crs=NZTM, transform=r.fine_transform, nodata=0, compress="deflate",
+        num_threads="ALL_CPUS",
     ) as dst:  # fmt: skip
         dst.write(out, 1)
     return path
