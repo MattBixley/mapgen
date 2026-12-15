@@ -187,3 +187,22 @@ def test_isom_topo50_rules(
         assert TOPO50 in feats[0].flags and feats[0].tags["source"] == "lds"
     if flag:
         assert any(flag in x for x in feats[0].flags if x != TOPO50), feats[0].flags
+
+
+def test_short_cliffs_become_minimum_size_points() -> None:
+    """B5: a 5 m lidar cliff passes the rules and compliance makes it 201.1/202.1."""
+    from mapgen.features.compliance import check_compliance
+
+    short = LineString([(0, 0), (5, 0)])
+    feats = []
+    for kind in ("large", "small"):
+        got, _ = classify(RULES, "terrain", "cliff", [({"kind": kind}, short)])
+        feats += got
+    assert [f.symbol for f in feats] == ["201", "202"]
+    out, _ = check_compliance(feats, 10000, map_type="forest")
+    assert [f.symbol for f in out] == ["201.1", "202.1"]
+    assert all(f.geometry.geom_type == "Point" for f in out)
+    noise, _ = classify(
+        RULES, "terrain", "cliff", [({"kind": "small"}, LineString([(0, 0), (2, 0)]))]
+    )
+    assert noise == []

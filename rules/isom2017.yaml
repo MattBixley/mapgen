@@ -115,18 +115,20 @@ rules:
   - {source: terrain, layer: contour, when: {kind: formline}, symbol: "103", min_length_m: 16.5}
   - {source: terrain, layer: contour, when: {kind: [intermediate, index_intermediate]}, symbol: null}
   - {source: terrain, layer: contour, symbol: null}
+  # Cliffs: 3 m is noise control only. Compliance turns cliffs shorter than the
+  # ISOM minimum (0.6 mm = 9 m) into the minimum-size points 201.1 / 202.1.
   - source: terrain
     layer: cliff
     when: {kind: [large, large_steep]}
     symbol: "201"
     flags: ["lidar cliff: impassable cliff (201), cliff (202) or wall (515)?"]
-    min_length_m: 9
+    min_length_m: 3
   - source: terrain
     layer: cliff
     when: {kind: small}
     symbol: "202"
     flags: ["lidar cliff: cliff, earth bank (104) or retaining wall (513)?"]
-    min_length_m: 9
+    min_length_m: 3
   - {source: terrain, layer: knoll, when: {ugly: ["True", "true", "1"]}, symbol: null}
   - {source: terrain, layer: knoll, when: {kind: knoll}, symbol: "109"}
   - {source: terrain, layer: knoll, when: {kind: depression}, symbol: "111"}
