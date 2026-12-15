@@ -14,7 +14,7 @@ import hashlib
 import json
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,7 +30,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import linemerge
 
 from mapgen.area import NZTM, Area
-from mapgen.cache import Workspace, atomic_write_json, session
+from mapgen.cache import Workspace, atomic_write_json, fetch_pages, session
 from mapgen.fetch.osm import Sleep, _run_overpass, request_with_retry
 
 log = logging.getLogger(__name__)
@@ -350,46 +350,6 @@ def _annotate(frame: gpd.GeoDataFrame, layer: CouncilLayer) -> gpd.GeoDataFrame:
 # ------------------------------------------------------------------- fetch
 
 
-def _page_key(page: list[dict[str, Any]]) -> str:
-    return hashlib.sha256(json.dumps(page, sort_keys=True).encode()).hexdigest()
-
-
-def _paged(
-    get_page: Callable[[int], tuple[list[dict[str, Any]], bool]], what: str
-) -> list[dict[str, Any]]:
-    """Every feature from get_page(offset) -> (features, more), page by page.
-
-    Guards against servers that ignore the offset (pre-10.3 ArcGIS, hosted
-    views without pagination, a WFS without startIndex): they return the same
-    page with "more" set forever. A repeated page or MAX_PAGES pages stop the
-    loop with a warning instead of growing the list until memory runs out.
-    """
-    features: list[dict[str, Any]] = []
-    previous = ""
-    for _ in range(MAX_PAGES):
-        page, more = get_page(len(features))
-        key = _page_key(page)
-        if page and key == previous:
-            log.warning(
-                "%s: server ignored the paging offset (same page twice); "
-                "kept %d features, the layer may be incomplete",
-                what,
-                len(features),
-            )
-            return features
-        features += page
-        if not more or not page:
-            return features
-        previous = key
-    log.warning(
-        "%s: stopped after %d pages (%d features); the layer may be incomplete",
-        what,
-        MAX_PAGES,
-        len(features),
-    )
-    return features
-
-
 def _query_wfs(
     layer: CouncilLayer,
     bbox: tuple[float, float, float, float],
@@ -430,7 +390,7 @@ def _query_wfs(
             return features, offset + len(features) < total
         return features, len(features) >= PAGE_SIZE
 
-    return _paged(page, f"council {layer.name}")
+    return fetch_pages(page, f"council {layer.name}", MAX_PAGES)
 
 
 def _query(
@@ -471,7 +431,7 @@ def _query(
         )
         return data.get("features", []), bool(more)
 
-    return _paged(page, f"council {layer.name}")
+    return fetch_pages(page, f"council {layer.name}", MAX_PAGES)
 
 
 def _query_key(layer: CouncilLayer) -> str:

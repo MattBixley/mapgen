@@ -130,3 +130,26 @@ def test_fetch_lds_builds_a_fresh_gpkg(tmp_path: Path) -> None:
     assert len(result.skipped) == 1 and "LINZ layer 99999 (broken) skipped" in result.skipped[0]
     assert KEY not in result.skipped[0]
     assert not (folder / "lds.part.gpkg").exists()
+
+
+def test_paging_follows_number_matched(tmp_path: Path) -> None:
+    """A server page cap below PAGE_SIZE must not end paging early when the
+    server says how many features match."""
+    features = [f for f in json.loads(FIXTURE.read_text())["features"] if f.get("geometry")]
+
+    def page(batch: list[dict[str, Any]]) -> bytes:
+        return json.dumps({"features": batch, "numberMatched": len(features)}).encode()
+
+    http = FakeSession([(200, page(features[:2])), (200, page(features[2:]))])
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    lds.fetch_lds_layer(AREA, ws, 1, "x", http=http, sleep=lambda _s: None)
+    assert [c[1]["startIndex"] for c in http.calls] == ["0", "2"]
+
+
+def test_paging_stops_on_a_repeated_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lds, "PAGE_SIZE", 2)
+    features = json.loads(FIXTURE.read_text())["features"][:2]
+    http = FakeSession([(200, _page(features))] * 5)
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    lds.fetch_lds_layer(AREA, ws, 1, "x", http=http, sleep=lambda _s: None)
+    assert len(http.calls) == 2  # same page twice: offset ignored, stop
