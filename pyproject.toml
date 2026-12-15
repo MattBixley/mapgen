@@ -49,6 +49,11 @@ source = "vcs"
 # Plain X.Y.devN+gHASH between tags, so local builds never look like a release.
 local_scheme = "no-local-version"
 
+[tool.uv]
+# Rebuild when the commit or tag changes; otherwise re-running
+# `uv tool install --editable .` keeps the cached build and its old version.
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/mapgen"]
 

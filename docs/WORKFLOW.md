@@ -5,6 +5,9 @@ sprint best-practice guide (May 2025) and Orienteering Australia's
 "Making a map" guide (`docs/research/oa_making_a_map.md`). mapgen does the
 base map; a mapper still checks every feature in the field.
 
+Commands are written as `mapgen ...`. To get that command from a git checkout,
+see "How to use" in the [README](../README.md#how-to-use).
+
 ## 1. Plan
 
 - Get the landowner's permission (council, school, university) before the
@@ -35,7 +38,7 @@ The picker's "Map type" menu sets it, along with the scales and contour interval
 - Pullauta makes 2.5 m contours. A 2 m sprint interval keeps only the contours that
   are whole multiples of 2 m (see review finding 10). Prefer 2.5 m or 5 m.
 
-## 2. Choose the area: `uv run mapgen pick`
+## 2. Choose the area: `mapgen pick`
 
 A local web page (http://127.0.0.1:8765/) with OSM and LINZ aerial imagery.
 
@@ -58,7 +61,7 @@ A local web page (http://127.0.0.1:8765/) with OSM and LINZ aerial imagery.
 
 Existing areas show as dashed blue boxes.
 
-## 3. Build the base map: `uv run mapgen build <name>`
+## 3. Build the base map: `mapgen build <name>`
 
 Downloads are cached in `data/cache/<name>/`, so rebuilds take minutes.
 Everything is fetched for the whole printed frame (turned to magnetic north)
@@ -121,6 +124,6 @@ builds pullauta's vegetation image and its rendered base map (`pullautus.png`).
 
 ## Other commands
 
-- `uv run mapgen topo50 <name>`: LINZ Topo50 (1:50k) layers as shapefiles in
+- `mapgen topo50 <name>`: LINZ Topo50 (1:50k) layers as shapefiles in
   `output/<name>/topo50/`, for reference only (±22 m).
-- `uv run mapgen doctor`: checks that the external tools are found.
+- `mapgen doctor`: checks that the external tools are found.

@@ -27,6 +27,13 @@ jobs:
           version=$(basename "$wheel" | cut -d- -f2)
           case "$version" in *dev*) echo "untagged build $version: tag the commit as vX.Y.Z"; exit 1;; esac
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install from the checkout (documented for maintainers and developers)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          uv tool install --editable . --python 3.14
+          cd / # the command must work from any folder
+          test "$("$(uv tool dir --bin)/mapgen" --version)" = "mapgen $VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: dist
