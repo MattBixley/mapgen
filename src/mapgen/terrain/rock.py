@@ -204,13 +204,18 @@ def _away_from_buildings(
 
 # --- ground roughness template --------------------------------------------------
 
-# Detrend over 3 m, RMS over 5 m. Against the Waikaia club map (2026-12-15) the
+# Window diameters: detrend over 6 m, RMS over 5 m (13 and 11 cells of 0.5 m,
+# 6.5 and 5.5 m across; the detrend size used to be read as a 3 m radius, the
+# window that was calibrated). Against the Waikaia club map (2026-12-15) the
 # roughest 2 % (RMS > 0.55 m) lay within 10 m of a mapped rock feature (stony
 # ground, boulders, boulder fields) 44 % of the time, against 15 % for any spot:
 # a guide for the mapper, not good enough to draw rock automatically.
-ROUGH_DETREND_M = 3.0
+ROUGH_DETREND_M = 6.0
 ROUGH_WINDOW_M = 5.0
 ROUGH_FULL_M = 0.8  # RMS shown black; 0 m is white
+# Cells farther than this from a cell with ground points of its own are no data
+# (0) in the template: the DEM there is hole-filled, smooth, and would read white.
+ROUGH_SUPPORT_M = 3.0
 
 
 def _box_mean(values: npt.NDArray[np.float64], r: int) -> npt.NDArray[np.float64]:
@@ -220,20 +225,23 @@ def _box_mean(values: npt.NDArray[np.float64], r: int) -> npt.NDArray[np.float64
 
 
 def ground_roughness(r: LidarRasters) -> npt.NDArray[np.float32]:
-    """RMS height (m) of the 0.5 m ground model about its 3 m local mean, over 5 m."""
+    """RMS height (m) of the 0.5 m ground model about its 6 m local mean, over 5 m."""
     cell = float(abs(r.fine_transform.a))
     dem = np.asarray(r.dem, dtype=np.float64)
     dem = np.where(np.isfinite(dem), dem, np.nanmean(dem) if np.isfinite(dem).any() else 0.0)
-    resid = dem - _box_mean(dem, max(1, round(ROUGH_DETREND_M / cell)))
+    resid = dem - _box_mean(dem, max(1, round(ROUGH_DETREND_M / 2 / cell)))
     rms = np.sqrt(np.maximum(_box_mean(resid**2, max(1, round(ROUGH_WINDOW_M / 2 / cell))), 0))
     return rms.astype(np.float32)
 
 
 def write_roughness_template(r: LidarRasters, path: Path) -> Path:
     """Ground roughness as a greyscale GeoTIFF for a hidden OOM template: dark
-    where the ground is rough (stony ground, boulders, tailings), white where smooth."""
+    where the ground is rough (stony ground, boulders, tailings), white where smooth,
+    no data (0) away from ground points (outside the lidar, water)."""
     rough = ground_roughness(r)
     out = (255 - 254 * np.clip(rough / ROUGH_FULL_M, 0, 1)).astype(np.uint8)
+    reach = max(1, round(ROUGH_SUPPORT_M / float(abs(r.fine_transform.a))))
+    out[box_sum(r.dem_support, reach) == 0] = 0
     path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(
         path, "w", driver="GTiff", width=out.shape[1], height=out.shape[0], count=1,
