@@ -14,6 +14,26 @@ from mapgen.cache import Workspace
 from mapgen.fetch import osm
 
 FIXTURE = Path(__file__).parent / "fixtures" / "fetch" / "overpass.json"
+
+
+@pytest.fixture(autouse=True)
+def _fixture_is_fresh(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Freeze "now" a day after the fixture's timestamp_osm_base (2026-12-08):
+    with the real clock the fixture went stale after 7 days and every fetch
+    fell through all the mirrors."""
+    import datetime as real_dt
+    from types import SimpleNamespace
+
+    from mapgen.fetch import osm
+
+    class _Clock(real_dt.datetime):
+        @classmethod
+        def now(cls, tz: real_dt.tzinfo | None = None) -> _Clock:
+            return cls(2026, 12, 9, tzinfo=real_dt.UTC)
+
+    monkeypatch.setattr(osm, "dt", SimpleNamespace(datetime=_Clock, UTC=real_dt.UTC))
+
+
 AREA = area_from_dict({"name": "t", "bbox": [1406486, 4917206, 1407809, 4918360]})
 
 Handler = Callable[[str, str, dict[str, Any]], tuple[int, bytes, dict[str, str]]]
