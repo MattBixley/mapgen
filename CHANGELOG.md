@@ -6,8 +6,11 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-16
+
 ### Added
 
+- Forest map areas `piggies` and `waikaia`.
 - Usage notes for running `mapgen` from a git checkout with `uv tool install --editable . --python 3.14`. The release checklist and the release workflow now check that this install reports the released version.
 
 ### Fixed
@@ -38,5 +41,6 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/MattBixley/mapgen/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/MattBixley/mapgen/releases/tag/v0.2.0
