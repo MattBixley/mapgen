@@ -1,6 +1,7 @@
 """Locate the external programs and files mapgen depends on.
 
-Each tool is found from an environment variable first, then from PATH.
+Each tool is found from an environment variable first, then from the copy
+`mapgen setup` downloaded (pullauta only), then from PATH.
 Nothing here runs the tools; `mapgen doctor` only reports what it finds.
 """
 
@@ -8,8 +9,11 @@ from __future__ import annotations
 
 import os
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from mapgen.setup_tools import managed_pullauta
 
 
 @dataclass(frozen=True)
@@ -21,13 +25,16 @@ class ToolSpec:
     path_names: tuple[str, ...]
     purpose: str
     is_dir: bool = False
+    managed: Callable[[], Path | None] | None = None  # copy installed by `mapgen setup`
+    source_url: str = ""  # upstream project, shown by `mapgen doctor` (see CREDITS.md)
+    licence: str = ""
 
 
 @dataclass(frozen=True)
 class ToolStatus:
     spec: ToolSpec
     path: Path | None
-    source: str  # "env", "PATH" or "missing"
+    source: str  # "env", "managed", "PATH" or "missing"
 
     @property
     def found(self) -> bool:
@@ -40,18 +47,25 @@ TOOLS: tuple[ToolSpec, ...] = (
         env_var="MAPGEN_PULLAUTA",
         path_names=("pullauta",),
         purpose="contours, cliffs, knolls and vegetation from lidar",
+        managed=managed_pullauta,
+        source_url="https://github.com/karttapullautin/karttapullautin",
+        licence="GPL-3.0",
     ),
     ToolSpec(
         name="las2las",
         env_var="MAPGEN_LAS2LAS",
         path_names=("las2las64", "las2las"),
         purpose="clip lidar tiles and drop noise classes (LAStools, LGPL)",
+        source_url="https://github.com/LAStools/LAStools",
+        licence="LGPL-2.1, open-source tools only",
     ),
     ToolSpec(
         name="lasinfo",
         env_var="MAPGEN_LASINFO",
         path_names=("lasinfo64", "lasinfo"),
         purpose="point counts and classification report (LAStools, LGPL)",
+        source_url="https://github.com/LAStools/LAStools",
+        licence="LGPL-2.1, open-source tools only",
     ),
     ToolSpec(
         name="OOM symbol sets",
@@ -59,18 +73,23 @@ TOOLS: tuple[ToolSpec, ...] = (
         path_names=(),
         purpose="ISSprOM 2019 symbol set from OpenOrienteering Mapper",
         is_dir=True,
+        source_url="https://github.com/OpenOrienteering/mapper",
+        licence="GPL-3.0",
     ),
 )
 
 
 def locate(spec: ToolSpec, env: dict[str, str] | None = None) -> ToolStatus:
-    """Find one tool, preferring its environment variable over PATH."""
+    """Find one tool: environment variable, then `mapgen setup`'s copy, then PATH."""
     environ = os.environ if env is None else env
     configured = environ.get(spec.env_var)
     if configured:
         path = Path(configured)
         exists = path.is_dir() if spec.is_dir else path.is_file()
         return ToolStatus(spec, path if exists else None, "env" if exists else "missing")
+    managed = spec.managed() if spec.managed else None
+    if managed is not None:
+        return ToolStatus(spec, managed, "managed")
     for name in spec.path_names:
         found = shutil.which(name, path=environ.get("PATH"))
         if found:

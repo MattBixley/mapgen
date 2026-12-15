@@ -19,11 +19,11 @@ from typing import Any
 
 import geopandas as gpd
 import requests
-from dotenv import load_dotenv
 
 from mapgen.area import NZTM, Area
-from mapgen.cache import Workspace, atomic_write_json, env_key, session
+from mapgen.cache import Workspace, atomic_write_json, session
 from mapgen.fetch.osm import Sleep, request_with_retry
+from mapgen.settings import require_key
 
 log = logging.getLogger(__name__)
 
@@ -47,8 +47,7 @@ BUILDING_COLUMNS = (
 
 
 def _lds_key() -> str:
-    load_dotenv(Path.cwd() / ".env")
-    return env_key(KEY_VAR)
+    return require_key(KEY_VAR)
 
 
 def wfs_params(

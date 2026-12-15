@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from pathlib import Path
 
 import typer
-from dotenv import load_dotenv
 
-from mapgen import __version__
+from mapgen import __version__, settings
 from mapgen.tools import locate_all
 
 AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
@@ -18,12 +18,29 @@ REFRESH_HELP = (
 )
 
 app = typer.Typer(help="Generate draft orienteering maps from NZ lidar, LINZ and OSM data.")
+keys_app = typer.Typer(help="Store and check the LINZ API keys (see docs/INSTALL.md).")
+app.add_typer(keys_app, name="keys")
+
+
+def _show_version(value: bool) -> None:
+    if value:
+        typer.echo(f"mapgen {__version__}")
+        raise typer.Exit()
 
 
 @app.callback()
-def main(verbose: bool = typer.Option(False, "--verbose", "-v", help="Show progress.")) -> None:
-    """Load settings from a .env file in the current folder, if there is one."""
-    load_dotenv(Path.cwd() / ".env")
+def main(
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show progress."),
+    version: bool = typer.Option(
+        False,
+        "--version",
+        callback=_show_version,
+        is_eager=True,
+        help="Print the mapgen version and exit.",
+    ),
+) -> None:
+    """Load tool paths from a .env file in the current folder, if there is one."""
+    settings.load_dev_env()
     logging.basicConfig(
         level=logging.INFO if verbose else logging.WARNING,
         format="%(asctime)s %(levelname)s %(message)s",
@@ -175,19 +192,111 @@ def version() -> None:
     typer.echo(__version__)
 
 
+def _key_lines() -> list[str]:
+    lines = []
+    for short, var in settings.KEYS.items():
+        kv = settings.resolve_key(var)
+        where = {
+            "env": "environment variable",
+            "config": str(settings.config_path()),
+            ".env": str(Path.cwd() / ".env"),
+        }.get(kv.source, f"run `mapgen keys set {short}`")
+        mark = "ok     " if kv.found else "MISSING"
+        lines.append(f"{mark} {var:<17} {settings.mask(kv.value)}  {where}")
+    return lines
+
+
+@keys_app.command("set")
+def keys_set(
+    name: str = typer.Argument(..., help="Which key: lds or basemaps."),
+    value: str | None = typer.Option(
+        None, "--value", help="The key (default: ask without echoing it)."
+    ),
+) -> None:
+    """Save a LINZ key to config.toml in your user config folder."""
+    if name not in settings.KEYS:
+        raise typer.BadParameter(f"choose one of: {', '.join(settings.KEYS)}", param_hint="NAME")
+    if value is None:
+        typer.echo(settings.KEY_HELP[name])
+        value = typer.prompt(f"{settings.KEYS[name]}", hide_input=True)
+    path = settings.write_key(name, value.strip())
+    typer.echo(f"saved {settings.KEYS[name]} to {path}")
+
+
+@keys_app.command("show")
+def keys_show() -> None:
+    """Say which keys are set and where (values are masked)."""
+    for line in _key_lines():
+        typer.echo(line)
+
+
+@keys_app.command("path")
+def keys_path() -> None:
+    """Print the path of config.toml."""
+    typer.echo(settings.config_path())
+
+
+@app.command()
+def setup(
+    interactive: bool = typer.Option(
+        True, "--interactive/--non-interactive", help="Ask for missing LINZ keys."
+    ),
+    force: bool = typer.Option(False, "--force", help="Download pullauta again."),
+) -> None:
+    """Download pullauta, ask for missing LINZ keys, then run `mapgen doctor`."""
+    from mapgen.setup_tools import PULLAUTA_REPO, PULLAUTA_VERSION, install_pullauta
+
+    typer.echo(
+        f"karttapullautin {PULLAUTA_VERSION}, GPL-3.0, by Jarkko Ryyppö and the "
+        f"karttapullautin contributors: {PULLAUTA_REPO}"
+    )
+    typer.echo("  official release binary, SHA-256 checked, run unmodified (see CREDITS.md)")
+    try:
+        got = install_pullauta(force=force)
+    except (RuntimeError, OSError) as err:
+        typer.echo(f"pullauta not installed: {err}", err=True)
+    else:
+        verb = "installed" if got.downloaded else "already installed"
+        typer.echo(f"  {verb}: {got.path}")
+    for short, var in settings.KEYS.items():
+        if settings.get_key(var):
+            continue
+        if not interactive:
+            typer.echo(f"{var} not set: run `mapgen keys set {short}` later")
+            continue
+        typer.echo(settings.KEY_HELP[short])
+        value = typer.prompt(f"{var} (Enter to skip)", default="", hide_input=True)
+        if value.strip():
+            typer.echo(f"saved {var} to {settings.write_key(short, value.strip())}")
+    typer.echo("")
+    # doctor lists anything still missing; setup itself has succeeded.
+    with contextlib.suppress(typer.Exit):
+        doctor()
+
+
 @app.command()
 def doctor() -> None:
-    """Check that the external tools mapgen needs can be found."""
+    """Check that the external tools and LINZ keys mapgen needs can be found."""
+    typer.echo(f"mapgen {__version__}")
     statuses = locate_all()
     for status in statuses:
         mark = "ok     " if status.found else "MISSING"
         where = (
             f"{status.path} ({status.source})"
             if status.found
-            else (f"set {status.spec.env_var} in .env")
+            else (
+                f"set {status.spec.env_var}"
+                + (" or run `mapgen setup`" if status.spec.managed else "")
+            )
         )
         typer.echo(f"{mark} {status.spec.name:<16} {where}")
         typer.echo(f"        {status.spec.purpose}")
+        if status.spec.source_url:
+            typer.echo(f"        {status.spec.source_url} ({status.spec.licence})")
+    for line in _key_lines():
+        typer.echo(line)
+    typer.echo(f"config  {settings.config_path()}")
+    typer.echo(f"tools   {settings.tools_dir()}")
     if not all(s.found for s in statuses):
         raise typer.Exit(code=1)
 

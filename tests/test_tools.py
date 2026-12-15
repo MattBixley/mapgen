@@ -81,6 +81,26 @@ def test_doctor_passes_when_all_found(tmp_path: Path, monkeypatch: pytest.Monkey
         else:
             _make_exe(target)
         mp.setenv(spec.env_var, str(target))
+    mp.setenv("LINZ_LDS_KEY", "lds-0123456789")
+    mp.setenv("LINZ_BASEMAPS_KEY", "bm-0123456789")
     result = runner.invoke(app, ["doctor"])
     assert result.exit_code == 0
     assert "MISSING" not in result.output
+    assert "0123456789" not in result.output  # keys are masked
+    assert "https://github.com/karttapullautin/karttapullautin (GPL-3.0)" in result.output
+
+
+def test_version_option() -> None:
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert result.output.strip() == f"mapgen {__version__}"
+
+
+def test_python_dash_m_runs_cli() -> None:
+    import subprocess
+    import sys
+
+    out = subprocess.run(
+        [sys.executable, "-m", "mapgen", "--version"], capture_output=True, text=True, check=True
+    )
+    assert __version__ in out.stdout
