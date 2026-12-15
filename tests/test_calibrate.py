@@ -358,3 +358,47 @@ def test_cli_calibrate(tmp_path: Path) -> None:
         app, ["calibrate", str(far), "--reference", str(ref), "--built", str(built)]
     )
     assert result.exit_code != 0
+
+
+def test_score_counts_only_cells_inside_the_frame() -> None:
+    """The built map holds nothing outside its frame: scoring those cells as
+    background against the reference's real classes biases accuracy down."""
+    ref = MapData(path="ref", fmt="omap", scale=4000)
+    ref.objects.append(MapObject("406", Kind.AREA, box(0, 0, 100, 100)))
+    built = MapData(path="built", fmt="omap", scale=4000)
+    built.objects.append(MapObject("406", Kind.AREA, box(0, 0, 50, 100)))
+    region = (0.0, 0.0, 100.0, 100.0)
+    assert score(built, ref, region, cell=1.0).accuracy == pytest.approx(0.5)
+    tilted = Polygon([(0, 0), (50, 0), (50, 100), (0, 50)])  # inside the built green
+    s = score(built, ref, region, cell=1.0, within=tilted)
+    assert s.accuracy == pytest.approx(1.0) and s.kappa == pytest.approx(1.0)
+    assert s.km2 == pytest.approx(tilted.area / 1e6, rel=0.05)
+    assert s.region[2] == 50.0  # grid cut to the frame's bounds
+
+
+def test_cli_calibrate_scores_the_frame_and_takes_crs(tmp_path: Path) -> None:
+    area_yaml = tmp_path / "cal.yaml"
+    area_yaml.write_text(
+        f"name: cal\nbbox: [{E0}, {N0}, {E0 + 100}, {N0 + 100}]\ndeclination_deg: 25\n"
+    )
+    built = _omap(tmp_path / "b.omap")
+    # An OCAD reference with an unknown grid id (no georeferencing): needs --crs.
+    ocd = tmp_path / "ref.ocd"
+    ocd.write_bytes(
+        _ocd([(406000, 3, _sq(0, 0, 1000))], params=f"\tm4000\tx{E0}\ty{N0}\ta0\ti1000")
+    )
+    args = ["calibrate", str(area_yaml), "--reference", str(ocd), "--built", str(built)]
+    args += ["--cell", "2", "--out", str(tmp_path / "cal.md")]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code != 0
+    result = CliRunner().invoke(app, [*args, "--crs", "EPSG:2193"])
+    assert result.exit_code == 0, result.output
+    scored = json.loads((tmp_path / "cal.json").read_text())[0]
+    frame = frame_polygon_for(AREA)
+    assert scored["km2"] <= frame.intersection(box(E0, N0, E0 + 40, N0 + 40)).area / 1e6 * 1.1
+
+
+def frame_polygon_for(area: Area) -> Polygon:
+    from mapgen.omap.surround import frame_polygon
+
+    return frame_polygon(area, georef_for_area(area))
