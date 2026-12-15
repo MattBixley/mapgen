@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import json
 import logging
-import shutil
 import tempfile
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
@@ -43,7 +42,7 @@ from affine import Affine
 from rasterio.fill import fillnodata
 
 from mapgen.area import NZTM
-from mapgen.terrain.lastools import run_logged
+from mapgen.terrain.lastools import run_logged, scratch_dir
 
 log = logging.getLogger(__name__)
 
@@ -422,22 +421,6 @@ def read_rasters(folder: Path, params: GridParams | None = None) -> LidarRasters
         density=float(n_ret.sum()) / (covered * abs(t.a) ** 2),
         params=params or GridParams(),
     )
-
-
-LAS_PER_LAZ = 12  # decompressed LAS is ~6-7x its LAZ; headroom for the estimate
-
-
-def scratch_dir(points: Path, fallback: Path) -> Path:
-    """Where to decompress ``points``: the system temp folder (``TMPDIR``) when
-    it has room, else ``fallback``. Under WSL the repo usually sits on a
-    Windows drive (drvfs), where writing and re-reading a multi-GB LAS is
-    6x slower than on the Linux filesystem that holds /tmp."""
-    tmp = Path(tempfile.gettempdir())
-    try:
-        free = shutil.disk_usage(tmp).free
-    except OSError:
-        return fallback
-    return tmp if free > LAS_PER_LAZ * points.stat().st_size else fallback
 
 
 def grid_lidar(

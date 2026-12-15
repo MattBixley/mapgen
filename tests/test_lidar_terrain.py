@@ -20,6 +20,7 @@ from shapely.ops import unary_union
 
 from mapgen.features.model import MapFeature
 from mapgen.terrain import generalise as gen
+from mapgen.terrain import lastools
 from mapgen.terrain import lidar_grid as lg
 from mapgen.terrain.lastools import run_logged
 from mapgen.terrain.lidar_vege import (
@@ -188,19 +189,19 @@ def test_scratch_dir_falls_back_when_temp_is_small(
 ) -> None:
     laz = tmp_path / "p.laz"
     laz.write_bytes(bytes(1000))
-    assert lg.scratch_dir(laz, tmp_path) == Path(lg.tempfile.gettempdir())
+    assert lastools.scratch_dir(laz, tmp_path) == Path(lastools.tempfile.gettempdir())
 
     class Usage:
         free = 5000  # < 12 x the LAZ
 
-    monkeypatch.setattr(lg.shutil, "disk_usage", lambda _: Usage())
-    assert lg.scratch_dir(laz, tmp_path) == tmp_path
+    monkeypatch.setattr(lastools.shutil, "disk_usage", lambda _: Usage())
+    assert lastools.scratch_dir(laz, tmp_path) == tmp_path
 
     def broken(_: object) -> None:
         raise OSError("no temp")
 
-    monkeypatch.setattr(lg.shutil, "disk_usage", broken)
-    assert lg.scratch_dir(laz, tmp_path) == tmp_path
+    monkeypatch.setattr(lastools.shutil, "disk_usage", broken)
+    assert lastools.scratch_dir(laz, tmp_path) == tmp_path
 
 
 @pytest.mark.skipif(not os.environ.get("MAPGEN_LAS2LAS"), reason="LAStools not configured")
