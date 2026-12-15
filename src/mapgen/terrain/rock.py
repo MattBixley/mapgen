@@ -232,6 +232,7 @@ def write_roughness_template(r: LidarRasters, path: Path) -> Path:
     with rasterio.open(
         path, "w", driver="GTiff", width=out.shape[1], height=out.shape[0], count=1,
         dtype="uint8", crs=NZTM, transform=r.fine_transform, nodata=0, compress="deflate",
+        num_threads="ALL_CPUS",
     ) as dst:  # fmt: skip
         dst.write(out, 1)
     return path

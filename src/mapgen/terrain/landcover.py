@@ -420,6 +420,7 @@ def fetch_nir(
         transform=grid.transform,
         nodata=np.nan,
         compress="deflate",
+        num_threads="ALL_CPUS",
     ) as dst:
         dst.write(dest)
     meta.write_text(json.dumps({"sources": used}, indent=1))
@@ -583,6 +584,7 @@ def _write(path: Path, data: np.ndarray[Any, Any], grid: Grid, nodata: float) ->
         transform=grid.transform,
         nodata=nodata,
         compress="deflate",
+        num_threads="ALL_CPUS",
     ) as dst:
         if data.dtype == np.uint8:
             dst.write_colormap(1, PALETTE)  # before the data, or GDAL refuses

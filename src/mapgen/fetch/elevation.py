@@ -298,6 +298,7 @@ def fetch_dem(
         nodata=NODATA,
         tiled=True,
         compress="deflate",
+        num_threads="ALL_CPUS",
         predictor=3,
     ) as dst:
         dst.write(dem, 1)

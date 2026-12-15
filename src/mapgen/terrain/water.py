@@ -140,6 +140,7 @@ def write_water_mask(mask: Bool2D, transform: Affine, path: Path) -> Path:
     with rasterio.open(
         path, "w", driver="GTiff", width=mask.shape[1], height=mask.shape[0], count=1,
         dtype="uint8", crs=NZTM, transform=transform, nodata=255, compress="deflate",
+        num_threads="ALL_CPUS",
     ) as dst:  # fmt: skip
         dst.write(mask.astype(np.uint8), 1)
     return path
