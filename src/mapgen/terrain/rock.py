@@ -32,10 +32,10 @@ from rasterio.features import shapes
 from shapely import STRtree
 from shapely.geometry import Point, shape
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import unary_union
 
 from mapgen.area import NZTM
 from mapgen.features.model import MapFeature
+from mapgen.terrain.barriers import along_edges as _along_edges
 from mapgen.terrain.barriers import trace, zhang_suen
 from mapgen.terrain.lidar_grid import LidarRasters, box_sum, closing, dilate, opening
 from mapgen.terrain.water import label_components
@@ -167,21 +167,6 @@ def _edges(mapped: list[MapFeature]) -> list[BaseGeometry]:
     """Existing cliffs, walls and building outlines a rock face may duplicate."""
     edges = [f.geometry for f in mapped if f.symbol in EXISTING_EDGES]
     return edges + [f.geometry.boundary for f in mapped if f.symbol == "521"]
-
-
-def _along_edges(
-    line: BaseGeometry, edges: list[BaseGeometry], tree: STRtree, distance: float
-) -> bool:
-    """More than half the line lies within ``distance`` of an existing edge.
-
-    Only the edges near this line are buffered and joined: one zone around
-    every building and wall of a suburb took 14 minutes on bayfield.
-    """
-    near = tree.query(line, predicate="dwithin", distance=distance)
-    if not len(near):
-        return False
-    zone = unary_union([edges[int(i)] for i in near]).buffer(distance)
-    return bool(line.intersection(zone).length > 0.5 * line.length)
 
 
 def _away_from_buildings(
