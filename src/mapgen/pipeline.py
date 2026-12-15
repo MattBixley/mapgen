@@ -21,7 +21,7 @@ import re
 import shutil
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -57,10 +57,11 @@ from mapgen.omap.writer import Template, WriteReport, write_omap
 from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, detect_shelterbelts
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
+from mapgen.terrain.generalise import scaled_cleanup
 from mapgen.terrain.landcover import derive_landcover
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
-from mapgen.terrain.lidar_vege import lidar_greens
+from mapgen.terrain.lidar_vege import DEFAULT_DENSITY, lidar_greens
 from mapgen.terrain.pullauta import run_pullauta
 from mapgen.terrain.pullauta_vege import (
     greens_from_shapefiles,
@@ -68,7 +69,7 @@ from mapgen.terrain.pullauta_vege import (
     write_level_shapefiles,
 )
 from mapgen.terrain.rasters import hillshade, local_relief, steepness
-from mapgen.terrain.rock import steep_rock
+from mapgen.terrain.rock import steep_rock, write_roughness_template
 from mapgen.terrain.water import ndvi_on_grid, water_mask, write_water_mask
 from mapgen.tools import TOOLS, locate
 
@@ -125,6 +126,7 @@ class Sources:
     water: Bool2D | None = None  # water mask on the lidar grid
     water_tif: Path | None = None
     intensity: Path | None = None  # lidar intensity template
+    roughness: Path | None = None  # lidar ground roughness template (rock hints)
     skipped: list[str] = field(default_factory=list)  # "<stage> skipped: <reason>", for report.md
 
 
@@ -391,6 +393,7 @@ def _lidar_grid(points: Path, ws: Workspace, src: Sources) -> None:
     src.water = water_mask(grid, ndvi)
     src.water_tif = write_water_mask(src.water, grid.transform, ws.cache("terrain") / "water.tif")
     src.intensity = write_intensity_template(grid, ws.cache("terrain") / "intensity.tif")
+    src.roughness = write_roughness_template(grid, ws.cache("terrain") / "roughness.tif")
     log.info("lidar grid: %.1f returns/m2, water %d cells", grid.density, int(src.water.sum()))
 
 
@@ -581,6 +584,8 @@ def build(
             landcover=src.landcover_tif,
             nir=nir if nir.exists() else None,
             water=src.water,
+            params=replace(DEFAULT_DENSITY, ndvd_thresholds=area.standard.ndvd_thresholds),
+            cleanup=scaled_cleanup(area.green_smoothing),
         )
         log.info("lidar density vegetation: %d green areas", len(greens))
         landcover = [f for f in landcover if f.symbol != "408"]
@@ -635,6 +640,7 @@ def build(
             (_copy_template(src.vegetation, out), False, 0.6),
             (_copy_template(src.pullauta_map, out), False, 0.6),
             (_copy_template(src.intensity, out), False, 0.6),
+            (_copy_template(src.roughness, out), False, 0.6),
         ]
         if p is not None
     ]

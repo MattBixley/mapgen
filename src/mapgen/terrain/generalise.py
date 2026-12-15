@@ -20,7 +20,7 @@ Sizes are ground metres for 1:4000 (1 mm² on the map = 16 m²); ISSprOM
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import numpy.typing as npt
@@ -51,6 +51,19 @@ class CleanupParams:
 
 
 DEFAULT_CLEANUP = CleanupParams()
+
+
+def scaled_cleanup(factor: float, base: CleanupParams = DEFAULT_CLEANUP) -> CleanupParams:
+    """``base`` with radii x factor and areas x factor² (a coarser map scale)."""
+    if factor == 1.0:
+        return base
+    return replace(
+        base,
+        kernels_m=tuple((c * factor, o * factor) for c, o in base.kernels_m),
+        min_area_m2=tuple(a * factor * factor for a in base.min_area_m2),
+        min_hole_m2=tuple(a * factor * factor for a in base.min_hole_m2),
+        simplify_m=base.simplify_m * factor,
+    )
 
 
 def _px(m: float, cell: float) -> int:

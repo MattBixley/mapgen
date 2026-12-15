@@ -1,12 +1,20 @@
 # Extra LINZ Data Service vector layers fetched for every area (WFS, same
 # data as LDS SHP/DXF exports), stored in data/cache/<area>/lds/lds.gpkg
 # under `name`. Building outlines (101290) are always fetched. Each layer
-# needs rules in rules/issprom2019.yaml (source: lds, layer: <name>).
-# Research and layer choice: docs/research/linz_vector_layers.md
+# needs rules in rules/isom2017.yaml and rules/issprom2019.yaml
+# (source: lds, layer: <name>). `columns` limits the attributes kept; all
+# are kept when it is omitted.
+# Research and layer choice: docs/research/linz_vector_layers.md and
+# docs/research/linz-layers-catalogue.md
 #
-# LINZ has no large-scale vegetation or urban detail: Topo50 layers are
-# 1:50k (about ±22 m) and mostly empty in towns, so none are used as symbols.
-# These layers are mapping aids only (template + report), never drawn.
+# LINZ has no large-scale vegetation or urban detail. Topo50 layers are
+# 1:50k (position about ±22 m) and mostly empty in towns:
+# - forest maps draw them, each with a "Topo50 1:50k position ±22 m: check"
+#   flag; Topo50 lines lying along an OSM or council line of the same kind
+#   are dropped as duplicates (clean.drop_topo50_duplicates);
+# - sprint maps (1:4000) never draw them: mapping aids only.
+# Property, facilities, reserves and crown_land are mapping aids (template +
+# report) on every map type, never drawn.
 layers:
   # Property boundaries -> transparent red-line template (often = fences).
   - {id: 122657, name: property, columns: [source, title_type, title_no]}
@@ -14,3 +22,31 @@ layers:
   - {id: 105588, name: facilities, columns: [name, use, use_type]}
   # DOC protected areas (public reserves) -> listed in the report.
   - {id: 53564, name: reserves, columns: [name, type, reserve_purpose]}
+  # LINZ Managed Crown Property (incl. Crown pastoral lease) -> report.
+  - {id: 53358, name: crown_land, columns: [land_use, administered_under, purpose]}
+
+  # ------------------------------------------- Topo50 (1:50k, about ±22 m)
+  # Water
+  - {id: 50327, name: streams}
+  - {id: 50328, name: river_areas}
+  - {id: 50293, name: lakes}
+  - {id: 50310, name: ponds}
+  - {id: 50262, name: drains}
+  - {id: 50369, name: water_races}
+  - {id: 50359, name: swamps}
+  - {id: 50356, name: springs}
+  - {id: 50372, name: waterfall_points}
+  - {id: 50370, name: waterfall_lines}
+  - {id: 50371, name: waterfall_edges}
+  - {id: 50260, name: dams}
+  - {id: 50374, name: weirs}
+  - {id: 50275, name: fords}
+  # Tracks, fences, power lines (support_ty: pole or pylon)
+  - {id: 50364, name: tracks, columns: [track_use, track_type, name]}
+  - {id: 50268, name: fences}
+  - {id: 50311, name: powerlines}
+  - {id: 50313, name: pylons}
+  # Old mining: dredge tailings, shafts, mines
+  - {id: 50264, name: tailings}
+  - {id: 50340, name: shafts}
+  - {id: 50300, name: mines}

@@ -140,3 +140,50 @@ def test_isom_catch_alls_report_rule_gaps() -> None:
     assert rep.unmapped == {"osm/lines highway=busway": 1}
     _, rep = classify(RULES, "osm", "points", [(_osm({"man_made": "thing"}), Point(0, 0))])
     assert rep.unmapped == {"osm/points man_made=thing": 1}
+
+
+TOPO50 = "Topo50 1:50k position ±22 m: check"
+AREA = box(0, 0, 10, 10)
+LDS_CASES: list[tuple[str, dict[str, str], Any, str | None, str]] = [
+    # (layer, attributes, geometry, symbol, text expected in another flag, or "")
+    ("streams", {}, LINE, "305", "crossable"),
+    ("river_areas", {}, AREA, "301", "302"),
+    ("lakes", {}, AREA, "301", ""),
+    ("ponds", {}, AREA, "302", "303"),
+    ("ponds", {"pond_use": "sewage"}, AREA, "301", "520"),
+    ("drains", {}, LINE, "306", "drain"),
+    ("water_races", {"status": "disused"}, LINE, "306", "107"),
+    ("swamps", {}, AREA, "308", "307"),
+    ("springs", {}, Point(0, 0), "312", ""),
+    ("waterfall_points", {"height": "10"}, Point(0, 0), "313", "201"),
+    ("waterfall_lines", {}, LINE, "201", "313"),
+    ("waterfall_edges", {}, LINE, "201", "313"),
+    ("dams", {"name": "Clyde Dam"}, LINE, "105", "515"),
+    ("weirs", {}, LINE, "513", "515"),
+    ("fords", {}, Point(0, 0), None, ""),
+    ("tracks", {"track_use": "vehicle"}, LINE, "504", "vehicle"),
+    ("tracks", {"track_use": "foot"}, LINE, "505", "506"),
+    ("tracks", {"track_use": "vehicle", "track_type": "route"}, LINE, "507", "route"),
+    ("tracks", {}, LINE, "505", ""),
+    ("fences", {}, LINE, "516", "518"),
+    ("powerlines", {"support_ty": "pylon"}, LINE, "511", "pylons"),
+    ("powerlines", {"support_ty": "pole"}, LINE, "510", "511"),
+    ("pylons", {}, Point(0, 0), "524", "high tower"),
+    ("tailings", {}, LINE, "105", "114"),
+    ("shafts", {}, Point(0, 0), "112", "dangerous"),
+    ("mines", {"visibility": "underground"}, Point(0, 0), "203.2", "dangerous"),
+    ("crown_land", {"land_use": "Production Land"}, AREA, None, ""),
+]
+
+
+@pytest.mark.parametrize(("layer", "attrs", "geom", "symbol", "flag"), LDS_CASES)
+def test_isom_topo50_rules(
+    layer: str, attrs: dict[str, str], geom: Any, symbol: str | None, flag: str
+) -> None:
+    feats, rep = classify(RULES, "lds", layer, [(attrs, geom)])
+    assert [f.symbol for f in feats] == ([symbol] if symbol else [])
+    assert not rep.unmapped
+    if symbol:
+        assert TOPO50 in feats[0].flags and feats[0].tags["source"] == "lds"
+    if flag:
+        assert any(flag in x for x in feats[0].flags if x != TOPO50), feats[0].flags

@@ -28,6 +28,10 @@ class MapStandard:
     contour_intervals: tuple[float, ...]  # allowed intervals (m), the default first
     symbol_scales: tuple[tuple[int, int], ...]  # map scale -> symbol-set scale
     vegetation: str  # default green source: "pullauta" or "lidar" (density grid)
+    # Lidar density greens: NDVD limits for 406/408/410, and the map scale at
+    # which the 1:4000-tuned smoothing is multiplied by 1 (None: never scaled).
+    ndvd_thresholds: tuple[float, float, float] = (-0.2, 0.20, 0.60)
+    green_smooth_scale: int | None = None
 
     @property
     def default_contour_m(self) -> float:
@@ -53,6 +57,7 @@ STANDARDS: dict[str, MapStandard] = {
         contour_intervals=(2.5, 2.0),
         symbol_scales=((4000, 4000), (3000, 4000)),
         vegetation="lidar",  # 1 m density: pullauta's 18 m undergrowth cells are too coarse
+        ndvd_thresholds=(-0.2, 0.20, 0.60),  # Trier, 2 pts/m²
     ),
     "forest": MapStandard(
         map_type="forest",
@@ -62,7 +67,12 @@ STANDARDS: dict[str, MapStandard] = {
         scales=(15000, 10000),
         contour_intervals=(5.0, 2.5),
         symbol_scales=((15000, 15000), (10000, 10000)),
-        vegetation="pullauta",  # white + 3 greens; looked right on bethunes (2026-12-15)
+        # Calibrated on Waikaia (club map, 7.4 pts/m², 2026-12-15): 406 sits at
+        # NDVD -0.38 (median), 405 at -0.82. Green F1 0.34 vs 0.19 (Trier) and
+        # about 0.1 for pullauta, whose 406 lay in the wrong places.
+        vegetation="lidar",
+        ndvd_thresholds=(-0.6, -0.1, 0.3),
+        green_smooth_scale=2500,  # 4x at 1:10000, 6x at 1:15000
     ),
 }
 
@@ -135,6 +145,12 @@ class Area:
     def vegetation_source(self) -> str:
         """Where the greens come from: the area's choice, else the map type's."""
         return self.standard.vegetation if self.vegetation == "auto" else self.vegetation
+
+    @property
+    def green_smoothing(self) -> float:
+        """Multiplier for the lidar greens' generalisation radii and areas."""
+        ref = self.standard.green_smooth_scale
+        return 1.0 if ref is None else self.scale / ref
 
     @property
     def standard(self) -> MapStandard:

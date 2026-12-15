@@ -6,6 +6,7 @@ from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from mapgen.features.clean import (
     clean,
     clip_to_extent,
+    drop_topo50_duplicates,
     merge_touching,
     narrow_passages,
     prefer_lds_buildings,
@@ -253,3 +254,41 @@ def test_simplify_no_entry_keeps_greens() -> None:
     greens = [f(s, box(1, 1, 9, 9)) for s in ("406", "408", "410")]
     lawn = f("401", box(1, 1, 9, 9))
     assert simplify_no_entry([lot, *greens, lawn]) == [lot, *greens]
+
+
+def test_drop_topo50_duplicates() -> None:
+    osm_track = f("505", LineString([(0, 0), (200, 0)]))
+    near = f("504", LineString([(0, 10), (200, 10)]), "lds")  # 10 m off: duplicate
+    far = f("504", LineString([(0, 60), (200, 60)]), "lds")  # 60 m off: kept
+    partly = f("504", LineString([(150, 10), (400, 10)]), "lds")  # 50 of 250 m near: kept
+    out = drop_topo50_duplicates([osm_track, near, far, partly])
+    assert out == [osm_track, far, partly]
+
+
+def test_drop_topo50_duplicates_by_group_and_source() -> None:
+    line = LineString([(0, 0), (100, 0)])
+    beside = LineString([(0, 5), (100, 5)])
+    stream = f("305", beside, "lds")
+    assert drop_topo50_duplicates([f("305", line), stream]) == [f("305", line)]
+    # a fence never removes a stream; LINZ lines never remove each other
+    assert stream in drop_topo50_duplicates([f("516", line), stream])
+    assert stream in drop_topo50_duplicates([f("305", line, "lds"), stream])
+    # drains (306) use 15 m: a council drain 20 m away is another drain
+    drain = f("306", LineString([(0, 20), (100, 20)]), "lds")
+    assert drain in drop_topo50_duplicates([f("306", line, "council"), drain])
+    fence = f("516", beside, "lds")
+    assert drop_topo50_duplicates([f("513", line), fence]) == [f("513", line)]
+    power = f("511", beside, "lds")
+    assert drop_topo50_duplicates([f("510", line), power]) == [f("510", line)]
+    # railways are not paths
+    track = f("504", beside, "lds")
+    assert track in drop_topo50_duplicates([f("509", line), track])
+
+
+def test_clean_drops_topo50_duplicates() -> None:
+    feats = [
+        f("505", LineString([(0, 0), (40, 0)])),
+        f("504", LineString([(0, 3), (40, 3)]), "lds"),
+    ]
+    out, _ = clean(feats, (-5, -5, 50, 50))
+    assert [x.symbol for x in out] == ["505"]

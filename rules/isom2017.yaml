@@ -32,6 +32,40 @@ rules:
   - {source: lds, layer: property, symbol: null}
   - {source: lds, layer: facilities, symbol: null}
   - {source: lds, layer: reserves, symbol: null}
+  - {source: lds, layer: crown_land, symbol: null}
+  # Topo50 (1:50k): drawn, every feature flagged for its ±22 m position.
+  # Lines along an OSM or council line of the same kind are dropped as
+  # duplicates after classification (clean.drop_topo50_duplicates).
+  - {source: lds, layer: streams, symbol: "305", flags: ["Topo50 1:50k position ±22 m: check", "watercourse: width? crossable (305/304) or uncrossable (301)?"]}
+  - {source: lds, layer: river_areas, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "river: crossable shallow water (302)?"]}
+  - {source: lds, layer: lakes, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: ponds, when: {pond_use: [sewage, oxidation]}, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "sewage/oxidation pond: fenced? out of bounds (520)?"]}
+  - {source: lds, layer: ponds, symbol: "302", flags: ["Topo50 1:50k position ±22 m: check", "pond: waterhole (303) if small, uncrossable (301) if deep?"]}
+  - {source: lds, layer: drains, symbol: "306", flags: ["Topo50 1:50k position ±22 m: check", "drain: wet? crossable? wide ones are 305"]}
+  - {source: lds, layer: water_races, symbol: "306", flags: ["Topo50 1:50k position ±22 m: check", "water race: running (305) or dry ditch (107)?"]}
+  - {source: lds, layer: swamps, symbol: "308", flags: ["Topo50 1:50k position ±22 m: check", "marsh: uncrossable (307) or indistinct (310)?"]}
+  - {source: lds, layer: springs, symbol: "312", flags: ["Topo50 1:50k position ±22 m: check"]}
+  # ISOM has no waterfall symbol: a fall is a cliff across the stream.
+  - {source: lds, layer: waterfall_points, symbol: "313", flags: ["Topo50 1:50k position ±22 m: check", "waterfall: impassable cliff (201) across the stream?"]}
+  - {source: lds, layer: waterfall_lines, symbol: "201", flags: ["Topo50 1:50k position ±22 m: check", "waterfall: impassable cliff (201) or prominent water feature (313)?"]}
+  - {source: lds, layer: waterfall_edges, symbol: "201", flags: ["Topo50 1:50k position ±22 m: check", "waterfall: impassable cliff (201) or prominent water feature (313)?"]}
+  - {source: lds, layer: dams, symbol: "105", flags: ["Topo50 1:50k position ±22 m: check", "dam: earth wall (105) or impassable wall (515)?"]}
+  - {source: lds, layer: weirs, symbol: "513", flags: ["Topo50 1:50k position ±22 m: check", "weir: passable wall (513) or impassable (515)?"]}
+  # ISOM has no ford symbol (519 is a crossing through a fence or wall): a
+  # ford shows as the track running through the watercourse without a
+  # bridge. Counted under "Dropped on purpose" in report.md.
+  - {source: lds, layer: fords, symbol: null}
+  - {source: lds, layer: tracks, when: {track_type: route}, symbol: "507", flags: ["Topo50 1:50k position ±22 m: check", "route: no formed track; less distinct path (507) or drop?"]}
+  - {source: lds, layer: tracks, when: {track_use: vehicle}, symbol: "504", flags: ["Topo50 1:50k position ±22 m: check", "vehicle track: still open? road (503) if formed?"]}
+  - {source: lds, layer: tracks, symbol: "505", flags: ["Topo50 1:50k position ±22 m: check", "footpath: distinct (505) or small (506)?"]}
+  - {source: lds, layer: fences, symbol: "516", flags: ["Topo50 1:50k position ±22 m: check", "fence here? crossable (516) or impassable (518)?"]}
+  - {source: lds, layer: powerlines, when: {support_ty: pylon}, symbol: "511", flags: ["Topo50 1:50k position ±22 m: check", "power line on pylons: major (511)?"]}
+  - {source: lds, layer: powerlines, symbol: "510", flags: ["Topo50 1:50k position ±22 m: check", "power line: major (511) if on large masts?"]}
+  - {source: lds, layer: pylons, symbol: "524", flags: ["Topo50 1:50k position ±22 m: check", "pylon: high tower (524) visible above the forest, or drop?"]}
+  # Old goldfields: dredge tailings are rows of gravel ridges.
+  - {source: lds, layer: tailings, symbol: "105", flags: ["Topo50 1:50k position ±22 m: check", "dredge tailings: earth walls (105) or very broken ground area (114)?"]}
+  - {source: lds, layer: shafts, symbol: "112", flags: ["Topo50 1:50k position ±22 m: check", "mine shaft: dangerous; fenced? out of bounds (520)?"]}
+  - {source: lds, layer: mines, symbol: "203.2", flags: ["Topo50 1:50k position ±22 m: check", "mine: entrance or opencast pit; dangerous? out of bounds (520)?"]}
 
   # ------------------------------------- council open data (config/council/*.yaml)
   # Each council config maps its own values to common classes (column cls);

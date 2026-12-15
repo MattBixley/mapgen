@@ -88,6 +88,72 @@ def prefer_lds_buildings(features: list[MapFeature], overlap: float = 0.5) -> li
     return out
 
 
+LINE_TYPES = ("LineString", "MultiLineString")
+# Topo50 line symbol (rules/isom2017.yaml) -> (related symbol group, distance m).
+TOPO50_LINES: dict[str, tuple[str, float]] = {
+    "504": ("path", 25.0),
+    "505": ("path", 25.0),
+    "506": ("path", 25.0),
+    "507": ("path", 25.0),
+    "304": ("water", 25.0),
+    "305": ("water", 25.0),
+    "306": ("water", 15.0),  # drains and water races
+    "516": ("fence", 15.0),
+    "510": ("power", 15.0),
+    "511": ("power", 15.0),
+}
+FENCE_SYMBOLS = frozenset({"513", "513.1", "513.2", "515", "516", "518"})
+POWER_SYMBOLS = frozenset({"510", "511", "511.1", "511.2"})
+
+
+def _line_group(symbol: str) -> str | None:
+    """The group a mapped line belongs to: roads and paths (50x except railway
+    509), water lines (30x), walls and fences, power lines."""
+    if symbol.startswith("50") and not symbol.startswith("509"):
+        return "path"
+    if symbol.startswith("30"):
+        return "water"
+    if symbol in FENCE_SYMBOLS:
+        return "fence"
+    if symbol in POWER_SYMBOLS:
+        return "power"
+    return None
+
+
+def drop_topo50_duplicates(
+    features: list[MapFeature], near_fraction: float = 0.5
+) -> list[MapFeature]:
+    """Drop Topo50 (LINZ 1:50k) lines that repeat a line mapped from another source.
+
+    A LINZ line (tracks, streams, drains, races, fences, power lines) goes when
+    at least `near_fraction` of its length lies within its group's distance
+    (TOPO50_LINES) of an OSM or council line of the same group: the other
+    source is more precise than Topo50's ±22 m. Each line is compared only
+    with the lines an STRtree finds near it.
+    """
+    refs: dict[str, list[BaseGeometry]] = {}
+    for f in features:
+        group = _line_group(f.symbol)
+        if group and f.tags.get("source") != "lds" and f.geometry.geom_type in LINE_TYPES:
+            refs.setdefault(group, []).append(f.geometry)
+    trees = {group: STRtree(lines) for group, lines in refs.items()}
+    out = []
+    for f in features:
+        spec = TOPO50_LINES.get(f.symbol)
+        if spec and f.tags.get("source") == "lds" and f.geometry.geom_type in LINE_TYPES:
+            group, distance = spec
+            tree = trees.get(group)
+            length = f.geometry.length
+            if tree is not None and length > 0:
+                hits = tree.query(f.geometry, predicate="dwithin", distance=distance)
+                if len(hits):
+                    zone = unary_union([refs[group][i] for i in hits]).buffer(distance)
+                    if f.geometry.intersection(zone).length >= near_fraction * length:
+                        continue
+        out.append(f)
+    return out
+
+
 def _merged_tags(inputs: list[MapFeature]) -> dict[str, str]:
     """Tags of a merged feature: each key's distinct input values, joined by ";".
 
@@ -383,7 +449,7 @@ def clean(
     """
     if building_merge_m is None:
         building_merge_m = ground_m(MIN_SAME_COLOUR_GAP_MM, scale)
-    out = prefer_lds_buildings(repair_areas(features))
+    out = drop_topo50_duplicates(prefer_lds_buildings(repair_areas(features)))
     out = merge_touching(out, BUILDING, building_merge_m)
     out = repair_areas(clip_to_extent(out, extent))
     out = remove_terrain_on_structures(out)

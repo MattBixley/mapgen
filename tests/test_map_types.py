@@ -17,6 +17,7 @@ from mapgen.omap.symbols import (
     symbol_set_for,
     symbols_dir_from_env,
 )
+from mapgen.pipeline import load_lds_layers
 
 RULES = Path(__file__).parent.parent / "rules"
 BASE: dict[str, Any] = {"name": "t", "bbox": [1409558, 4920935, 1410555, 4922285]}
@@ -102,6 +103,21 @@ def test_rules_map_every_council_class(map_type: str) -> None:
 
     for cls in COUNCIL_CLASSES:
         assert any(covers(r.when.get("cls"), cls) for r in rules), f"{std.rules_file}: no {cls}"
+
+
+@pytest.mark.parametrize("map_type", list(STANDARDS))
+def test_rules_decide_every_lds_layer(map_type: str) -> None:
+    """Every layer in config/lds_layers.yaml has a rule; sprint maps draw no Topo50."""
+    std = STANDARDS[map_type]
+    rules = [r for r in load_rules(RULES / std.rules_file) if r.source == "lds"]
+    config = Path(__file__).parent.parent / "config" / "lds_layers.yaml"
+    names = [layer.name for layer in load_lds_layers(config)]
+    assert {"streams", "tracks", "crown_land"} <= set(names)
+    for name in names:
+        mine = [r for r in rules if r.layer == name]
+        assert mine, f"{std.rules_file}: no rule for lds layer {name}"
+        if map_type == "sprint":
+            assert all(r.symbol is None for r in mine), f"{name} drawn on sprint maps"
 
 
 # --- real OOM symbol sets (need MAPGEN_OOM_SYMBOLS) --------------------------------------------
