@@ -88,17 +88,19 @@ jobs:
             /^\[.*\]: http/ { next }
             f' CHANGELOG.md > notes.md
           test -s notes.md || { echo "CHANGELOG.md has no [$VERSION] section"; exit 1; }
-          printf '\n## Install\n\nWindows (PowerShell):\n\n```powershell\npowershell -ExecutionPolicy ByPass -c "irm https://github.com/%s/releases/download/%s/install.ps1 | iex"\n```\n\nmacOS / Linux:\n\n```sh\ncurl -LsSf https://github.com/%s/releases/download/%s/install.sh | sh\n```\n\nSee [CREDITS.md](https://github.com/%s/blob/%s/CREDITS.md) for the tools, libraries, data and methods mapgen builds on.\n' \
-            "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> notes.md
+          printf '\n## Install\n\nWindows (PowerShell):\n\n```powershell\n$env:MAPGEN_VERSION = "%s"\npowershell -ExecutionPolicy ByPass -c "irm https://github.com/%s/releases/download/%s/install.ps1 | iex"\n```\n\nmacOS / Linux:\n\n```sh\ncurl -LsSf https://github.com/%s/releases/download/%s/install.sh | MAPGEN_VERSION=%s sh\n```\n\nSee [CREDITS.md](https://github.com/%s/blob/%s/CREDITS.md) for the tools, libraries, data and methods mapgen builds on.\n' \
+            "${GITHUB_REF_NAME#v}" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" \
+            "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "${GITHUB_REF_NAME#v}" \
+            "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> notes.md
           cat notes.md
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          # Pre-release while on 0.x, or for -rc/-beta/-alpha tags.
+          # -rc/-beta/-alpha tags are pre-releases; GitHub marks other tags Latest.
           prerelease=""
-          if [[ "$VERSION" == 0.* || "$VERSION" =~ (rc|a|b|alpha|beta|dev) ]]; then
+          if [[ "$VERSION" =~ (a|b|rc)[0-9] ]]; then
             prerelease="--prerelease"
           fi
           gh release create "$GITHUB_REF_NAME" \
