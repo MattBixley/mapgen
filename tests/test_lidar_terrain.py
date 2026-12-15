@@ -173,6 +173,36 @@ def test_rasters_round_trip_and_cache(tmp_path: Path, gridded: lg.LidarRasters) 
         lg.grid_lidar(laz, tmp_path / "d")
 
 
+def test_voxel_counts_with_unnested_voxels(tmp_path: Path) -> None:
+    """A voxel size that does not nest in the cell (0.4 in 1 m) takes the
+    general bincount path and still counts each occupied voxel once."""
+    las = write_las(tmp_path / "p.las", scene_points())
+    r = lg.grid_points(las, lg.GridParams(voxel_m=0.4))
+    assert r.shape == (40, 40)
+    assert r.band[15, 25] > 4 * r.below[15, 25]  # shrub blocks the band
+    assert r.below[30, 15] >= 4 and r.band[30, 15] == 0  # lawn
+
+
+def test_scratch_dir_falls_back_when_temp_is_small(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    laz = tmp_path / "p.laz"
+    laz.write_bytes(bytes(1000))
+    assert lg.scratch_dir(laz, tmp_path) == Path(lg.tempfile.gettempdir())
+
+    class Usage:
+        free = 5000  # < 12 x the LAZ
+
+    monkeypatch.setattr(lg.shutil, "disk_usage", lambda _: Usage())
+    assert lg.scratch_dir(laz, tmp_path) == tmp_path
+
+    def broken(_: object) -> None:
+        raise OSError("no temp")
+
+    monkeypatch.setattr(lg.shutil, "disk_usage", broken)
+    assert lg.scratch_dir(laz, tmp_path) == tmp_path
+
+
 @pytest.mark.skipif(not os.environ.get("MAPGEN_LAS2LAS"), reason="LAStools not configured")
 def test_grid_lidar_decompresses_laz(tmp_path: Path) -> None:  # pragma: no cover - needs tool
     las2las = Path(os.environ["MAPGEN_LAS2LAS"])
