@@ -313,3 +313,50 @@ def test_local_relief_mound_and_pit(tmp_path: Path) -> None:
     with rasterio.open(local_relief(dem, tmp_path / "lrm.tif", radius_m=3)) as src:
         g = src.read(1)
     assert g[5, 5] > 240 and g[15, 15] < 16 and g[10, 10] == 128 and g[0, 20] == 0
+
+
+def test_stac_listing_refetched_when_old_items_kept(tmp_path: Path) -> None:
+    """catalog.json gains surveys LINZ publishes later: refetch it once it is
+    older than STAC_MAX_AGE_S. Item JSONs never change and stay cached."""
+    import os
+
+    item = "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/x/dem_1m/2193/A_1.json"
+    docs: dict[str, dict[str, Any]] = {elevation.CATALOG_URL: {"links": ["new"]}, item: {"i": 2}}
+    http = Stac(docs)
+    stac = tmp_path / "stac"
+    (stac / "x/dem_1m/2193").mkdir(parents=True)
+    (stac / "catalog.json").write_text('{"links": ["old"]}')
+    (stac / "x/dem_1m/2193/A_1.json").write_text('{"i": 1}')
+    get = elevation._json_getter(tmp_path, http, sleep=lambda _s: None)
+    assert get(elevation.CATALOG_URL) == {"links": ["old"]}  # fresh: cached
+    week_ago = os.path.getmtime(stac / "catalog.json") - elevation.STAC_MAX_AGE_S - 60
+    for path in (stac / "catalog.json", stac / "x/dem_1m/2193/A_1.json"):
+        os.utime(path, (week_ago, week_ago))
+    assert get(elevation.CATALOG_URL) == {"links": ["new"]}
+    assert get(item) == {"i": 1}  # items never change in place
+    assert http.calls == [elevation.CATALOG_URL]
+
+
+def test_stac_offline_uses_old_listing_and_retries(tmp_path: Path) -> None:
+    import os
+
+    class Down(requests.Session):
+        calls = 0
+
+        def request(
+            self, method: str | bytes, url: str | bytes, **kwargs: Any
+        ) -> requests.Response:  # type: ignore[override]
+            Down.calls += 1
+            raise requests.ConnectionError("offline")
+
+    (tmp_path / "stac").mkdir()
+    old = tmp_path / "stac" / "catalog.json"
+    old.write_text('{"links": []}')
+    os.utime(old, (0, 0))
+    sleeps: list[float] = []
+    get = elevation._json_getter(tmp_path, Down(), sleep=sleeps.append)
+    assert get(elevation.CATALOG_URL) == {"links": []}  # stale copy beats no build
+    assert Down.calls == 3 and len(sleeps) == 2  # retried, not one bare GET
+    old.unlink()
+    with pytest.raises(RuntimeError, match="ConnectionError"):
+        get(elevation.CATALOG_URL)

@@ -189,6 +189,16 @@ EXPECTED_LANDCOVER_ERRORS: tuple[type[BaseException], ...] = (
 )
 
 
+# Failures that mean "no DEM this build": no survey covers the area (RuntimeError),
+# or the network or an S3 COG read failed. Lidar terrain doesn't need the DEM.
+EXPECTED_DEM_ERRORS: tuple[type[BaseException], ...] = (
+    RuntimeError,
+    OSError,
+    requests.RequestException,
+    RasterioError,
+)
+
+
 def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
     """Trees, vegetation, grass and paved candidates from lidar heights + imagery.
 
@@ -329,7 +339,7 @@ def fetch_all(
     ws.cache_for("landcover", base, refresh=refresh)
     try:
         dem: Path | None = fetch_dem(darea, ws)
-    except RuntimeError as err:
+    except EXPECTED_DEM_ERRORS as err:
         # Lidar terrain doesn't need the DEM: only its templates and landcover are lost.
         effect = "no hillshade or landcover" if lidar_terrain else "no contours or cliffs"
         log.warning("no 1 m elevation for %s (%s): map has %s", area.name, err, effect)

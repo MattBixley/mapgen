@@ -359,3 +359,47 @@ def test_pullauta_ini_forest_greenshades(tmp_path: Path) -> None:
     assert f"\ngreenshades={FOREST_GREENSHADES}\n" in text and "contour_interval=5\n" in text
     sprint = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text()
     assert "greenshades=0.27|0.81|1.89" in sprint
+
+
+def test_dem_network_error_does_not_abort_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dropped connection or failed COG read while fetching the DEM is a
+    skipped source in report.md, not a crashed build."""
+    import requests
+    from rasterio.errors import RasterioIOError
+
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+
+    area = area_from_dict({**DUNEDIN, "lidar": {"source": "none"}})
+    _fake_fetchers(monkeypatch, tmp_path)
+    for err in (requests.ConnectionError("reset"), RasterioIOError("COG read failed")):
+
+        def broken(a: Any, *args: Any, _err: Exception = err, **kwargs: Any) -> Path:
+            raise _err
+
+        monkeypatch.setattr(pl, "fetch_dem", broken)
+        ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+        src = pl.fetch_all(area, ws, lidar=False)
+        assert src.terrain is None and len(src.skipped) == 1
+        assert src.skipped[0].startswith("LINZ 1 m DEM skipped:")
+
+
+def test_failed_council_config_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+
+    area = area_from_dict({**DUNEDIN, "lidar": {"source": "none"}, "council": ["dcc", "uoo"]})
+    _fake_fetchers(monkeypatch, tmp_path)
+    monkeypatch.setattr(pl, "load_council", lambda name: name)
+    monkeypatch.setattr(
+        pl,
+        "fetch_councils",
+        lambda *a, **k: (tmp_path / "c.gpkg", ["UoO"], ["council data (dcc) skipped: down"]),
+    )
+    src = pl.fetch_all(area, Workspace("c", tmp_path / "cache", tmp_path / "out"), lidar=False)
+    assert "council data (dcc) skipped: down" in src.skipped
+    assert "UoO" in src.credits

@@ -21,6 +21,7 @@ import json
 import logging
 import math
 import re
+import time
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -37,12 +38,14 @@ from rasterio.windows import from_bounds
 
 from mapgen.area import NZTM, Area
 from mapgen.cache import Workspace, atomic_write_json, session
+from mapgen.fetch.osm import Sleep, request_with_retry
 
 log = logging.getLogger(__name__)
 
 CATALOG_URL = "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/catalog.json"
 NODATA = -9999.0
 WORKERS = 8
+STAC_MAX_AGE_S = 7 * 86400  # catalog/collection listings are refetched after this
 GDAL_ENV = {
     "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
     "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif,.tiff",
@@ -106,22 +109,39 @@ def _intersects(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def _json_getter(folder: Path, http: requests.Session) -> JsonGetter:
-    """GET JSON, cached on disk by URL path (STAC files never change in place)."""
+def _json_getter(folder: Path, http: requests.Session, sleep: Sleep = time.sleep) -> JsonGetter:
+    """GET JSON (with retries), cached on disk by URL path.
+
+    Item JSONs never change in place. catalog.json and the collection JSONs
+    gain links when LINZ publishes a survey, so they are fetched again once
+    older than STAC_MAX_AGE_S; if that fails (offline), the cached copy is used.
+    """
     prefix = CATALOG_URL.rsplit("/", 1)[0] + "/"
 
     def get(url: str) -> dict[str, Any]:
         rel = url[len(prefix) :] if url.startswith(prefix) else re.sub(r"\W+", "_", url)
         path = folder / "stac" / rel
+        cached: dict[str, Any] | None = None
         if path.exists():
             try:
-                data: dict[str, Any] = json.loads(path.read_text())
-                return data
+                cached = json.loads(path.read_text())
             except ValueError:
                 log.warning("STAC cache %s is unreadable; fetching it again", rel)
-        resp = http.get(url, timeout=60)
-        resp.raise_for_status()
-        data = resp.json()
+        listing = rel == "catalog.json" or rel.endswith("collection.json")
+        if cached is not None and (
+            not listing or time.time() - path.stat().st_mtime < STAC_MAX_AGE_S
+        ):
+            return cached
+        try:
+            resp = request_with_retry(
+                http, "GET", url, what=f"STAC {rel}", retries=2, sleep=sleep, timeout=60
+            )
+            data: dict[str, Any] = resp.json()
+        except (RuntimeError, ValueError) as err:
+            if cached is None:
+                raise
+            log.warning("STAC %s: refresh failed (%s); using the cached copy", rel, err)
+            return cached
         atomic_write_json(path, data)
         return data
 
