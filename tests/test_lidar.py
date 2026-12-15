@@ -168,7 +168,7 @@ def test_fetch_lidar_downloads_intersecting_tiles(tmp_path: Path) -> None:
     assert result.dataset == name
     assert [p.name for p in result.tiles] == ["a.laz", "b.laz"]
     assert result.tiles[0].read_bytes() == b"A"
-    meta = json.loads(result.metadata.read_text())
+    meta = json.loads(result.metadata.read_text(encoding="utf-8"))
     assert meta["dataset"] == name and meta["tiles"] == ["a.laz", "b.laz"]
     assert f"{base}/far.laz" not in http.calls
 
@@ -209,7 +209,7 @@ def test_named_dataset_with_cached_metadata_skips_catalogue(tmp_path: Path) -> N
     offline = FakeSession({}, catalog_status=503)
     result = fetch_lidar(area, ws, http=offline, sleep=_no_sleep)  # type: ignore[arg-type]
     assert lidar.CATALOG_URL not in offline.calls  # tiles and metadata cached: no network
-    assert json.loads(result.metadata.read_text())["name"] == "NZ21_Dunedin & co"
+    assert json.loads(result.metadata.read_text(encoding="utf-8"))["name"] == "NZ21_Dunedin & co"
 
 
 def test_catalogue_down_keeps_good_metadata(tmp_path: Path) -> None:
@@ -218,7 +218,7 @@ def test_catalogue_down_keeps_good_metadata(tmp_path: Path) -> None:
     ws = Workspace("t", cache_root=tmp_path / "cache")
     fetch_lidar(area, ws, http=FakeSession(_files(tmp_path, name)))  # type: ignore[arg-type]
     down = FakeSession({}, catalog_status=503)
-    cached = json.loads((ws.cache("lidar") / lidar.METADATA_FILE).read_text())
+    cached = json.loads((ws.cache("lidar") / lidar.METADATA_FILE).read_text(encoding="utf-8"))
     # refresh asks the catalogue again; it is down, so the cached citation is kept.
     meta = lidar.resolve_dataset(area, cached, http=down, refresh=True, sleep=_no_sleep)  # type: ignore[arg-type]
     assert meta["citation"] == "Toitū Te Whenua LINZ"
@@ -266,7 +266,7 @@ def test_flat_tiles_from_an_old_cache_are_migrated(tmp_path: Path) -> None:
     (folder / "a.laz").write_bytes(b"OLD-A")  # flat cache from this dataset
     (folder / "stray.laz").write_bytes(b"?")  # nobody knows which survey
     meta = {"dataset": name, "name": "x", "tiles": ["a.laz"]}
-    (folder / lidar.METADATA_FILE).write_text(json.dumps(meta))
+    (folder / lidar.METADATA_FILE).write_text(json.dumps(meta), encoding="utf-8")
     http = FakeSession(_files(tmp_path, name))
     got = fetch_lidar(area_from_dict({**CAMPUS, "lidar": {"dataset": name}}), ws, http=http)  # type: ignore[arg-type]
     assert got.tiles[0].read_bytes() == b"OLD-A"  # moved, not downloaded again
@@ -279,7 +279,7 @@ def test_flat_tiles_of_another_dataset_are_not_reused(tmp_path: Path) -> None:
     folder = ws.cache("lidar")
     (folder / "a.laz").write_bytes(b"DUNEDIN")
     meta = {"dataset": "NZ21_Dunedin", "name": "x", "tiles": ["a.laz"]}
-    (folder / lidar.METADATA_FILE).write_text(json.dumps(meta))
+    (folder / lidar.METADATA_FILE).write_text(json.dumps(meta), encoding="utf-8")
     name = "NZ21_OtagoCC"
     got = fetch_lidar(
         area_from_dict({**CAMPUS, "lidar": {"dataset": name}}),

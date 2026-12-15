@@ -66,7 +66,8 @@ def test_uses_lidar_and_dem_credit(tmp_path: Path) -> None:
     assert _dem_credit(dem) == "Elevation: Toitū Te Whenua LINZ (CC BY 4.0)"
     providers = ["AAM NZ (producer)", "Otago Regional Council (licensor)"]
     dem.with_suffix(".json").write_text(
-        json.dumps({"sources": [{"end": "2023-01-08T11:00:00Z", "providers": providers}]})
+        json.dumps({"sources": [{"end": "2023-01-08T11:00:00Z", "providers": providers}]}),
+        encoding="utf-8",
     )
     assert _dem_credit(dem) == (
         "Elevation 2023: Otago Regional Council, Toitū Te Whenua LINZ (CC BY 4.0)"
@@ -140,7 +141,7 @@ def test_fetch_all_covers_the_frame(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         (given,) = seen[name]
         assert given.buffered_bbox == src.extent, name
         assert box(*given.buffered_bbox).contains(frame_polygon(area, g))
-    manifest = json.loads((ws.cache("osm") / "manifest.json").read_text())
+    manifest = json.loads((ws.cache("osm") / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["extent"] == [round(v, 1) for v in src.extent]
 
 
@@ -165,7 +166,9 @@ def test_lidar_area_builds_without_dem(tmp_path: Path, monkeypatch: pytest.Monke
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
     seen = _fake_fetchers(monkeypatch, tmp_path)
     meta = tmp_path / "dataset.json"
-    meta.write_text(json.dumps({"temporal_coverage": "2021", "citation": "LINZ (x)"}))
+    meta.write_text(
+        json.dumps({"temporal_coverage": "2021", "citation": "LINZ (x)"}), encoding="utf-8"
+    )
     monkeypatch.setattr(pl, "_tool", lambda name: tmp_path / name)
     monkeypatch.setattr(
         pl, "fetch_lidar", lambda a, w: LidarFetch([tmp_path / "t.laz"], "NZ21_Dunedin", meta)
@@ -190,7 +193,7 @@ def test_lidar_area_builds_without_dem(tmp_path: Path, monkeypatch: pytest.Monke
     assert src.hillshade is None and "dem" in seen
     assert src.skipped == ["LINZ 1 m DEM skipped: no nz-elevation dem covers area c"]
     assert src.credits[0].startswith("Lidar 2021: LINZ")
-    assert ran and "contour_interval=2.5" in ran[0].read_text()
+    assert ran and "contour_interval=2.5" in ran[0].read_text(encoding="utf-8")
     assert gridded == [tmp_path / "points.laz"]  # one lidar grid feeds water, greens and rock
 
 
@@ -241,7 +244,7 @@ def test_report_lists_skipped_sources(tmp_path: Path) -> None:
         Counter(),
         skipped=["landcover skipped: RuntimeError: no DSM"],
     )
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     assert "## Skipped sources" in text
     assert "- landcover skipped: RuntimeError: no DSM" in text
 
@@ -253,20 +256,22 @@ def test_pullauta_ini_uses_area_interval(tmp_path: Path) -> None:
 
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
     two = pullauta_ini(area_from_dict({**DUNEDIN, "contour_interval_m": 2.0}), ws)
-    text = two.read_text()
+    text = two.read_text(encoding="utf-8")
     assert "\ncontour_interval=2\n" in text and "\nindexcontours=10\n" in text
     assert "contour_interval=2.5" not in text
     # Unchanged text is not rewritten (pullauta's cache stays valid).
     stamp = two.stat().st_mtime_ns
     assert pullauta_ini(area_from_dict({**DUNEDIN, "contour_interval_m": 2.0}), ws) == two
     assert two.stat().st_mtime_ns == stamp
-    default = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text()
+    default = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text(encoding="utf-8")
     assert "contour_interval=2.5" in default and "indexcontours=12.5" in default
-    assert len(default.splitlines()) == len(DEFAULT_PULLAUTA_INI.read_text().splitlines())
+    assert len(default.splitlines()) == len(
+        DEFAULT_PULLAUTA_INI.read_text(encoding="utf-8").splitlines()
+    )
     with pytest.raises(ValueError, match="contour_interval_m"):
         pullauta_ini(area_from_dict({**DUNEDIN, "contour_interval_m": 0}), ws)
     bare = tmp_path / "bare.ini"
-    bare.write_text("formline=0\n")
+    bare.write_text("formline=0\n", encoding="utf-8")
     with pytest.raises(ValueError, match="no contour_interval= line"):
         pullauta_ini(area_from_dict(DUNEDIN), ws, bare)
 
@@ -309,7 +314,7 @@ def test_copy_template_copies_sidecars_atomically(tmp_path: Path) -> None:
     src = tmp_path / "src"
     src.mkdir()
     (src / "aerial.tif").write_bytes(b"tif")
-    (src / "aerial.tfw").write_text("1\n")
+    (src / "aerial.tfw").write_text("1\n", encoding="utf-8")
     out = tmp_path / "out"
     out.mkdir()
     assert _copy_template(src / "aerial.tif", out) == out / "aerial.tif"
@@ -323,9 +328,11 @@ def test_load_lds_layers(tmp_path: Path) -> None:
 
     assert load_lds_layers(tmp_path / "none.yaml") == []
     cfg = tmp_path / "l.yaml"
-    cfg.write_text("layers:\n  - {id: 50306, name: native_forest, columns: [name]}\n")
+    cfg.write_text(
+        "layers:\n  - {id: 50306, name: native_forest, columns: [name]}\n", encoding="utf-8"
+    )
     assert load_lds_layers(cfg) == [LdsLayer(50306, "native_forest", ("name",))]
-    cfg.write_text("layers:\n  - {id: 1, name: buildings}\n")
+    cfg.write_text("layers:\n  - {id: 1, name: buildings}\n", encoding="utf-8")
     with pytest.raises(ValueError):
         load_lds_layers(cfg)
     assert isinstance(load_lds_layers(), list)  # repo config parses
@@ -359,9 +366,9 @@ def test_pullauta_ini_forest_greenshades(tmp_path: Path) -> None:
 
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
     forest = {**DUNEDIN, "map": "forest", "scale": 10000, "contour_interval_m": 5}
-    text = pullauta_ini(area_from_dict(forest), ws).read_text()
+    text = pullauta_ini(area_from_dict(forest), ws).read_text(encoding="utf-8")
     assert f"\ngreenshades={FOREST_GREENSHADES}\n" in text and "contour_interval=5\n" in text
-    sprint = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text()
+    sprint = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text(encoding="utf-8")
     assert "greenshades=0.27|0.81|1.89" in sprint
 
 
@@ -381,8 +388,10 @@ def test_forest_maps_get_form_lines(tmp_path: Path) -> None:
 
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
     forest = {**DUNEDIN, "map": "forest", "scale": 10000, "contour_interval_m": 5}
-    assert f"\nformline={FOREST_FORMLINE}\n" in pullauta_ini(area_from_dict(forest), ws).read_text()
-    assert "\nformline=0\n" in pullauta_ini(area_from_dict(DUNEDIN), ws).read_text()
+    assert f"\nformline={FOREST_FORMLINE}\n" in pullauta_ini(area_from_dict(forest), ws).read_text(
+        encoding="utf-8"
+    )
+    assert "\nformline=0\n" in pullauta_ini(area_from_dict(DUNEDIN), ws).read_text(encoding="utf-8")
 
     # Form lines sit at half intervals; on_interval keeps them, the contour goes.
     terrain = tmp_path / "terrain.gpkg"
@@ -439,7 +448,7 @@ def test_failed_council_config_is_reported(tmp_path: Path, monkeypatch: pytest.M
     assert "council data (dcc) skipped: down" in src.skipped
     assert "UoO" in src.credits
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
-    (ws.cache("landcover") / "nir.tif").write_text("stale")
+    (ws.cache("landcover") / "nir.tif").write_text("stale", encoding="utf-8")
     seen: list[object] = []
     monkeypatch.setattr(pl, "ndvi_on_grid", lambda path, t, s: f"ndvi of {Path(path).name}")
 
@@ -509,7 +518,7 @@ def test_report_names_the_maps_standard(tmp_path: Path) -> None:
     write_report(
         path, forest, WriteReport(path), RuleReport(), [], Counter(), None, ComplianceReport(10000)
     )
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     assert "## Compliance (ISOM 2017-2 minimum sizes)" in text and "ISSprOM" not in text
     assert "## Narrow passages (< 6 m)" in text and "0.4 mm" not in text
 

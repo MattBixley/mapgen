@@ -156,7 +156,7 @@ def test_report_markdown_and_write_report(tmp_path: Path) -> None:
     write_report(
         path, area, WriteReport(tmp_path / "x.omap"), RuleReport(), [], Counter(), None, report
     )
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     assert "## Compliance (ISSprOM 2019-2 minimum sizes)" in text
     assert "## Printing" in text
     assert "150 lpi" in text and "75 %" in text and "PrintTech" in text

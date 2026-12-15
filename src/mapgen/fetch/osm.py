@@ -366,7 +366,7 @@ def fetch_osm(
     if force or not raw.exists():
         data = _run_overpass(overpass_query(area.bbox_wgs84()), http or session(), sleep)
         atomic_write_json(raw, data)
-    data = json.loads(raw.read_text())
+    data = json.loads(raw.read_text(encoding="utf-8"))
     frames = elements_to_frames(data.get("elements", []))
     out = folder / "osm.gpkg"
     part = folder / "osm.part.gpkg"

@@ -53,7 +53,7 @@ def test_fetch_buildings_pages_and_writes_gpkg(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(lds, "PAGE_SIZE", 2)
-    features = json.loads(FIXTURE.read_text())["features"]
+    features = json.loads(FIXTURE.read_text(encoding="utf-8"))["features"]
     pages = [features[:2], features[2:], []]
     http = FakeSession([(200, _page(p)) for p in pages])
     ws = Workspace("t", cache_root=tmp_path / "cache")
@@ -70,7 +70,7 @@ def test_fetch_buildings_pages_and_writes_gpkg(
     for path in (tmp_path / "cache").rglob("*"):
         assert KEY not in path.name
         if path.suffix == ".geojson":
-            assert KEY not in path.read_text()
+            assert KEY not in path.read_text(encoding="utf-8")
 
     # Cached: no more HTTP.
     lds.fetch_buildings(AREA, ws, http=http)
@@ -79,7 +79,7 @@ def test_fetch_buildings_pages_and_writes_gpkg(
 
 def test_generic_layer_keeps_all_columns_and_empty_result(tmp_path: Path) -> None:
     ws = Workspace("t", cache_root=tmp_path / "cache")
-    features = json.loads(FIXTURE.read_text())["features"][:1]
+    features = json.loads(FIXTURE.read_text(encoding="utf-8"))["features"][:1]
     out = lds.fetch_lds_layer(AREA, ws, 50248, "trees", http=FakeSession([(200, _page(features))]))
     frame = gpd.read_file(out, layer="trees")
     assert "territorial_authority" in frame.columns
@@ -115,7 +115,7 @@ def test_fetch_lds_builds_a_fresh_gpkg(tmp_path: Path) -> None:
     folder = ws.cache("lds")
     stale = gpd.GeoDataFrame({"geometry": []}, geometry="geometry", crs="EPSG:2193")
     stale.to_file(folder / "lds.gpkg", layer="removed_layer", driver="GPKG")
-    features = json.loads(FIXTURE.read_text())["features"][:2]
+    features = json.loads(FIXTURE.read_text(encoding="utf-8"))["features"][:2]
     http = FakeSession([(200, _page(features)), (200, _page(features[:1])), (403, b"no")])
     result = lds.fetch_lds(
         AREA,
@@ -135,7 +135,9 @@ def test_fetch_lds_builds_a_fresh_gpkg(tmp_path: Path) -> None:
 def test_paging_follows_number_matched(tmp_path: Path) -> None:
     """A server page cap below PAGE_SIZE must not end paging early when the
     server says how many features match."""
-    features = [f for f in json.loads(FIXTURE.read_text())["features"] if f.get("geometry")]
+    features = [
+        f for f in json.loads(FIXTURE.read_text(encoding="utf-8"))["features"] if f.get("geometry")
+    ]
 
     def page(batch: list[dict[str, Any]]) -> bytes:
         return json.dumps({"features": batch, "numberMatched": len(features)}).encode()
@@ -148,7 +150,7 @@ def test_paging_follows_number_matched(tmp_path: Path) -> None:
 
 def test_paging_stops_on_a_repeated_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(lds, "PAGE_SIZE", 2)
-    features = json.loads(FIXTURE.read_text())["features"][:2]
+    features = json.loads(FIXTURE.read_text(encoding="utf-8"))["features"][:2]
     http = FakeSession([(200, _page(features))] * 5)
     ws = Workspace("t", cache_root=tmp_path / "cache")
     lds.fetch_lds_layer(AREA, ws, 1, "x", http=http, sleep=lambda _s: None)

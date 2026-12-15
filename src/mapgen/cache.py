@@ -54,7 +54,7 @@ def read_manifest(folder: Path) -> dict[str, Any] | None:
     """The settings a cache folder was made for; None when missing or unreadable."""
     path = folder / MANIFEST
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None

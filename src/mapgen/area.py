@@ -245,7 +245,7 @@ def load_area(name_or_path: str, areas_dir: Path = Path("areas")) -> Area:
         path = areas_dir / f"{name_or_path}.yaml"
     if not path.is_file():
         raise FileNotFoundError(f"no area file at {path}")
-    data = yaml.safe_load(path.read_text())
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a mapping")
     return area_from_dict(data)

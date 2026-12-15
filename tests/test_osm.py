@@ -151,7 +151,7 @@ def test_html_error_page_and_rounds(tmp_path: Path) -> None:
 
 
 def test_stale_mirror_used_only_as_fallback(tmp_path: Path) -> None:
-    data = json.loads(FIXTURE.read_text())
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
     old = {**data, "osm3s": {"timestamp_osm_base": "2020-01-01T00:00:00Z"}}
 
     def handler(_m: str, url: str, _k: dict[str, Any]) -> tuple[int, bytes, dict[str, str]]:

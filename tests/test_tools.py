@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,9 @@ DIR = ToolSpec(name="dir", env_var="DEMO_DIR", path_names=(), purpose="test", is
 
 
 def _make_exe(path: Path) -> Path:
-    path.write_text("#!/bin/sh\n")
+    if sys.platform == "win32":
+        path = path.with_name(path.name + ".exe")  # shutil.which needs a PATHEXT suffix
+    path.write_text("#!/bin/sh\n", encoding="utf-8")
     path.chmod(0o755)
     return path
 
@@ -47,7 +50,7 @@ def test_path_lookup_tries_names_in_order(tmp_path: Path) -> None:
 def test_directory_tool_needs_a_directory(tmp_path: Path) -> None:
     assert locate(DIR, {"DEMO_DIR": str(tmp_path)}).found
     a_file = tmp_path / "f"
-    a_file.write_text("")
+    a_file.write_text("", encoding="utf-8")
     assert not locate(DIR, {"DEMO_DIR": str(a_file)}).found
 
 
@@ -79,7 +82,7 @@ def test_doctor_passes_when_all_found(tmp_path: Path, monkeypatch: pytest.Monkey
         if spec.is_dir:
             target.mkdir()
         else:
-            _make_exe(target)
+            target = _make_exe(target)
         mp.setenv(spec.env_var, str(target))
     mp.setenv("LINZ_LDS_KEY", "lds-0123456789")
     mp.setenv("LINZ_BASEMAPS_KEY", "bm-0123456789")

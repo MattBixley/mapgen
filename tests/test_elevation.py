@@ -164,7 +164,7 @@ def test_fetch_dem_mosaics_newest_first(tmp_path: Path) -> None:
         dem = src.read(1)
     assert set(np.unique(dem[:, :50])) == {10.0}  # newest survey (x < 1407050)
     assert set(np.unique(dem[:, 50:])) == {5.0}  # filled from the 2016 survey
-    meta = json.loads(out.with_suffix(".json").read_text())
+    meta = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
     assert [s["title"] for s in meta["sources"]] == ["New", "Old"]
     assert meta["missing"] == 0
     assert meta["sources"][0]["providers"] == ["Council (licensor)"]
@@ -183,7 +183,7 @@ def test_fetch_dsm_and_gaps(tmp_path: Path) -> None:
     ws = Workspace("t", cache_root=tmp_path / "cache")
     out = elevation.fetch_dem(AREA, ws, kind="dsm", http=Stac(_stac(tmp_path)))
     assert out.name == "dsm.tif"
-    meta = json.loads(out.with_suffix(".json").read_text())
+    meta = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
     assert meta["missing"] == 100 * 50  # east half has no DSM
     with pytest.raises(ValueError, match="kind"):
         elevation.fetch_dem(AREA, ws, kind="chm")
@@ -199,11 +199,15 @@ def test_truncated_stac_cache_is_fetched_again(tmp_path: Path) -> None:
     docs: dict[str, dict[str, Any]] = {elevation.CATALOG_URL: {"links": []}}
     http = Stac(docs)
     (tmp_path / "stac").mkdir()
-    (tmp_path / "stac" / "catalog.json").write_text('{"links": [')  # interrupted write
+    (tmp_path / "stac" / "catalog.json").write_text(
+        '{"links": [', encoding="utf-8"
+    )  # interrupted write
     get = elevation._json_getter(tmp_path, http)
     assert get(elevation.CATALOG_URL) == {"links": []}
     assert http.calls == [elevation.CATALOG_URL]
-    assert json.loads((tmp_path / "stac" / "catalog.json").read_text()) == {"links": []}
+    assert json.loads((tmp_path / "stac" / "catalog.json").read_text(encoding="utf-8")) == {
+        "links": []
+    }
     assert not list(tmp_path.rglob("*.part"))
 
 
@@ -325,8 +329,8 @@ def test_stac_listing_refetched_when_old_items_kept(tmp_path: Path) -> None:
     http = Stac(docs)
     stac = tmp_path / "stac"
     (stac / "x/dem_1m/2193").mkdir(parents=True)
-    (stac / "catalog.json").write_text('{"links": ["old"]}')
-    (stac / "x/dem_1m/2193/A_1.json").write_text('{"i": 1}')
+    (stac / "catalog.json").write_text('{"links": ["old"]}', encoding="utf-8")
+    (stac / "x/dem_1m/2193/A_1.json").write_text('{"i": 1}', encoding="utf-8")
     get = elevation._json_getter(tmp_path, http, sleep=lambda _s: None)
     assert get(elevation.CATALOG_URL) == {"links": ["old"]}  # fresh: cached
     week_ago = os.path.getmtime(stac / "catalog.json") - elevation.STAC_MAX_AGE_S - 60
@@ -351,7 +355,7 @@ def test_stac_offline_uses_old_listing_and_retries(tmp_path: Path) -> None:
 
     (tmp_path / "stac").mkdir()
     old = tmp_path / "stac" / "catalog.json"
-    old.write_text('{"links": []}')
+    old.write_text('{"links": []}', encoding="utf-8")
     os.utime(old, (0, 0))
     sleeps: list[float] = []
     get = elevation._json_getter(tmp_path, Down(), sleep=sleeps.append)

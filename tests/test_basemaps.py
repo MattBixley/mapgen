@@ -104,7 +104,7 @@ def test_fetch_aerial(tmp_path: Path) -> None:
     assert abs(int(data[:, 5, 5].mean()) - 50) <= 3
     assert abs(int(data[:, 300, 5].mean()) - 100) <= 3
     assert int(data[:, -5, 5].max()) <= 3
-    tfw = out.with_suffix(".tfw").read_text().split()
+    tfw = out.with_suffix(".tfw").read_text(encoding="utf-8").split()
     assert float(tfw[0]) == pytest.approx(5.0)
     assert float(tfw[4]) == pytest.approx(1400102.5)
 
@@ -113,7 +113,7 @@ def test_fetch_aerial(tmp_path: Path) -> None:
     for path in (tmp_path / "cache").rglob("*"):
         assert KEY not in path.name
         if path.suffix == ".json":
-            assert KEY not in path.read_text()
+            assert KEY not in path.read_text(encoding="utf-8")
     assert (ws.cache("basemaps") / "tiles" / "1" / "0" / "2.jpeg").stat().st_size == 0
 
     # Cached output; with force, tiles and matrices come from the cache.

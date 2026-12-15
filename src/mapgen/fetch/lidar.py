@@ -158,7 +158,7 @@ def _good_metadata(meta: dict[str, Any] | None, dataset: str | None = None) -> b
 
 def _read_metadata(path: Path) -> dict[str, Any] | None:
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None

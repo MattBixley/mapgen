@@ -124,7 +124,7 @@ def _json_getter(folder: Path, http: requests.Session, sleep: Sleep = time.sleep
         cached: dict[str, Any] | None = None
         if path.exists():
             try:
-                cached = json.loads(path.read_text())
+                cached = json.loads(path.read_text(encoding="utf-8"))
             except ValueError:
                 log.warning("STAC cache %s is unreadable; fetching it again", rel)
         listing = rel == "catalog.json" or rel.endswith("collection.json")

@@ -17,7 +17,9 @@ def _bitmap(tmp_path: Path, codes: np.ndarray) -> tuple[Path, Path]:
     ) as dst:
         dst.write(codes.astype("uint8"), 1)
     pgw = tmp_path / "vegetation.pgw"
-    pgw.write_text("1.0\n0.0\n0.0\n-1.0\n1000.5\n2099.5\n")  # pixel centres; corner (1000, 2100)
+    pgw.write_text(
+        "1.0\n0.0\n0.0\n-1.0\n1000.5\n2099.5\n", encoding="utf-8"
+    )  # pixel centres; corner (1000, 2100)
     return png, pgw
 
 
@@ -33,7 +35,7 @@ def _codes() -> np.ndarray:
 
 def test_world_file_is_pixel_centre() -> None:
     pgw = Path(__file__).parent / "_tmp.pgw"
-    pgw.write_text("1\n0\n0\n-1\n10.5\n19.5\n")
+    pgw.write_text("1\n0\n0\n-1\n10.5\n19.5\n", encoding="utf-8")
     try:
         t = read_world_file(pgw)
     finally:

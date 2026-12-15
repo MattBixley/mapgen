@@ -70,7 +70,7 @@ def run_logged(cmd: list[str], log: Path, *, cwd: Path | None = None) -> str:
     except OSError as exc:
         raise ToolError(f"could not start {cmd[0]}: {exc}") from exc
     output = proc.stdout + proc.stderr
-    log.write_text(f"$ {' '.join(cmd)}\n{output}")
+    log.write_text(f"$ {' '.join(cmd)}\n{output}", encoding="utf-8")
     if "error while loading shared libraries" in proc.stderr:
         raise ToolError(
             f"{Path(cmd[0]).name} is missing a shared library: {proc.stderr.strip()}\n"
@@ -160,10 +160,12 @@ def prepare_points(
         "bbox": list(area.buffered_bbox),
         "drop_classes": list(DROP_CLASSES),
     }
-    cached = out.exists() and stamp.exists() and json.loads(stamp.read_text()) == recipe
+    cached = (
+        out.exists() and stamp.exists() and json.loads(stamp.read_text(encoding="utf-8")) == recipe
+    )
     if force or not cached:
         list_file = folder / "tiles.txt"
-        list_file.write_text("".join(f"{t.resolve()}\n" for t in tiles))
+        list_file.write_text("".join(f"{t.resolve()}\n" for t in tiles), encoding="utf-8")
         tmp = folder / "points.part.laz"
         tmp.unlink(missing_ok=True)
         run_logged(
@@ -172,7 +174,7 @@ def prepare_points(
         if not tmp.exists() or tmp.stat().st_size == 0:
             raise ToolError("las2las wrote no points: does the bbox overlap the tiles?")
         tmp.replace(out)
-        stamp.write_text(json.dumps(recipe))
+        stamp.write_text(json.dumps(recipe), encoding="utf-8")
 
     if lasinfo is None:
         return PreparedPoints(out, None, None)
@@ -183,21 +185,21 @@ def prepare_points(
     if (
         report_path.exists()
         and info_stamp.exists()
-        and json.loads(info_stamp.read_text()) == info_recipe
+        and json.loads(info_stamp.read_text(encoding="utf-8")) == info_recipe
     ):  # lasinfo -cd reads every point: 20-80 s on a merged cloud
         return PreparedPoints(out, report_from_json(report_path), report_path)
     text = run_logged(
         [str(lasinfo), "-i", str(out), "-cd", "-nv", "-stdout"], folder / "lasinfo.log"
     )
     report = parse_lasinfo(text)
-    report_path.write_text(json.dumps(asdict(report), indent=2) + "\n")
-    info_stamp.write_text(json.dumps(info_recipe))
+    report_path.write_text(json.dumps(asdict(report), indent=2) + "\n", encoding="utf-8")
+    info_stamp.write_text(json.dumps(info_recipe), encoding="utf-8")
     return PreparedPoints(out, report, report_path)
 
 
 def report_from_json(path: Path) -> LasReport:
     """The LasReport that prepare_points saved as lasinfo.json."""
-    d = json.loads(path.read_text())
+    d = json.loads(path.read_text(encoding="utf-8"))
 
     def xyz(v: list[float] | None) -> tuple[float, float, float] | None:
         return (float(v[0]), float(v[1]), float(v[2])) if v else None

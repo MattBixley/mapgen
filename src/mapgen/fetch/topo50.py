@@ -43,7 +43,7 @@ class Topo50Export:
 
 
 def load_topo50_layers(path: Path = TOPO50_LAYERS) -> dict[str, int]:
-    data = yaml.safe_load(path.read_text()) or {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     return {str(name): int(layer_id) for name, layer_id in data.items()}
 
 
@@ -55,7 +55,7 @@ def _cached_fetcher(ws: Workspace, http: requests.Session, sleep: Sleep, force: 
         if force or not raw.exists():
             feats = _get_features(layer_id, bbox, http, sleep)
             atomic_write_json(raw, {"type": "FeatureCollection", "features": feats})
-        features: list[dict[str, Any]] = json.loads(raw.read_text())["features"]
+        features: list[dict[str, Any]] = json.loads(raw.read_text(encoding="utf-8"))["features"]
         return features
 
     return fetch

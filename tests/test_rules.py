@@ -123,7 +123,7 @@ def test_bad_rules_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="rule 0"):
         rules_from_list([{"source": "osm", "layer": "x"}])
     p = tmp_path / "r.yaml"
-    p.write_text("- 1\n")
+    p.write_text("- 1\n", encoding="utf-8")
     with pytest.raises(ValueError, match="rules"):
         load_rules(p)
 
@@ -329,6 +329,9 @@ def test_repo_catch_alls_report_rule_gaps() -> None:
 def test_yaml_yes_inside_a_list_means_yes(tmp_path: Path) -> None:
     """A bare `yes` in a YAML list is a bool; it must still match the OSM value "yes"."""
     p = tmp_path / "r.yaml"
-    p.write_text("rules:\n  - {source: o, layer: l, when: {tunnel: [yes, culvert]}, symbol: x}\n")
+    p.write_text(
+        "rules:\n  - {source: o, layer: l, when: {tunnel: [yes, culvert]}, symbol: x}\n",
+        encoding="utf-8",
+    )
     feats, _ = classify(load_rules(p), "o", "l", [({"tunnel": "yes"}, LINE)])
     assert [f.symbol for f in feats] == ["x"]

@@ -447,7 +447,12 @@ def grid_lidar(
     }
     stamp = folder / STAMP_NAME
     cached = (folder / COARSE_NAME).exists() and (folder / FINE_NAME).exists()
-    if not force and cached and stamp.exists() and json.loads(stamp.read_text()) == recipe:
+    if (
+        not force
+        and cached
+        and stamp.exists()
+        and json.loads(stamp.read_text(encoding="utf-8")) == recipe
+    ):
         return read_rasters(folder, p)
     folder.mkdir(parents=True, exist_ok=True)
     if points.suffix.lower() == ".laz":
@@ -460,7 +465,7 @@ def grid_lidar(
     else:
         rasters = grid_points(points, p, bounds)
     write_rasters(rasters, folder)
-    stamp.write_text(json.dumps(recipe))
+    stamp.write_text(json.dumps(recipe), encoding="utf-8")
     log.info("lidar grid: %d x %d cells, %.1f returns/m²", *rasters.shape, rasters.density)
     return rasters
 

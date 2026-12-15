@@ -386,7 +386,7 @@ def fetch_nir(
     if out.exists() and meta.exists():
         with rasterio.open(out) as src:
             if src.shape == grid.shape and src.transform == grid.transform:
-                titles: list[str] = json.loads(meta.read_text())["sources"]
+                titles: list[str] = json.loads(meta.read_text(encoding="utf-8"))["sources"]
                 return src.read().astype(np.float32), titles
     getter = get or _json_getter(folder, http or session())
     dest = np.full((4, *grid.shape), np.nan, dtype=np.float32)
@@ -423,7 +423,7 @@ def fetch_nir(
         num_threads="ALL_CPUS",
     ) as dst:
         dst.write(dest)
-    meta.write_text(json.dumps({"sources": used}, indent=1))
+    meta.write_text(json.dumps({"sources": used}, indent=1), encoding="utf-8")
     return dest, used
 
 
@@ -595,7 +595,7 @@ def _write(path: Path, data: np.ndarray[Any, Any], grid: Grid, nodata: float) ->
 def _dsm_year(dsm: Path) -> int | None:
     meta = dsm.with_suffix(".json")
     try:
-        end = json.loads(meta.read_text())["sources"][0]["end"]
+        end = json.loads(meta.read_text(encoding="utf-8"))["sources"][0]["end"]
         return int(str(end)[:4])
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         return None

@@ -96,7 +96,8 @@ def test_fetch_council_empty_and_error(tmp_path: Path) -> None:
 
 def test_load_council(tmp_path: Path) -> None:
     (tmp_path / "c.yaml").write_text(
-        "credit: C\nlayers:\n  - {name: a, url: 'https://h/0/', fields: [X], where: 'X>1'}\n"
+        "credit: C\nlayers:\n  - {name: a, url: 'https://h/0/', fields: [X], where: 'X>1'}\n",
+        encoding="utf-8",
     )
     c = load_council("c", tmp_path)
     assert c == Council("c", "C", (CouncilLayer("a", "https://h/0", ("X",), "X>1"),))
@@ -145,7 +146,7 @@ def test_layer_class_of_and_bad_class(tmp_path: Path) -> None:
     layer = CouncilLayer("a", "u", class_field="T", classes=(("Garden Bed", "garden"),))
     assert layer.class_of({"T": " garden bed "}) == "garden" and layer.class_of({"T": "x"}) is None
     (tmp_path / "c.yaml").write_text(
-        "layers:\n  - {name: a, url: u, class_field: T, classes: {lawn: [x]}}\n"
+        "layers:\n  - {name: a, url: u, class_field: T, classes: {lawn: [x]}}\n", encoding="utf-8"
     )
     with pytest.raises(ValueError, match="unknown council class"):
         load_council("c", tmp_path)
@@ -458,19 +459,25 @@ def test_wfs_layer_pages(tmp_path: Path) -> None:
 def test_load_council_new_options_and_errors(tmp_path: Path) -> None:
     (tmp_path / "c.yaml").write_text(
         "layers:\n  - {name: w, url: u, kind: retaining_wall, as_lines: true, max_width_m: 3,\n"
-        "     height_field: H, status_field: S, exclude_values: [Removed, 4]}\n"
+        "     height_field: H, status_field: S, exclude_values: [Removed, 4]}\n",
+        encoding="utf-8",
     )
     w = load_council("c", tmp_path).layers[0]
     assert w.as_lines and w.max_width_m == 3 and w.exclude_values == ("Removed", "4")
-    (tmp_path / "typo.yaml").write_text("layers:\n  - {name: a, url: u, as_line: true}\n")
+    (tmp_path / "typo.yaml").write_text(
+        "layers:\n  - {name: a, url: u, as_line: true}\n", encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="unknown option"):
         load_council("typo", tmp_path)
     (tmp_path / "dup.yaml").write_text(
-        "layers:\n  - {name: a, url: u, kind: wall}\n  - {name: a, url: v, kind: fence}\n"
+        "layers:\n  - {name: a, url: u, kind: wall}\n  - {name: a, url: v, kind: fence}\n",
+        encoding="utf-8",
     )
     with pytest.raises(ValueError, match="unique"):
         load_council("dup", tmp_path)
-    (tmp_path / "kind.yaml").write_text("layers:\n  - {name: a, url: u, kind: lawn}\n")
+    (tmp_path / "kind.yaml").write_text(
+        "layers:\n  - {name: a, url: u, kind: lawn}\n", encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="unknown kind"):
         load_council("kind", tmp_path)
 
@@ -509,7 +516,9 @@ def test_area_council_string_or_list() -> None:
 def test_picker_offers_every_config_for_a_district(tmp_path: Path) -> None:
     for name in ("a", "b", "c"):
         district = "Other" if name == "c" else "Shared City"
-        (tmp_path / f"{name}.yaml").write_text(f"districts: ['{district}']\nlayers: []\n")
+        (tmp_path / f"{name}.yaml").write_text(
+            f"districts: ['{district}']\nlayers: []\n", encoding="utf-8"
+        )
     reply = {"elements": [{"type": "area", "tags": {"name": "Shared City"}}]}
     got = council_at(-45.0, 170.0, _Http([reply]), tmp_path)  # type: ignore[arg-type]
     assert got == {"district": "Shared City", "council": "a,b", "councils": ["a", "b"]}

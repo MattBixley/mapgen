@@ -135,8 +135,10 @@ def test_managed_pullauta_unsupported_platform(monkeypatch: pytest.MonkeyPatch) 
 
 
 def _exe(path: Path) -> Path:
+    if sys.platform == "win32":
+        path = path.with_name(path.name + ".exe")  # shutil.which needs a PATHEXT suffix
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("#!/bin/sh\n")
+    path.write_text("#!/bin/sh\n", encoding="utf-8")
     path.chmod(0o755)
     return path
 
