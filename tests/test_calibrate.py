@@ -112,7 +112,9 @@ def test_code_matching_and_classify() -> None:
     assert code_matches("214", "2??") and not code_matches("2140", "2??")
     assert CFG.classify("521").name == "building"
     assert CFG.classify("529.1").name == "impassable_line"
-    assert CFG.classify("999").name == "other"
+    assert CFG.classify("999").name == "technical"  # 6xx-9xx: frame, overprint
+    assert CFG.classify("601.2").name == "technical"
+    assert CFG.classify("50").name == "other"
     assert CFG.background.name == "forest"
     assert "vegetation_areas" in CFG.density_counts
 

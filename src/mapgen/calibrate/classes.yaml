@@ -20,6 +20,13 @@ classes:
     kind: area
     priority: 1
     codes: []
+  # Technical symbols: never ground. 6xx frame, north lines, background fills
+  # (a club map's 601.2 frame area otherwise covered the whole map as "other");
+  # 7xx course overprint; 8xx/9xx club-specific extras.
+  - name: technical
+    kind: point
+    priority: 0
+    codes: ["6*", "7*", "8*", "9*"]
   - name: forest
     kind: area
     priority: 2
