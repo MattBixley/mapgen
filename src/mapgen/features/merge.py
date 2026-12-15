@@ -15,7 +15,7 @@ from shapely.ops import unary_union
 
 from mapgen.area import BBox
 from mapgen.features.model import MapFeature
-from mapgen.features.symbols import DEFAULT_SCALE, GREEN_BLOCKERS, ground_m2
+from mapgen.features.symbols import DEFAULT_SCALE, SPRINT_CODES, StageCodes, ground_m2
 from mapgen.features.water import add_sea, is_coastline
 
 TREE_SYMBOLS = frozenset({"417", "418"})
@@ -101,8 +101,8 @@ def merge_landcover(
 FOREST = "405"
 
 
-def _blocks_green(f: MapFeature) -> bool:
-    return _is_area(f) and (f.symbol in GREEN_BLOCKERS or f.symbol.startswith("501"))
+def _blocks_green(f: MapFeature, blockers: frozenset[str]) -> bool:
+    return _is_area(f) and (f.symbol in blockers or f.symbol.startswith("501"))
 
 
 def add_greens(
@@ -111,6 +111,7 @@ def add_greens(
     *,
     min_area_m2: float | None = None,
     scale: int = DEFAULT_SCALE,
+    codes: StageCodes = SPRINT_CODES,
 ) -> list[MapFeature]:
     """Add green vegetation areas, cut out of buildings, water and paved areas.
 
@@ -119,7 +120,7 @@ def add_greens(
     """
     if min_area_m2 is None:
         min_area_m2 = ground_m2(MIN_FILL_MM2, scale)
-    blockers = [f.geometry for f in mapped if _blocks_green(f)]
+    blockers = [f.geometry for f in mapped if _blocks_green(f, codes.green_blockers)]
     blocked = unary_union(blockers) if blockers else None
     out = []
     added = []

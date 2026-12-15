@@ -36,6 +36,7 @@ from shapely.ops import unary_union
 
 from mapgen.area import NZTM
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import SPRINT_CODES, StageCodes
 from mapgen.terrain.barriers import trace, zhang_suen
 from mapgen.terrain.lidar_grid import LidarRasters, box_sum, closing, dilate, opening
 from mapgen.terrain.water import label_components
@@ -47,7 +48,6 @@ SOURCE = "lidar-rock"
 BOULDER_FLAG = "steep rock from lidar: boulder (205)? height in height_m"
 OUTCROP_FLAG = "steep rock from lidar: rock pillar / outcrop (206)?"
 FACE_FLAG = "steep rock from lidar: rock face (202), bank or wall?"
-EXISTING_EDGES = frozenset({"201", "202", "513.1", "513.2", "515", "104"})
 
 
 @dataclass(frozen=True)
@@ -95,7 +95,11 @@ def steep_mask(r: LidarRasters, params: RockParams = DEFAULT_ROCK) -> Bool2D:
 
 
 def steep_rock(
-    r: LidarRasters, mapped: list[MapFeature] | None = None, params: RockParams = DEFAULT_ROCK
+    r: LidarRasters,
+    mapped: list[MapFeature] | None = None,
+    params: RockParams = DEFAULT_ROCK,
+    *,
+    codes: StageCodes = SPRINT_CODES,
 ) -> list[MapFeature]:
     """205 points, 206 areas and 202 lines from steep cells (module docstring)."""
     p = params
@@ -148,7 +152,7 @@ def steep_rock(
             out.append(MapFeature("206", poly.simplify(cell / 2), tags, [OUTCROP_FLAG]))
     faces = keep & ~dilate(wide, 1)
     lines = [ln.simplify(cell / 2) for ln in trace(zhang_suen(faces), t)]
-    edges = _edges(mapped or [])
+    edges = _edges(mapped or [], codes.rock_edges)
     tree = STRtree(edges) if edges else None
     for line in lines:
         if line.length < p.min_line_m:
@@ -163,9 +167,11 @@ def steep_rock(
     return _away_from_buildings(out, mapped or [], p.building_clear_m)
 
 
-def _edges(mapped: list[MapFeature]) -> list[BaseGeometry]:
+def _edges(
+    mapped: list[MapFeature], symbols: frozenset[str] = SPRINT_CODES.rock_edges
+) -> list[BaseGeometry]:
     """Existing cliffs, walls and building outlines a rock face may duplicate."""
-    edges = [f.geometry for f in mapped if f.symbol in EXISTING_EDGES]
+    edges = [f.geometry for f in mapped if f.symbol in symbols]
     return edges + [f.geometry.boundary for f in mapped if f.symbol == "521"]
 
 

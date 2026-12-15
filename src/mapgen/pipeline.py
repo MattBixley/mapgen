@@ -43,7 +43,7 @@ from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
-from mapgen.features.symbols import ground_m
+from mapgen.features.symbols import ground_m, stage_codes
 from mapgen.fetch.basemaps import TARGET_RES_M, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
@@ -604,6 +604,7 @@ def build(
     )
 
     scale = area.scale
+    codes = stage_codes(area.map)  # symbol groups of the map's standard (review B4)
     if area.private_land:
         private = private_land(src.lds, src.osm, **_scale_kw(private_land, scale))
         log.info("private land: %d olive (520) blocks", len(private))
@@ -633,22 +634,24 @@ def build(
         # Lidar undergrowth density replaces the landcover shrub patches.
         landcover = [f for f in landcover if f.symbol != "408"]
     features = merge_landcover(features, landcover, scale=scale, extent=src.extent)
-    features = add_greens(features, greens, **_scale_kw(add_greens, scale))
+    features = add_greens(features, greens, codes=codes, **_scale_kw(add_greens, scale))
     if src.grid is not None:
         belts = detect_shelterbelts(src.grid, features)
         log.info("lidar shelterbelts and tall hedges: %d", len(belts))
         features += belts
-    features = cliffs_to_retaining_walls(features, **_scale_kw(cliffs_to_retaining_walls, scale))
+    features = cliffs_to_retaining_walls(
+        features, codes=codes, **_scale_kw(cliffs_to_retaining_walls, scale)
+    )
     if src.landcover_tif is not None and src.landcover_tif.with_name("ndsm.tif").exists():
         ndsm = src.landcover_tif.with_name("ndsm.tif")
         features += detect_barriers(
-            ndsm, src.landcover_tif, features, **_scale_kw(detect_barriers, scale)
+            ndsm, src.landcover_tif, features, codes=codes, **_scale_kw(detect_barriers, scale)
         )
     if src.grid is not None:
-        rock = steep_rock(src.grid, features)
+        rock = steep_rock(src.grid, features, codes=codes)
         log.info("lidar steep rock: %d features", len(rock))
         features += rock
-    features, passages = clean(features, frame, **_scale_kw(clean, scale))
+    features, passages = clean(features, frame, codes=codes, **_scale_kw(clean, scale))
     features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
     features, _gaps = fill_gaps(

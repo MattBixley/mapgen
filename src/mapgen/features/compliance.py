@@ -151,6 +151,9 @@ ISOM_AREA_RULES: dict[str, AreaRule] = {
     "501": AreaRule(1.0, "drop", note="paved area; spec: 1 x 1 mm"),
     "501.1": AreaRule(1.0, "drop", note="paved area; spec: 1 x 1 mm"),
 }
+# Stage outputs keep their ISSprOM codes until the writer aliases them
+# (omap.symbols.ISOM_ALIASES): check them as the ISOM symbol they print as.
+ISOM_AREA_RULES["501.5"] = ISOM_AREA_RULES["501.1"]  # landcover paved
 
 ISOM_LENGTH_RULES: dict[str, LengthRule] = {
     "103": LengthRule(1.1, "drop", note="form line; spec: 1.1 mm"),
@@ -185,10 +188,15 @@ ISOM_LENGTH_RULES: dict[str, LengthRule] = {
     "528": LengthRule(1.5, "drop", note="prominent line feature; spec: 1.5 mm"),
     "529": LengthRule(2.0, "flag", note="impassable line feature; spec: 2 mm; kept"),
 }
+ISOM_LENGTH_RULES["513.1"] = ISOM_LENGTH_RULES["513"]  # lidar walls
+ISOM_LENGTH_RULES["513.2"] = ISOM_LENGTH_RULES["513"]  # retaining walls from lidar cliffs
 
+# 513.1/513.2 and 410.1 (hedge lines) are stage codes: walls, and hedges that
+# isom_lines recodes to 410.4 only after compliance.
 ISOM_CONNECTORS = frozenset(
     {"513", "514", "515", "516", "517", "518", "528", "529", "521", "522", "709"}
     | {"104", "105", "201", "202", "301", "302", "307", "410", "410.4"}
+    | {"513.1", "513.2", "410.1"}
 )
 
 
