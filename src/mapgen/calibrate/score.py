@@ -6,6 +6,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+from shapely.geometry.base import BaseGeometry
+
 from mapgen.calibrate.classes import ClassConfig, load_classes
 from mapgen.calibrate.metrics import (
     ClassScore,
@@ -82,11 +85,15 @@ def score(
     tolerance_m: float = 2.0,
     classes: ClassConfig | Path | None = None,
     line_scale: float | None = None,
+    within: BaseGeometry | None = None,
 ) -> Scores:
     """Score a built map against a field-checked reference over ``region`` (NZTM bbox).
 
-    ``region`` defaults to the overlap of the two maps' extents. Line widths are drawn at
-    ``line_scale`` (default: the reference map's scale) for both maps.
+    ``region`` defaults to the overlap of the two maps' extents. ``within`` (the
+    printed frame polygon) limits scoring further: the built map holds nothing
+    outside its frame, so cells there would count as background against the
+    reference's real classes. Line widths are drawn at ``line_scale`` (default:
+    the reference map's scale) for both maps.
     """
     config = classes if isinstance(classes, ClassConfig) else load_classes(classes)
     ref, bld = _load(reference), _load(built_omap)
@@ -94,20 +101,32 @@ def score(
         region = overlap(ref, bld)
         if region is None:
             raise ValueError(f"{ref.path} and {bld.path} do not overlap")
+    if within is not None:
+        fb = within.bounds
+        region = (
+            max(region[0], fb[0]),
+            max(region[1], fb[1]),
+            min(region[2], fb[2]),
+            min(region[3], fb[3]),
+        )
     grid = Grid.over(region, cell)
     scale = float(line_scale or ref.scale or bld.scale)
     ref_layers = rasterise(ref, config, grid, scale)
     bld_layers = rasterise(bld, config, grid, scale)
     n = len(config.classes)
-    cm = confusion(ref_layers.composite, bld_layers.composite, n)
-    area_cm = confusion(ref_layers.areas, bld_layers.areas, n)
-    ref_density, bld_density = density(ref, config, grid), density(bld, config, grid)
+    inside = np.ones(grid.shape, dtype=bool) if within is None else grid.mask([within])
+    if not inside.any():
+        raise ValueError(f"{ref.path} and {bld.path} do not overlap inside the frame")
+    cm = confusion(ref_layers.composite[inside], bld_layers.composite[inside], n)
+    area_cm = confusion(ref_layers.areas[inside], bld_layers.areas[inside], n)
+    ref_density = density(ref, config, grid, within)
+    bld_density = density(bld, config, grid, within)
     return Scores(
         reference=ref.path,
         built=bld.path,
         region=grid.bounds,
         cell=cell,
-        km2=grid.km2,
+        km2=float(inside.sum()) * cell * cell / 1e6,
         line_scale=scale,
         tolerance_m=tolerance_m,
         classes=config.names,
@@ -118,7 +137,7 @@ def score(
         per_class=class_scores(cm, config.names),
         confusion=cm.tolist(),
         area_confusion=area_cm.tolist(),
-        lines=line_scores(ref_layers, bld_layers, config, grid, tolerance_m),
+        lines=line_scores(ref_layers, bld_layers, config, grid, tolerance_m, within),
         density={k: {"reference": ref_density[k], "built": bld_density[k]} for k in ref_density},
         objects={"reference": len(ref.objects), "built": len(bld.objects)},
     )

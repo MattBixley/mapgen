@@ -87,6 +87,7 @@ def property_template(
         photometric="RGB",
         alpha="YES",
         compress="deflate",
+        num_threads="ALL_CPUS",
     ) as dst:
         dst.write(rgba)
     return out

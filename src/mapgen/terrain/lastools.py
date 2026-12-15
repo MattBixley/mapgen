@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -42,6 +44,23 @@ class PreparedPoints:
     laz: Path
     report: LasReport | None
     report_path: Path | None
+
+
+SCRATCH_PER_LAZ = 12  # LAS is ~6-7x its LAZ, pullauta temp/ ~6.5x: headroom
+
+
+def scratch_dir(points: Path, fallback: Path) -> Path:
+    """Where to put large scratch files made from ``points`` (a decompressed
+    LAS, pullauta's temp/): the system temp folder (``TMPDIR``) when it has
+    room, else ``fallback``. Under WSL the repo usually sits on a Windows
+    drive (drvfs), where writing and re-reading GBs of scratch is 2.5-6x
+    slower than on the Linux filesystem that holds /tmp."""
+    tmp = Path(tempfile.gettempdir())
+    try:
+        free = shutil.disk_usage(tmp).free
+    except OSError:
+        return fallback
+    return tmp if free > SCRATCH_PER_LAZ * points.stat().st_size else fallback
 
 
 def run_logged(cmd: list[str], log: Path, *, cwd: Path | None = None) -> str:
@@ -157,10 +176,36 @@ def prepare_points(
 
     if lasinfo is None:
         return PreparedPoints(out, None, None)
+    report_path = folder / "lasinfo.json"
+    info_stamp = folder / "lasinfo.stamp.json"
+    st = out.stat()
+    info_recipe = {"size": st.st_size, "mtime_ns": st.st_mtime_ns}
+    if (
+        report_path.exists()
+        and info_stamp.exists()
+        and json.loads(info_stamp.read_text()) == info_recipe
+    ):  # lasinfo -cd reads every point: 20-80 s on a merged cloud
+        return PreparedPoints(out, report_from_json(report_path), report_path)
     text = run_logged(
         [str(lasinfo), "-i", str(out), "-cd", "-nv", "-stdout"], folder / "lasinfo.log"
     )
     report = parse_lasinfo(text)
-    report_path = folder / "lasinfo.json"
     report_path.write_text(json.dumps(asdict(report), indent=2) + "\n")
+    info_stamp.write_text(json.dumps(info_recipe))
     return PreparedPoints(out, report, report_path)
+
+
+def report_from_json(path: Path) -> LasReport:
+    """The LasReport that prepare_points saved as lasinfo.json."""
+    d = json.loads(path.read_text())
+
+    def xyz(v: list[float] | None) -> tuple[float, float, float] | None:
+        return (float(v[0]), float(v[1]), float(v[2])) if v else None
+
+    return LasReport(
+        int(d["points"]),
+        {int(k): int(v) for k, v in d.get("classes", {}).items()},
+        d.get("density"),
+        xyz(d.get("min_xyz")),
+        xyz(d.get("max_xyz")),
+    )

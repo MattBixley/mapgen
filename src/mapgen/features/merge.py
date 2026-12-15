@@ -15,7 +15,7 @@ from shapely.ops import unary_union
 
 from mapgen.area import BBox
 from mapgen.features.model import MapFeature
-from mapgen.features.symbols import DEFAULT_SCALE, GREEN_BLOCKERS, ground_m2
+from mapgen.features.symbols import DEFAULT_SCALE, SPRINT_CODES, StageCodes, ground_m2
 from mapgen.features.water import add_sea, is_coastline
 
 TREE_SYMBOLS = frozenset({"417", "418"})
@@ -101,8 +101,18 @@ def merge_landcover(
 FOREST = "405"
 
 
-def _blocks_green(f: MapFeature) -> bool:
-    return _is_area(f) and (f.symbol in GREEN_BLOCKERS or f.symbol.startswith("501"))
+def _blocks_green(f: MapFeature, blockers: frozenset[str]) -> bool:
+    return _is_area(f) and (f.symbol in blockers or f.symbol.startswith("501"))
+
+
+def _cut(geom: BaseGeometry, blockers: list[BaseGeometry], tree: STRtree | None) -> BaseGeometry:
+    """``geom`` minus the blockers that intersect it."""
+    if tree is None:
+        return geom
+    near = tree.query(geom, predicate="intersects")
+    if not len(near):
+        return geom
+    return geom.difference(unary_union([blockers[int(i)] for i in near]))
 
 
 def add_greens(
@@ -111,6 +121,7 @@ def add_greens(
     *,
     min_area_m2: float | None = None,
     scale: int = DEFAULT_SCALE,
+    codes: StageCodes = SPRINT_CODES,
 ) -> list[MapFeature]:
     """Add green vegetation areas, cut out of buildings, water and paved areas.
 
@@ -119,28 +130,33 @@ def add_greens(
     """
     if min_area_m2 is None:
         min_area_m2 = ground_m2(MIN_FILL_MM2, scale)
-    blockers = [f.geometry for f in mapped if _blocks_green(f)]
-    blocked = unary_union(blockers) if blockers else None
+    # Each green is cut by the union of only the blockers it touches: one
+    # union of every building and road of a suburb made each difference slow
+    # (bayfield: 7160 greens, 2 minutes; now seconds).
+    blockers = [f.geometry for f in mapped if _blocks_green(f, codes.green_blockers)]
+    tree = STRtree(blockers) if blockers else None
     out = []
     added = []
     for f in greens:
-        rest = f.geometry.difference(blocked) if blocked is not None else f.geometry
+        rest = _cut(f.geometry, blockers, tree)
         for part in _parts(rest):
             if part.geom_type == "Polygon" and part.area >= min_area_m2:
                 added.append(MapFeature(f.symbol, part, dict(f.tags), list(f.flags)))
     # 405 is filled with "white over green", drawn above the greens: cut it
     # where there is green so the green shows.
-    green = unary_union([g.geometry for g in added]) if added else None
+    green_geoms = [g.geometry for g in added]
+    green_tree = STRtree(green_geoms) if green_geoms else None
     for f in mapped:
-        if (
-            f.symbol != FOREST
-            or green is None
-            or not _is_area(f)
-            or not f.geometry.intersects(green)
-        ):
+        near = (
+            green_tree.query(f.geometry, predicate="intersects")
+            if green_tree is not None and f.symbol == FOREST and _is_area(f)
+            else []
+        )
+        if not len(near):
             out.append(f)
             continue
-        for part in _parts(f.geometry.difference(green)):
+        cut = f.geometry.difference(unary_union([green_geoms[int(i)] for i in near]))
+        for part in _parts(cut):
             if part.geom_type == "Polygon" and part.area >= min_area_m2:
                 out.append(MapFeature(f.symbol, part, dict(f.tags), list(f.flags)))
     return out + added

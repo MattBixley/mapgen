@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # hatch-vcs reads the version from the tag
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+      - run: uv build
+      - name: Version from the wheel (tag v0.2.0 -> 0.2.0, v0.3.0rc1 -> 0.3.0rc1)
+        id: version
+        run: |
+          wheel=$(ls dist/mapgen-*-py3-none-any.whl)
+          version=$(basename "$wheel" | cut -d- -f2)
+          case "$version" in *dev*) echo "untagged build $version: tag the commit as vX.Y.Z"; exit 1;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  smoke:
+    needs: build
+    name: smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: astral-sh/setup-uv@v5
+      - name: Install the wheel as a uv tool
+        shell: bash
+        run: |
+          uv tool install --python 3.14 dist/*.whl
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - run: mapgen --version
+      - name: mapgen setup (downloads pullauta; doctor may report missing LAStools)
+        run: mapgen setup --non-interactive
+      - name: pullauta was installed
+        shell: bash
+        run: '{ mapgen doctor || true; } | grep -E "^ok +karttapullautin .*\(managed\)"'
+
+  publish:
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { f = 1; next }
+            /^## \[/ { f = 0 }
+            /^\[.*\]: http/ { next }
+            f' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no [$VERSION] section"; exit 1; }
+          printf '\n## Install\n\nWindows (PowerShell):\n\n```powershell\npowershell -ExecutionPolicy ByPass -c "irm https://github.com/%s/releases/download/%s/install.ps1 | iex"\n```\n\nmacOS / Linux:\n\n```sh\ncurl -LsSf https://github.com/%s/releases/download/%s/install.sh | sh\n```\n\nSee [CREDITS.md](https://github.com/%s/blob/%s/CREDITS.md) for the tools, libraries, data and methods mapgen builds on.\n' \
+            "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> notes.md
+          cat notes.md
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # Pre-release while on 0.x, or for -rc/-beta/-alpha tags.
+          prerelease=""
+          if [[ "$VERSION" == 0.* || "$VERSION" =~ (rc|a|b|alpha|beta|dev) ]]; then
+            prerelease="--prerelease"
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            dist/* scripts/install.sh scripts/install.ps1 \
+            --title "mapgen $VERSION" --notes-file notes.md $prerelease

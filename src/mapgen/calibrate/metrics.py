@@ -89,10 +89,19 @@ def _length_km(geoms: list[BaseGeometry], clip: BaseGeometry) -> float:
 
 
 def line_scores(
-    reference: Layers, built: Layers, config: ClassConfig, grid: Grid, tolerance_m: float
+    reference: Layers,
+    built: Layers,
+    config: ClassConfig,
+    grid: Grid,
+    tolerance_m: float,
+    within: BaseGeometry | None = None,
 ) -> dict[str, LineScore]:
-    """Buffer-tolerance F1 per line class: a line within ``tolerance_m`` counts as matched."""
-    clip = box(*grid.bounds)
+    """Buffer-tolerance F1 per line class: a line within ``tolerance_m`` counts as matched.
+
+    ``within`` (e.g. the printed frame) limits the cells and lengths counted.
+    """
+    clip = box(*grid.bounds) if within is None else box(*grid.bounds).intersection(within)
+    inside = None if within is None else grid.mask([clip])
     out = {}
     for cls in config.classes:
         if not cls.line_score:
@@ -100,6 +109,8 @@ def line_scores(
         ref = reference.lines.get(cls.name, [])
         bld = built.lines.get(cls.name, [])
         ref_c, bld_c = grid.mask(ref, all_touched=True), grid.mask(bld, all_touched=True)
+        if inside is not None:
+            ref_c, bld_c = ref_c & inside, bld_c & inside
         ref_t = grid.mask([g.buffer(tolerance_m) for g in ref])
         bld_t = grid.mask([g.buffer(tolerance_m) for g in bld])
         p = _ratio(float((bld_c & ref_t).sum()), float(bld_c.sum()))
@@ -108,10 +119,13 @@ def line_scores(
     return out
 
 
-def density(data: MapData, config: ClassConfig, grid: Grid) -> dict[str, float]:
-    """Objects per km² (``counts``) and line km per km² (``lengths``) inside the grid."""
-    clip = box(*grid.bounds)
-    km2 = grid.km2
+def density(
+    data: MapData, config: ClassConfig, grid: Grid, within: BaseGeometry | None = None
+) -> dict[str, float]:
+    """Objects per km² (``counts``) and line km per km² (``lengths``) inside the
+    grid (and inside ``within``, when given)."""
+    clip = box(*grid.bounds) if within is None else box(*grid.bounds).intersection(within)
+    km2 = clip.area / 1e6 or math.nan
     out: dict[str, float] = {}
     for name, codes in config.density_counts.items():
         n = sum(

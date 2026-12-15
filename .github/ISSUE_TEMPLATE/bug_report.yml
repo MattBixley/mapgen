@@ -1,0 +1,64 @@
+name: Bug report
+description: Something went wrong installing mapgen or building a map.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please never paste your LINZ keys. `mapgen doctor` masks them, so its output is safe to share.
+  - type: input
+    id: version
+    attributes:
+      label: mapgen version
+      description: Output of `mapgen --version`.
+      placeholder: mapgen 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux
+        - WSL
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: mapgen doctor output
+      description: Run `mapgen doctor` and paste everything it prints.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: area
+    attributes:
+      label: Area YAML
+      description: The area file you built, e.g. `areas/cromwell-test.yaml`. Paste its contents.
+      render: yaml
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran, e.g. `mapgen -v build cromwell-test`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log tail
+      description: The last 30 or so lines of the output, or of `output/<area>/build.log` for picker builds.
+      render: text

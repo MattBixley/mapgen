@@ -37,18 +37,20 @@ from affine import Affine
 from rasterio.enums import Resampling
 from rasterio.features import rasterize, shapes, sieve
 from rasterio.warp import reproject
-from shapely import STRtree
+from shapely import STRtree, linestrings, prepare
 from shapely.geometry import LineString, MultiLineString, shape
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import linemerge, unary_union
 
 from mapgen.area import NZTM
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import SPRINT_CODES, StageCodes
 from mapgen.terrain.lidar_grid import LidarRasters, dilate, opening
 
 log = logging.getLogger(__name__)
 
 Bool2D = npt.NDArray[np.bool_]
+F64 = npt.NDArray[np.float64]
 
 MIN_HEIGHT_M = 0.5
 MAX_HEIGHT_M = 2.5
@@ -61,12 +63,8 @@ ROAD_CLEARANCE_M = 5.0  # from a road centreline: parked cars, kerbs
 DUPLICATE_M = 1.5
 NEAR_BUILDING_M = 15.0
 BUILDING, CANOPY, SHRUB = 1, 2, 3
-# Road and rail centrelines where parked cars and kerbs look like walls
-# (ISSprOM 2019 line symbols; review features.md #12: 501.10 is an area and
-# 501.20 does not exist). Footpaths (501.6/501.7) are left out on purpose:
-# real walls and fences run along them.
-ROAD_LINES = frozenset({"501.8", "501.9", "501.16", "501.17", "501.18", "501.19", "509.1", "509.2"})
-MAPPED_BARRIERS = frozenset({"513.1", "513.2", "515", "516", "518", "410.1"})
+# Road clearance and mapped barriers: symbols.ROAD_LINES and MAPPED_BARRIERS
+# (per standard in StageCodes).
 FLAG = "lidar barrier: wall or fence? passable? (height in the height_m tag)"
 HEDGE_FLAG = "lidar hedge: impassable? gaps?"
 RETAINING_FLAG = "lidar step near buildings: retaining wall (513.2) or bank?"
@@ -99,18 +97,22 @@ def ridge_mask(height: npt.NDArray[np.float32], reach: int = RIDGE_REACH) -> Boo
     return out
 
 
+_NEIGHBOURS = ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))  # P2..P9
+
+
 def zhang_suen(mask: Bool2D) -> Bool2D:
-    """Thin a binary mask to 1-cell-wide 8-connected lines (vectorised Zhang-Suen)."""
+    """Thin a binary mask to 1-cell-wide 8-connected lines (Zhang-Suen).
+
+    Each sub-iteration tests only the cells still set (gathered by index), so
+    the cost follows the mask, not the grid: rock faces cover well under 1 %
+    of a 0.5 m grid. The parallel semantics are the textbook ones: every
+    removal in a sub-iteration is decided on the image as it was before it."""
     img = np.pad(mask.astype(np.uint8), 1)
+    rr, cc = np.nonzero(img)
     while True:
         changed = False
         for step in (0, 1):
-            p = img
-            n = [
-                p[:-2, 1:-1], p[:-2, 2:], p[1:-1, 2:], p[2:, 2:],
-                p[2:, 1:-1], p[2:, :-2], p[1:-1, :-2], p[:-2, :-2],
-            ]  # fmt: skip
-            centre = p[1:-1, 1:-1] == 1
+            n = [img[rr + dr, cc + dc] for dr, dc in _NEIGHBOURS]
             b = sum(x.astype(np.int32) for x in n)
             seq = [*n, n[0]]
             a = sum(((seq[i] == 0) & (seq[i + 1] == 1)).astype(np.int32) for i in range(8))
@@ -120,40 +122,45 @@ def zhang_suen(mask: Bool2D) -> Bool2D:
             else:
                 c1 = (n[0] * n[2] * n[6]) == 0
                 c2 = (n[0] * n[4] * n[6]) == 0
-            remove = centre & (b >= 2) & (b <= 6) & (a == 1) & c1 & c2
+            remove = (b >= 2) & (b <= 6) & (a == 1) & c1 & c2
             if remove.any():
-                img[1:-1, 1:-1][remove] = 0
+                img[rr[remove], cc[remove]] = 0
+                rr, cc = rr[~remove], cc[~remove]
                 changed = True
         if not changed:
             return np.asarray(img[1:-1, 1:-1] == 1)
 
 
+def _apply(t: Affine, vx: F64, vy: F64) -> tuple[F64, F64]:
+    """``t * (vx, vy)`` on arrays, in Affine's own order of operations."""
+    return vx * t.a + vy * t.b + t.c, vx * t.d + vy * t.e + t.f
+
+
 def trace(skeleton: Bool2D, transform: Affine) -> list[LineString]:
-    """Skeleton cells -> merged lines in ground coordinates (cell centres)."""
+    """Skeleton cells -> merged lines in ground coordinates (cell centres).
+
+    Each cell joins its right and lower neighbours, and diagonal neighbours
+    where no orthogonal path already joins the two cells. Vectorised: the
+    segments come out in the same order (row-major, then right, down,
+    diagonal, anti-diagonal) as a per-cell loop would make them."""
     rows, cols = np.nonzero(skeleton)
-    on = skeleton
-    h, w = on.shape
-    segs: list[LineString] = []
-
-    def xy(r: int, c: int) -> tuple[float, float]:
-        x, y = transform @ (c + 0.5, r + 0.5)
-        return float(x), float(y)
-
-    for r, c in zip(rows.tolist(), cols.tolist(), strict=True):
-        right = c + 1 < w and on[r, c + 1]
-        down = r + 1 < h and on[r + 1, c]
-        if right:
-            segs.append(LineString([xy(r, c), xy(r, c + 1)]))
-        if down:
-            segs.append(LineString([xy(r, c), xy(r + 1, c)]))
-        # Diagonals only where no orthogonal path already joins the two cells.
-        if r + 1 < h and c + 1 < w and on[r + 1, c + 1] and not right and not on[r + 1, c]:
-            segs.append(LineString([xy(r, c), xy(r + 1, c + 1)]))
-        if r + 1 < h and c > 0 and on[r + 1, c - 1] and not down and not on[r, c - 1]:
-            segs.append(LineString([xy(r, c), xy(r + 1, c - 1)]))
-    if not segs:
+    if not len(rows):
         return []
-    merged = linemerge(unary_union(segs))
+    pad = np.pad(skeleton.astype(bool), 1)
+    r1, c1 = rows + 1, cols + 1
+    right, down = pad[r1, c1 + 1], pad[r1 + 1, c1]
+    diag = pad[r1 + 1, c1 + 1] & ~right & ~down
+    anti = pad[r1 + 1, c1 - 1] & ~down & ~pad[r1, c1 - 1]
+    take = np.stack([right, down, diag, anti], axis=1).ravel()
+    if not take.any():
+        return []
+    k, j = np.divmod(np.flatnonzero(take), 4)
+    dr, dc = np.array([0, 1, 1, 1])[j], np.array([1, 0, 1, -1])[j]
+    r0, c0 = rows[k].astype(np.float64), cols[k].astype(np.float64)
+    x0, y0 = _apply(transform, c0 + 0.5, r0 + 0.5)
+    x1, y1 = _apply(transform, c0 + dc + 0.5, r0 + dr + 0.5)
+    coords = np.stack([np.stack([x0, y0], axis=1), np.stack([x1, y1], axis=1)], axis=1)
+    merged = linemerge(unary_union(list(linestrings(coords))))
     parts = merged.geoms if isinstance(merged, MultiLineString) else [merged]
     return [p for p in parts if isinstance(p, LineString)]
 
@@ -189,7 +196,9 @@ def _mean_along(line: BaseGeometry, grid: npt.NDArray[np.float32], transform: Af
     return float(np.mean(vals)) if vals else 0.0
 
 
-def detect_barriers(ndsm: Path, landcover: Path, mapped: list[MapFeature]) -> list[MapFeature]:
+def detect_barriers(
+    ndsm: Path, landcover: Path, mapped: list[MapFeature], *, codes: StageCodes = SPRINT_CODES
+) -> list[MapFeature]:
     """Wall/fence/hedge lines from the nDSM; see the module docstring."""
     height, transform = _read(ndsm)
     classes = _read_on(landcover, height.shape, transform)
@@ -199,22 +208,19 @@ def detect_barriers(ndsm: Path, landcover: Path, mapped: list[MapFeature]) -> li
     lines = trace(zhang_suen(thin), transform)
     green = np.isin(classes, (CANOPY, SHRUB)).astype(np.float32)
 
-    roads = [f.geometry for f in mapped if f.symbol in ROAD_LINES]
-    road_zone = unary_union(roads).buffer(ROAD_CLEARANCE_M) if roads else None
-    existing = [f.geometry for f in mapped if f.symbol in MAPPED_BARRIERS]
-    existing_zone = unary_union(existing).buffer(DUPLICATE_M) if existing else None
+    roads = [f.geometry for f in mapped if f.symbol in codes.road_lines]
+    road_zone = _prepared(roads, ROAD_CLEARANCE_M)
+    existing = [f.geometry for f in mapped if f.symbol in codes.mapped_barriers]
+    existing_zone = _prepared(existing, DUPLICATE_M)
     paved = [f.geometry for f in mapped if f.symbol.startswith("501") and _is_area(f)]
-    paved_zone = unary_union(paved) if paved else None
+    paved_zone = _prepared(paved)
 
     out: list[MapFeature] = []
     for line in lines:
         line = line.simplify(SIMPLIFY_M)
         if line.length < MIN_LINE_M:
             continue
-        for zone in (road_zone, existing_zone, paved_zone):
-            if zone is not None and line.intersection(zone).length > 0.5 * line.length:
-                break
-        else:
+        if not any(_mostly_inside(line, z) for z in (road_zone, existing_zone, paved_zone)):
             h = _mean_along(line, height, transform)
             tags = {"source": "lidar", "height_m": f"{h:.1f}"}
             if _mean_along(line, green, transform) > 0.5:
@@ -226,11 +232,50 @@ def detect_barriers(ndsm: Path, landcover: Path, mapped: list[MapFeature]) -> li
     return out
 
 
+def _mostly_inside(geom: BaseGeometry, zone: BaseGeometry | None, share: float = 0.5) -> bool:
+    """More than ``share`` of the line length (or polygon area) lies in ``zone``.
+    ``zone`` should be prepared: the cheap intersects test skips the costly
+    intersection with a large union for the many candidates far from it."""
+    if zone is None or not zone.intersects(geom):
+        return False
+    part = geom.intersection(zone)
+    if geom.geom_type in ("Polygon", "MultiPolygon"):
+        return bool(part.area > share * geom.area)
+    return bool(part.length > share * geom.length)
+
+
+def _prepared(geoms: list[BaseGeometry], buffer_m: float = 0.0) -> BaseGeometry | None:
+    if not geoms:
+        return None
+    zone = unary_union(geoms)
+    zone = zone.buffer(buffer_m) if buffer_m else zone
+    prepare(zone)
+    return zone
+
+
+def along_edges(
+    line: BaseGeometry, edges: list[BaseGeometry], tree: STRtree, distance: float
+) -> bool:
+    """More than half the line lies within ``distance`` of an edge in ``edges``.
+
+    Only the edges near this line are buffered and joined: one zone around
+    every building and wall of a suburb took 14 minutes on bayfield (steep
+    rock), and 5 minutes for the retaining-wall test.
+    """
+    near = tree.query(line, predicate="dwithin", distance=distance)
+    if not len(near):
+        return False
+    zone = unary_union([edges[int(i)] for i in near]).buffer(distance)
+    return bool(line.intersection(zone).length > 0.5 * line.length)
+
+
 def _is_area(f: MapFeature) -> bool:
     return f.geometry.geom_type in ("Polygon", "MultiPolygon")
 
 
-def cliffs_to_retaining_walls(features: list[MapFeature]) -> list[MapFeature]:
+def cliffs_to_retaining_walls(
+    features: list[MapFeature], *, codes: StageCodes = SPRINT_CODES
+) -> list[MapFeature]:
     """Small lidar cliffs (202) within NEAR_BUILDING_M of a building become 513.2.
 
     A cliff that runs along a mapped wall, fence or hedge, or along a building
@@ -245,10 +290,10 @@ def cliffs_to_retaining_walls(features: list[MapFeature]) -> list[MapFeature]:
     edges = [
         f.geometry
         for f in features
-        if f.symbol in MAPPED_BARRIERS and f.tags.get("source") != "terrain"
+        if f.symbol in codes.mapped_barriers and f.tags.get("source") != "terrain"
     ]
     edges += [b.boundary for b in buildings]
-    edge_zone = unary_union(edges).buffer(DUPLICATE_M)
+    edge_tree = STRtree(edges)
     out = []
     for f in features:
         if (
@@ -256,7 +301,7 @@ def cliffs_to_retaining_walls(features: list[MapFeature]) -> list[MapFeature]:
             and f.tags.get("source") == "terrain"
             and len(tree.query(f.geometry, predicate="dwithin", distance=NEAR_BUILDING_M))
         ):
-            if f.geometry.intersection(edge_zone).length > 0.5 * f.geometry.length:
+            if along_edges(f.geometry, edges, edge_tree, DUPLICATE_M):
                 continue
             out.append(MapFeature("513.2", f.geometry, dict(f.tags), [RETAINING_FLAG]))
         else:
@@ -303,9 +348,11 @@ def detect_shelterbelts(
     narrow = tall & ~dilate(wide, 1)
     narrow = np.asarray(sieve(narrow.astype(np.uint8), 8, connectivity=8), dtype=bool) & narrow
     existing = [f.geometry for f in mapped or [] if f.symbol in {"405", "410", "410.1", "521"}]
-    existing_zone = unary_union(existing).buffer(DUPLICATE_M) if existing else None
+    existing_zone = _prepared(existing, DUPLICATE_M)
     out: list[MapFeature] = []
     t = rasters.transform
+    inv = ~t
+    rows, cols = narrow.shape
     for g, _ in shapes(narrow.astype(np.uint8), mask=narrow, connectivity=8, transform=t):
         poly = shape(g)
         rect = poly.minimum_rotated_rectangle
@@ -315,12 +362,21 @@ def detect_shelterbelts(
         width = poly.area / max(length, 1e-9)
         if length < p.min_length_m or width > p.max_width_m or length < p.min_elongation * width:
             continue
-        if existing_zone is not None and poly.intersection(existing_zone).area > 0.5 * poly.area:
+        if _mostly_inside(poly, existing_zone):
             continue
-        cells = rasterize([(poly, 1)], out_shape=narrow.shape, transform=t, fill=0) == 1
-        below, band = float(rasters.below[cells].sum()), float(rasters.band[cells].sum())
+        # Rasterize in the polygon's window (plus a 1-cell margin), not the whole grid.
+        minx, miny, maxx, maxy = poly.bounds
+        ca, ra = inv * (minx, maxy)
+        cb, rb = inv * (maxx, miny)
+        r0, c0 = max(0, math.floor(min(ra, rb)) - 1), max(0, math.floor(min(ca, cb)) - 1)
+        r1, c1 = min(rows, math.ceil(max(ra, rb)) + 1), min(cols, math.ceil(max(ca, cb)) + 1)
+        wt = t * Affine.translation(c0, r0)
+        cells = rasterize([(poly, 1)], out_shape=(r1 - r0, c1 - c0), transform=wt, fill=0) == 1
+        win = (slice(r0, r1), slice(c0, c1))
+        below = float(rasters.below[win][cells].sum())
+        band = float(rasters.band[win][cells].sum())
         share = below / (below + band) if below + band > 0 else 1.0
-        height = float(np.nanmean(rasters.chm[cells])) if cells.any() else 0.0
+        height = float(np.nanmean(rasters.chm[win][cells])) if cells.any() else 0.0
         tags = {
             "source": "lidar",
             "height_m": f"{height:.1f}",
@@ -333,7 +389,7 @@ def detect_shelterbelts(
                 MapFeature("405", smooth, {**tags, "kind": "shelterbelt"}, [SHELTERBELT_FLAG])
             )
         elif width <= p.hedge_line_max_width_m:
-            lines = trace(zhang_suen(cells), t)
+            lines = trace(zhang_suen(cells), wt)
             for line in lines:
                 line = line.simplify(SIMPLIFY_M)
                 if line.length >= MIN_LINE_M:

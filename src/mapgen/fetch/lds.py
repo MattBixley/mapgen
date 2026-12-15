@@ -19,11 +19,11 @@ from typing import Any
 
 import geopandas as gpd
 import requests
-from dotenv import load_dotenv
 
 from mapgen.area import NZTM, Area
-from mapgen.cache import Workspace, atomic_write_json, env_key, session
+from mapgen.cache import Workspace, atomic_write_json, fetch_pages, session
 from mapgen.fetch.osm import Sleep, request_with_retry
+from mapgen.settings import require_key
 
 log = logging.getLogger(__name__)
 
@@ -47,8 +47,7 @@ BUILDING_COLUMNS = (
 
 
 def _lds_key() -> str:
-    load_dotenv(Path.cwd() / ".env")
-    return env_key(KEY_VAR)
+    return require_key(KEY_VAR)
 
 
 def wfs_params(
@@ -75,10 +74,12 @@ def _get_features(
     http: requests.Session,
     sleep: Sleep,
 ) -> list[dict[str, Any]]:
+    """Every feature in the bbox, page by page. Paging follows numberMatched
+    when the server gives it, so a server page cap below PAGE_SIZE can't end
+    the loop early; without it, a short page is the last one."""
     url = WFS_URL.format(key=_lds_key())
-    features: list[dict[str, Any]] = []
-    start = 0
-    while True:
+
+    def page(start: int) -> tuple[list[dict[str, Any]], bool]:
         resp = request_with_retry(
             http,
             "GET",
@@ -88,15 +89,17 @@ def _get_features(
             sleep=sleep,
         )
         try:
-            page = resp.json()
+            data = resp.json()
         except ValueError:
             # WFS errors come back as XML with a 200; don't echo them (may hold the URL).
             raise RuntimeError(f"LDS WFS layer {layer_id}: response was not GeoJSON") from None
-        batch = page.get("features") or []
-        features.extend(batch)
-        if len(batch) < PAGE_SIZE:
-            return features
-        start += len(batch)
+        batch: list[dict[str, Any]] = data.get("features") or []
+        matched = data.get("numberMatched")
+        if isinstance(matched, int):  # WFS 2.0 may also say "unknown"
+            return batch, start + len(batch) < matched
+        return batch, len(batch) >= PAGE_SIZE
+
+    return fetch_pages(page, f"LDS WFS layer {layer_id}")
 
 
 def fetch_lds_layer(

@@ -232,3 +232,68 @@ def test_catalogue_down_stub_for_named_and_error_for_unnamed(tmp_path: Path) -> 
     assert meta["dataset"] == "NZ21_Dunedin" and meta["name"] == ""
     with pytest.raises(RuntimeError, match="OpenTopography catalogue"):
         lidar.resolve_dataset(area_from_dict(CAMPUS), None, http=down, sleep=_no_sleep)  # type: ignore[arg-type]
+
+
+def test_tiles_are_cached_per_dataset(tmp_path: Path) -> None:
+    """Two surveys share tile names (CL2_CE17_2021_...): a dataset change must
+    download the new survey's tiles, never reuse the other one's."""
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    (tmp_path / "1").mkdir()
+    (tmp_path / "2").mkdir()
+    a = fetch_lidar(
+        area_from_dict({**CAMPUS, "lidar": {"dataset": "NZ21_Dunedin"}}),
+        ws,
+        http=FakeSession(_files(tmp_path / "1", "NZ21_Dunedin")),  # type: ignore[arg-type]
+    )
+    files = _files(tmp_path / "2", "NZ21_OtagoCC")
+    files = {u: (b"OTHER" if u.endswith(".laz") else b) for u, b in files.items()}
+    http = FakeSession(files)
+    b = fetch_lidar(
+        area_from_dict({**CAMPUS, "lidar": {"dataset": "NZ21_OtagoCC"}}),
+        ws,
+        http=http,  # type: ignore[arg-type]
+    )
+    assert [t.name for t in a.tiles] == [t.name for t in b.tiles]
+    assert a.tiles[0].parent.name == "NZ21_Dunedin" and b.tiles[0].parent.name == "NZ21_OtagoCC"
+    assert b.tiles[0].read_bytes() == b"OTHER"
+    assert sum(u.endswith(".laz") for u in http.calls) == 2
+
+
+def test_flat_tiles_from_an_old_cache_are_migrated(tmp_path: Path) -> None:
+    name = "NZ21_Dunedin"
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    folder = ws.cache("lidar")
+    (folder / "a.laz").write_bytes(b"OLD-A")  # flat cache from this dataset
+    (folder / "stray.laz").write_bytes(b"?")  # nobody knows which survey
+    meta = {"dataset": name, "name": "x", "tiles": ["a.laz"]}
+    (folder / lidar.METADATA_FILE).write_text(json.dumps(meta))
+    http = FakeSession(_files(tmp_path, name))
+    got = fetch_lidar(area_from_dict({**CAMPUS, "lidar": {"dataset": name}}), ws, http=http)  # type: ignore[arg-type]
+    assert got.tiles[0].read_bytes() == b"OLD-A"  # moved, not downloaded again
+    assert not list(folder.glob("*.laz"))
+    assert [u for u in http.calls if u.endswith(".laz")] == [f"{lidar.BULK_URL}/{name}/b.laz"]
+
+
+def test_flat_tiles_of_another_dataset_are_not_reused(tmp_path: Path) -> None:
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    folder = ws.cache("lidar")
+    (folder / "a.laz").write_bytes(b"DUNEDIN")
+    meta = {"dataset": "NZ21_Dunedin", "name": "x", "tiles": ["a.laz"]}
+    (folder / lidar.METADATA_FILE).write_text(json.dumps(meta))
+    name = "NZ21_OtagoCC"
+    got = fetch_lidar(
+        area_from_dict({**CAMPUS, "lidar": {"dataset": name}}),
+        ws,
+        http=FakeSession(_files(tmp_path, name)),  # type: ignore[arg-type]
+    )
+    assert got.tiles[0].read_bytes() == b"A"
+
+
+def test_unnamed_dataset_rebuilds_offline_from_cache(tmp_path: Path) -> None:
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    area = area_from_dict(CAMPUS)  # no lidar.dataset: the catalogue picks one
+    first = fetch_lidar(area, ws, http=FakeSession(_files(tmp_path, "NZ21_Dunedin")))  # type: ignore[arg-type]
+    down = FakeSession({}, catalog_status=503)
+    again = fetch_lidar(area, ws, http=down, sleep=_no_sleep)  # type: ignore[arg-type]
+    assert again.dataset == first.dataset == "NZ21_Dunedin"
+    assert again.tiles == first.tiles

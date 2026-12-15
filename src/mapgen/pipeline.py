@@ -43,12 +43,12 @@ from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
-from mapgen.features.symbols import ground_m
-from mapgen.fetch.basemaps import TARGET_RES_M, fetch_aerial
+from mapgen.features.symbols import StageCodes, stage_codes
+from mapgen.fetch.basemaps import aerial_resolution, capped_resolution, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
 from mapgen.fetch.lds import fetch_lds
-from mapgen.fetch.lidar import METADATA_FILE, fetch_lidar
+from mapgen.fetch.lidar import METADATA_FILE, TILES_DIR, fetch_lidar
 from mapgen.fetch.osm import fetch_osm
 from mapgen.omap.georef import Georef, georef_for_area
 from mapgen.omap.surround import build_surround, frame_polygon
@@ -58,7 +58,7 @@ from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, 
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.generalise import scaled_cleanup
-from mapgen.terrain.landcover import derive_landcover
+from mapgen.terrain.landcover import derive_landcover, landcover_nir
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
 from mapgen.terrain.lidar_vege import DEFAULT_DENSITY, lidar_greens
@@ -125,6 +125,7 @@ class Sources:
     grid: LidarRasters | None = None  # lidar point grids (density, canopy, DEM, intensity)
     water: Bool2D | None = None  # water mask on the lidar grid
     water_tif: Path | None = None
+    nir: Path | None = None  # landcover/nir.tif fetched in this build (RGBNIR imagery)
     intensity: Path | None = None  # lidar intensity template
     roughness: Path | None = None  # lidar ground roughness template (rock hints)
     skipped: list[str] = field(default_factory=list)  # "<stage> skipped: <reason>", for report.md
@@ -189,6 +190,16 @@ EXPECTED_LANDCOVER_ERRORS: tuple[type[BaseException], ...] = (
 )
 
 
+# Failures that mean "no DEM this build": no survey covers the area (RuntimeError),
+# or the network or an S3 COG read failed. Lidar terrain doesn't need the DEM.
+EXPECTED_DEM_ERRORS: tuple[type[BaseException], ...] = (
+    RuntimeError,
+    OSError,
+    requests.RequestException,
+    RasterioError,
+)
+
+
 def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
     """Trees, vegetation, grass and paved candidates from lidar heights + imagery.
 
@@ -201,7 +212,19 @@ def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
         dsm = fetch_dem(area, ws, kind="dsm")
         if src.aerial is None:
             raise RuntimeError("no aerial imagery")
-        result = derive_landcover(area, ws, dem, dsm, src.aerial, src.lds, water=src.water_tif)
+        # NIR first, so the lidar water mask (which landcover reads) gets its NDVI test.
+        src.nir = landcover_nir(area, ws, dem, dsm)
+        _water(ws, src)
+        result = derive_landcover(
+            area,
+            ws,
+            dem,
+            dsm,
+            src.aerial,
+            src.lds,
+            use_nir=src.nir is not None,
+            water=src.water_tif,
+        )
     except Exception as err:  # the map builds without landcover; the report says why
         reason = f"landcover skipped: {type(err).__name__}: {err}"
         if isinstance(err, EXPECTED_LANDCOVER_ERRORS):
@@ -227,6 +250,11 @@ def uses_lidar(area: Area, lidar: bool) -> bool:
 # white; 0.15 and 0.4 give more slow run and walk than the 7-shade ini's 0.2 and 0.5,
 # 2.0 keeps fight below its 2.6; 0.2|0.5|1.3 made fight too heavy (2026-12-15).
 FOREST_GREENSHADES = "0.15|0.4|2.0"
+# Forest maps: pullauta form line mode 2 ("5m interval, with some dashed form
+# lines in between if needed", from pullauta's default ini). The half-interval
+# lines become *_intermed contours (dropped by the rules) and the selected
+# pieces go to formlines.dxf, which the ISOM rules draw as 103. Sprint maps keep 0.
+FOREST_FORMLINE = "2"
 
 
 def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -> Path:
@@ -244,6 +272,7 @@ def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -
     settings = {"contour_interval": f"{interval:g}", "indexcontours": f"{5 * interval:g}"}
     if area.map == "forest":
         settings["greenshades"] = FOREST_GREENSHADES
+        settings["formline"] = FOREST_FORMLINE
     for key, value in settings.items():
         text, n = re.subn(rf"^{key}\s*=.*$", f"{key}={value}", text, count=1, flags=re.M)
         if n == 0:
@@ -279,8 +308,8 @@ def fetch_all(
     """Download every source and run the terrain stage (lidar, or the DEM without it).
 
     Everything covers the printed frame plus buffer (mapgen.extent), so the
-    area needs its declination. ``refresh`` refetches every source (lidar tiles
-    already downloaded are kept: a tile never changes for its name).
+    area needs its declination. ``refresh`` refetches every source, lidar
+    tiles included.
     """
     g = georef if georef is not None else georef_for_area(area)
     darea = data_area(area, g)
@@ -308,8 +337,9 @@ def fetch_all(
         try:
             councils = [load_council(name) for name in area.councils]
             # council.gpkg is rebuilt from the cached layers; failed configs are skipped.
-            src.council, credits = fetch_councils(darea, ws, councils)
+            src.council, credits, skipped = fetch_councils(darea, ws, councils)
             src.credits += credits
+            src.skipped += skipped
         except Exception as err:  # council servers come and go; the map still builds
             reason = f"council data ({', '.join(area.councils)}) skipped: {err}"
             log.warning("%s", reason)
@@ -317,9 +347,10 @@ def fetch_all(
 
     log.info("fetch: LINZ aerial imagery")
     # Tiles are keyed by zoom/col/row and the tile matrices never change: keep them.
-    basemaps = {**base, "target_res": TARGET_RES_M}
+    target_res = aerial_resolution(area.scale)  # coarser for forest scales
+    basemaps = {**base, "target_res": target_res}
     ws.cache_for("basemaps", basemaps, refresh=refresh, keep=("tiles", "*.json"))
-    src.aerial = fetch_aerial(darea, ws)
+    src.aerial = fetch_aerial(darea, ws, target_res=target_res)
     src.credits.append("Buildings, imagery: Toitū Te Whenua LINZ (CC BY 4.0)")
 
     log.info("fetch: LINZ 1 m DEM + hillshade")
@@ -328,7 +359,7 @@ def fetch_all(
     ws.cache_for("landcover", base, refresh=refresh)
     try:
         dem: Path | None = fetch_dem(darea, ws)
-    except RuntimeError as err:
+    except EXPECTED_DEM_ERRORS as err:
         # Lidar terrain doesn't need the DEM: only its templates and landcover are lost.
         effect = "no hillshade or landcover" if lidar_terrain else "no contours or cliffs"
         log.warning("no 1 m elevation for %s (%s): map has %s", area.name, err, effect)
@@ -347,8 +378,10 @@ def fetch_all(
             "lidar",
             lidar_stamp,
             refresh=refresh,
-            keep=("*_TileIndex.zip", METADATA_FILE),
-            keep_on_refresh=("*.laz", "*.las"),
+            # Tiles live per dataset (lidar/tiles/<dataset>/), so they survive
+            # extent and dataset changes; --refresh refetches them. Flat *.laz
+            # from older caches are kept until fetch_lidar migrates them.
+            keep=("*_TileIndex.zip", METADATA_FILE, TILES_DIR, "*.laz"),
         )
         got = fetch_lidar(darea, ws)
         src.credits.insert(0, _lidar_credit(got.metadata))
@@ -372,6 +405,7 @@ def fetch_all(
         # No vegetation template: a bare DEM has no canopy returns.
     if dem is not None:  # after lidar, so landcover can use the lidar water mask
         _landcover(darea, ws, dem, src)
+    _water(ws, src)  # no-op if landcover made it; else without NDVI
     if lidar_terrain or dem is not None:
         src.terrain = read_terrain(outputs, darea, ws)
     return src
@@ -388,13 +422,42 @@ def _lidar_grid(points: Path, ws: Workspace, src: Sources) -> None:
         src.skipped.append(reason)
         return
     src.grid = grid
-    nir = ws.cache("landcover") / "nir.tif"  # from an earlier build's landcover, if any
-    ndvi = ndvi_on_grid(nir, grid.transform, grid.returns.shape) if nir.exists() else None
-    src.water = water_mask(grid, ndvi)
-    src.water_tif = write_water_mask(src.water, grid.transform, ws.cache("terrain") / "water.tif")
     src.intensity = write_intensity_template(grid, ws.cache("terrain") / "intensity.tif")
     src.roughness = write_roughness_template(grid, ws.cache("terrain") / "roughness.tif")
-    log.info("lidar grid: %.1f returns/m2, water %d cells", grid.density, int(src.water.sum()))
+    log.info("lidar grid: %.1f returns/m2", grid.density)
+
+
+def _water(ws: Workspace, src: Sources) -> None:
+    """The lidar water mask, once per build, after this build's NIR fetch.
+
+    It uses the NDVI test only with ``src.nir`` (fetched in this build), never a
+    nir.tif an earlier build left behind, so the first build, a ``--refresh``
+    and a plain rebuild of the same area all get the same water (review B3).
+    """
+    if src.grid is None or src.water is not None:
+        return
+    grid = src.grid
+    ndvi = ndvi_on_grid(src.nir, grid.transform, grid.returns.shape) if src.nir else None
+    src.water = water_mask(grid, ndvi)
+    src.water_tif = write_water_mask(src.water, grid.transform, ws.cache("terrain") / "water.tif")
+    log.info("lidar water mask: %d cells (NDVI: %s)", int(src.water.sum()), ndvi is not None)
+
+
+def _greens_and_belts(
+    features: list[MapFeature],
+    greens: list[MapFeature],
+    grid: LidarRasters | None,
+    *,
+    codes: StageCodes,
+    scale: int,
+) -> list[MapFeature]:
+    """Lidar shelterbelts, then the greens: add_greens cuts every 405 (a belt's
+    white fill too) where green lies, so a belt never hides a green (review B12)."""
+    if grid is not None:
+        belts = detect_shelterbelts(grid, features)
+        log.info("lidar shelterbelts and tall hedges: %d", len(belts))
+        features = features + belts
+    return add_greens(features, greens, codes=codes, **_scale_kw(add_greens, scale))
 
 
 def _explode(features: list[MapFeature]) -> list[MapFeature]:
@@ -416,12 +479,15 @@ def on_interval(df: gpd.GeoDataFrame, interval_m: float) -> gpd.GeoDataFrame:
     """Keep contours whose height is a whole multiple of the contour interval.
 
     With form lines off, pullauta still writes its half-interval lines to the
-    plain contour layer; they are dropped here. Rows without a height stay.
+    plain contour layer; they are dropped here. Rows without a height, and
+    form lines (which sit between contours by design), stay.
     """
     if "elevation" not in df.columns:
         return df
     ratio = df["elevation"] / interval_m
     off = (ratio - ratio.round()).abs() > 0.01
+    if "kind" in df.columns:
+        off &= df["kind"] != "formline"
     return df[~off.fillna(False).astype(bool)]
 
 
@@ -529,7 +595,7 @@ def write_report(
         lines += [f"- {k}: {n}" for k, n in write.skipped.most_common()]
     lines += ["", "## Field-check flags", ""]
     lines += [f"- {k}: {n}" for k, n in flags.most_common()]
-    min_gap = ground_m(MIN_PASSAGE_MM, area.scale)
+    min_gap = MIN_PASSAGE_MM * area.standard.m_per_mm(area.scale)
     lines += ["", f"## Narrow passages (< {min_gap:g} m): {len(passages)}", ""]
     lines += [
         f"- {p.width_m} m between {p.symbols[0]} and {p.symbols[1]} "
@@ -537,7 +603,7 @@ def write_report(
         for p in passages[:200]
     ]
     if compliance is not None:
-        lines += ["", "## Compliance (ISSprOM 2019-2 minimum sizes)", ""]
+        lines += ["", f"## Compliance ({area.standard.standard} minimum sizes)", ""]
         lines += compliance.markdown()
     lines += ["", "## Unmapped source features (no rule)", ""]
     lines += [f"- {k}: {n}" for k, n in rules.unmapped.most_common(50)]
@@ -569,8 +635,14 @@ def build(
     )
 
     scale = area.scale
+    # Paper sizes convert to ground at the standard's m per mm (review B8): the
+    # stages take that as a "scale" (15000 for ISOM at 1:10000 and 1:15000).
+    size_scale = round(1000 * area.standard.m_per_mm(scale))
+    codes = stage_codes(area.map)  # symbol groups of the map's standard (review B4)
     if area.private_land:
-        private = private_land(src.lds, src.osm, **_scale_kw(private_land, scale))
+        private = private_land(
+            src.lds, src.osm, extent=src.extent, **_scale_kw(private_land, size_scale)
+        )
         log.info("private land: %d olive (520) blocks", len(private))
         features += private
     landcover = src.landcover
@@ -578,11 +650,10 @@ def build(
     if src.grid is not None and area.vegetation_source == "lidar":
         # Lidar undergrowth density on a 1 m grid (Trier NDVD); pullauta's
         # undergrowth uses 18 m cells, too coarse for 1:4000.
-        nir = ws.cache("landcover") / "nir.tif"
         greens = lidar_greens(
             src.grid,
             landcover=src.landcover_tif,
-            nir=nir if nir.exists() else None,
+            nir=src.nir,
             water=src.water,
             params=replace(DEFAULT_DENSITY, ndvd_thresholds=area.standard.ndvd_thresholds),
             cleanup=scaled_cleanup(area.green_smoothing),
@@ -598,34 +669,39 @@ def build(
         log.info("pullauta vegetation: %d green areas -> %s", len(greens), shp_dir)
         # Lidar undergrowth density replaces the landcover shrub patches.
         landcover = [f for f in landcover if f.symbol != "408"]
-    features = merge_landcover(features, landcover, scale=scale, extent=src.extent)
-    features = add_greens(features, greens, **_scale_kw(add_greens, scale))
-    if src.grid is not None:
-        belts = detect_shelterbelts(src.grid, features)
-        log.info("lidar shelterbelts and tall hedges: %d", len(belts))
-        features += belts
-    features = cliffs_to_retaining_walls(features, **_scale_kw(cliffs_to_retaining_walls, scale))
+    features = merge_landcover(features, landcover, scale=size_scale, extent=src.extent)
+    features = _greens_and_belts(features, greens, src.grid, codes=codes, scale=size_scale)
+    features = cliffs_to_retaining_walls(
+        features, codes=codes, **_scale_kw(cliffs_to_retaining_walls, size_scale)
+    )
     if src.landcover_tif is not None and src.landcover_tif.with_name("ndsm.tif").exists():
         ndsm = src.landcover_tif.with_name("ndsm.tif")
         features += detect_barriers(
-            ndsm, src.landcover_tif, features, **_scale_kw(detect_barriers, scale)
+            ndsm,
+            src.landcover_tif,
+            features,
+            codes=codes,
+            **_scale_kw(detect_barriers, size_scale),
         )
     if src.grid is not None:
-        rock = steep_rock(src.grid, features)
+        rock = steep_rock(src.grid, features, codes=codes)
         log.info("lidar steep rock: %d features", len(rock))
         features += rock
-    features, passages = clean(features, frame, **_scale_kw(clean, scale))
+    features, passages = clean(features, frame, codes=codes, **_scale_kw(clean, size_scale))
     features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
     features, _gaps = fill_gaps(
-        features, frame, src.landcover_tif, scale=scale, pullauta_greens=bool(greens)
+        features, frame, src.landcover_tif, scale=size_scale, pullauta_greens=bool(greens)
     )
     if area.map == "forest":
         features = isom_lines(features)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
 
     extent = src.extent if src.extent is not None else data_area(area, georef).buffered_bbox
-    src.property = property_template(src.lds, extent, ws.cache("lds") / "property.tif")
+    property_res = capped_resolution(max(0.5, aerial_resolution(area.scale)), extent)
+    src.property = property_template(
+        src.lds, extent, ws.cache("lds") / "property.tif", property_res
+    )
     notes = access_notes(src.lds, frame)
     out = ws.output
     templates = [

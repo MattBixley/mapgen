@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Install help
+    url: https://github.com/MattBixley/mapgen/blob/main/docs/INSTALL.md
+    about: Installing mapgen, getting the LINZ keys, where files go.

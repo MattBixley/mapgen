@@ -254,9 +254,9 @@ def _add_mapgen_symbols(sset: SymbolSet) -> None:
 
 def symbols_dir_from_env() -> Path | None:
     """MAPGEN_OOM_SYMBOLS from the environment or ./.env."""
-    from dotenv import load_dotenv
+    from mapgen.settings import load_dev_env
 
-    load_dotenv(Path.cwd() / ".env")
+    load_dev_env()
     value = os.environ.get("MAPGEN_OOM_SYMBOLS")
     return Path(value) if value else None
 

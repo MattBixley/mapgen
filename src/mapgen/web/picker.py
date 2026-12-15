@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import logging
 import math
-import os
 import re
 import subprocess
 import sys
@@ -37,6 +36,7 @@ from mapgen.omap.surround import (
     frame_size_mm,
     usable_paper_um,
 )
+from mapgen.settings import get_key
 
 log = logging.getLogger(__name__)
 
@@ -290,7 +290,7 @@ def councils(folder: Path = Path("config/council")) -> list[str]:
 
 def _redact(text: str) -> str:
     """Remove the LINZ Basemaps key from text bound for a log or the page."""
-    key = os.environ.get("LINZ_BASEMAPS_KEY", "")
+    key = get_key("LINZ_BASEMAPS_KEY")
     return text.replace(key, "<key>") if key else text
 
 
@@ -313,7 +313,7 @@ class BuildJob:
             out = Path("output") / area
             out.mkdir(parents=True, exist_ok=True)
             self.log_path, self.area = out / "build.log", area
-            cmd = [sys.executable, "-c", "from mapgen.cli import app; app()", "-v", "build", area]
+            cmd = [sys.executable, "-m", "mapgen", "-v", "build", area]
             if not lidar:
                 cmd.append("--no-lidar")
             with self.log_path.open("wb") as fh:
@@ -430,7 +430,7 @@ class PickerHandler(BaseHTTPRequestHandler):
         return path
 
     def _tile(self, z: str, x: str, y: str) -> None:
-        key = os.environ.get("LINZ_BASEMAPS_KEY", "")
+        key = get_key("LINZ_BASEMAPS_KEY")
         if not key:
             self._json({"error": "LINZ_BASEMAPS_KEY not set"}, 404)
             return

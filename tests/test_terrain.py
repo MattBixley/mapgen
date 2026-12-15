@@ -99,6 +99,11 @@ def test_prepare_points_runs_and_caches(tmp_path: Path, monkeypatch: pytest.Monk
     assert again.report is None
     assert sum("las2las" in c[0] for c in fake.calls) == 1  # cached
 
+    # lasinfo is cached too, while points.laz is unchanged.
+    cached = prepare_points(tiles, AREA, ws, Path("las2las64"), Path("lasinfo64"))
+    assert cached.report == got.report
+    assert sum("lasinfo" in c[0] for c in fake.calls) == 1
+
     prepare_points(tiles, AREA, ws, Path("las2las64"), None, force=True)
     assert sum("las2las" in c[0] for c in fake.calls) == 2
 
@@ -148,6 +153,7 @@ def _fake_pullauta(contours: bool = True) -> Any:
             (temp / name).write_text("0\nEOF\n")
         (cwd / "pullautus.png").write_bytes(b"png")
         (cwd / "pullautus.pgw").write_text("0.42\n")
+        (temp / "xyz2.hmap").write_bytes(b"big")
         log.write_text("ok")
         return "ok"
 
@@ -169,6 +175,9 @@ def test_run_pullauta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert set(out.png) == {"vegetation", "pullautus"}
     assert set(out.pgw) == {"vegetation", "pullautus"}
     assert (out.workdir / "pullauta.ini").read_text() == "contour_interval=2.5\n"
+    assert out.workdir == ws.cache("terrain") / "pullauta"  # products copied back
+    assert fake.calls[0][1] != out.workdir  # pullauta ran in a scratch folder
+    assert not (out.workdir / "temp" / "xyz2.hmap").exists()  # intermediates left behind
     assert fake.calls[0][0] == ["pullauta", str(laz.resolve())]
 
     run_pullauta(laz, ws, Path("pullauta"), ini)

@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to mapgen are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). mapgen stays on 0.x until the club pilot is done.
+
+Add a line under `## [Unreleased]` in every pull request that changes what users see.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-15
+
+First public pre-release, installable from GitHub with one line on Windows, macOS and Linux.
+
+### Added
+
+- **Install and setup.** One-line install scripts (`install.ps1`, `install.sh`) that install uv and the release wheel. `mapgen setup` downloads karttapullautin v2.16.1 from its official GitHub release, checks its SHA-256 and asks for the LINZ keys. `mapgen keys set|show|path` stores keys in `config.toml` in your user config folder. `mapgen --version` and `python -m mapgen`.
+- **Credits.** `CREDITS.md` names the programs mapgen runs (karttapullautin, LAStools, LASzip, OpenOrienteering Mapper) with their repositories and licences, the Python libraries, the data sources and the published methods mapgen follows. `mapgen setup` and `mapgen doctor` print each tool's source repository and licence.
+- **Sprint maps** (ISSprOM 2019-2, 1:4000/1:3000) and **forest maps** (ISOM 2017-2, 1:10000/1:15000) written as OpenOrienteering Mapper `.omap` files, with a map frame cut to paper size, title and credits, and hidden background templates (aerial, hillshade, slope, landcover, lidar intensity, pullauta's render).
+- **Area picker** (`mapgen pick`): a local web page to draw the map area on aerial or OSM imagery, choose map type, scale and paper, and start a build.
+- **Data sources:** OpenStreetMap, LINZ building outlines, LINZ Basemaps aerial imagery, LINZ 1 m DEM (terrain for areas without lidar), lidar point clouds from OpenTopography, LINZ Topo50 layers (water, tracks, fences, power lines, mining) and `mapgen topo50` to export them as shapefiles.
+- **Council open data** for 16 councils and the University of Otago, chosen automatically from the map area: bollards, gates, steps, walls, bridges, street trees and more.
+- **Lidar terrain:** contours, cliffs and knolls via karttapullautin; vegetation density greens (Trier NDVD) calibrated on a field-checked forest map; water; steep rock and ground roughness hints; walls, fences, hedges, retaining walls and shelterbelts above 2.5 m; trees and paved areas.
+- **Cleanup for sprint and forest rules:** minimum sizes, white gaps filled, duplicate Topo50/OSM/council lines dropped, narrow passages and field-check flags listed in `report.md`.
+- **Calibration** (`mapgen calibrate`): score a built map against a field-checked club map (accuracy, kappa) and write a markdown and JSON report.
+- **Mapping aids:** LINZ mapping aids, steepness template, Crown land access notes.
+- **Cache** with per-folder manifests and atomic writes; `--refresh` to refetch.
+- CI on Windows, macOS and Linux; release workflow building the wheel and sdist with SHA256SUMS.
+
+### Changed
+
+- The version now comes from the git tag (hatch-vcs).
+- LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
+
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MattBixley/mapgen/releases/tag/v0.2.0

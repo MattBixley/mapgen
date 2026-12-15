@@ -1,17 +1,28 @@
-"""ISSprOM symbol groups shared by the feature stages, and paper-to-ground units.
+"""Symbol groups shared by the feature stages, and paper-to-ground units.
 
 Every set that decides how one stage treats another stage's output lives
-here, so clean, merge and gap fill agree on what is uncrossable, what may
-grow over unknown ground and what blocks green vegetation.
+here, so clean, merge, barriers, rock and gap fill agree on what is
+uncrossable, what may grow over unknown ground and what blocks green
+vegetation.
+
+The stages emit ISSprOM codes (513.1, 513.2, 410.1, 501.5 ...) on every map,
+but the forest rules emit ISOM 2017-2 codes (502-507, 509, 513, 410.4, 709 ...).
+``StageCodes`` holds each group per standard: the forest groups add the ISOM
+equivalents of the sprint codes, and differ where a code means something else
+in ISOM (410 is passable "fight" there, 411 impassable). Pick them with
+``stage_codes(area.map)``.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 DEFAULT_SCALE = 4000
 
 # Sources whose lines are derived from lidar: "terrain" (pullauta cliffs and
-# the 513.2 retaining walls converted from them) and "lidar" (barriers.py).
-LIDAR_SOURCES = frozenset({"terrain", "lidar"})
+# the 513.2 retaining walls converted from them), "lidar" (barriers.py) and
+# "lidar-rock" (rock.py steep rock faces).
+LIDAR_SOURCES = frozenset({"terrain", "lidar", "lidar-rock"})
 
 WATER = frozenset({"301", "302", "303"})
 
@@ -29,9 +40,79 @@ ABSORBERS = frozenset({"520", "401", "402", "403", "404", "405", "406", "408", "
 # green stays under private land in the draft so the field check can choose.
 GREEN_BLOCKERS = frozenset({"521", "522", "301", "302", "714", "210", "213", "214", "307", "308"})
 
-# Street and rail centrelines the rules produce (ISSprOM 2019-2 line footprints).
-# barriers.py should use this set for its road clearance (features.md #12).
+# Street and rail centrelines the rules produce (ISSprOM 2019-2 line footprints),
+# where parked cars and kerbs look like walls to the lidar barrier detector
+# (review features.md #12: 501.10 is an area and 501.20 does not exist).
+# Footpaths (501.6/501.7) are left out on purpose: real walls and fences run along them.
 ROAD_LINES = frozenset({"501.8", "501.9", "501.16", "501.17", "501.18", "501.19", "509.1", "509.2"})
+
+# Mapped walls, fences and hedges: a lidar barrier or small cliff along one is a duplicate.
+MAPPED_BARRIERS = frozenset({"513.1", "513.2", "515", "516", "518", "410.1"})
+
+# Mapped man-made edges that lidar also sees as cliffs (clean.drop_duplicate_cliffs).
+EDGE_SYMBOLS = frozenset({"521", "515", "513.1", "513.2", "518", "516", "522", "532.6"})
+
+# Existing cliffs, walls and banks a lidar rock face may duplicate (terrain/rock.py).
+ROCK_EDGES = frozenset({"201", "202", "513.1", "513.2", "515", "104"})
+
+# Kept inside 520 (IOF sprint best practice): every building (521), railways,
+# water (301/302), prominent trees (417), contours (101/102), impassable
+# cliffs (201) and the map surround. Green vegetation is kept too, so the
+# draft shows both and the field check decides which stays. Everything else
+# there is left out, including knolls, depressions and passable rock (202).
+GREENS = frozenset({"406", "408", "410"})
+KEEP_IN_NO_ENTRY = (
+    frozenset(
+        {"520", "521", "509.1", "509.2", "301", "302", "417", "101", "102", "201", "601", "900"}
+    )
+    | GREENS
+)
+
+
+@dataclass(frozen=True)
+class StageCodes:
+    """The symbol groups above, for one mapping standard."""
+
+    uncrossable: frozenset[str]
+    green_blockers: frozenset[str]
+    road_lines: frozenset[str]
+    mapped_barriers: frozenset[str]
+    edges: frozenset[str]
+    rock_edges: frozenset[str]
+    keep_in_no_entry: frozenset[str]
+
+
+SPRINT_CODES = StageCodes(
+    uncrossable=UNCROSSABLE,
+    green_blockers=GREEN_BLOCKERS,
+    road_lines=ROAD_LINES,
+    mapped_barriers=MAPPED_BARRIERS,
+    edges=EDGE_SYMBOLS,
+    rock_edges=ROCK_EDGES,
+    keep_in_no_entry=KEEP_IN_NO_ENTRY,
+)
+
+# ISOM 2017-2: the stage codes stay (the writer aliases them), plus what the
+# forest rules emit: 502/503/504 roads, 509 railway, 513 wall, 410.4 hedge,
+# 532 stairway, 709 out-of-bounds (for ISSprOM 714), 103 form lines.
+# Uncrossable: 410 is "fight" (passable) in ISOM, 411 impassable vegetation,
+# and a 410.1 stage hedge becomes 410.4 "fight, minimum width".
+FOREST_CODES = StageCodes(
+    uncrossable=(UNCROSSABLE - {"410", "410.1"}) | {"411", "709"},
+    green_blockers=GREEN_BLOCKERS | {"709"},
+    road_lines=ROAD_LINES | {"502", "503", "504", "509"},
+    mapped_barriers=MAPPED_BARRIERS | {"513", "410.4"},
+    edges=EDGE_SYMBOLS | {"513", "532"},
+    rock_edges=ROCK_EDGES | {"513"},
+    keep_in_no_entry=KEEP_IN_NO_ENTRY | {"509", "103"},
+)
+
+STAGE_CODES: dict[str, StageCodes] = {"sprint": SPRINT_CODES, "forest": FOREST_CODES}
+
+
+def stage_codes(map_type: str) -> StageCodes:
+    """The symbol groups for an area's map type (Area.map)."""
+    return STAGE_CODES[map_type]
 
 
 def ground_m(paper_mm: float, scale: int = DEFAULT_SCALE) -> float:
