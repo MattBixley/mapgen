@@ -79,7 +79,7 @@ scale: 4000                # sprint 4000/3000, forest 15000/10000
 paper: A3                  # A4, A3, A2
 contour_interval_m: 2.5
 council: [dcc, uoo]        # one or more configs in config/council/
-private_land: true         # private residential sections as 520 (olive)
+private_land: true         # private residential sections as 520 (default: on for sprint, off for forest)
 vegetation: auto           # auto, pullauta or lidar
 lidar:
   source: opentopography

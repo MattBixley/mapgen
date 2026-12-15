@@ -96,3 +96,25 @@ def test_no_property_layer(tmp_path: Path) -> None:
         path, layer="buildings"
     )
     assert private_land(path, None) == []
+
+
+def test_multi_part_titles_are_judged_per_part(tmp_path: Path) -> None:
+    """B6: a title with a house-lot part in the map and a big part far away."""
+    from shapely.geometry import MultiPolygon
+
+    far_farm = box(1e6, 1e6, 1e6 + 1000, 1e6 + 1000)  # 100 ha, far outside the map
+    title = MultiPolygon([box(0, 0, 20, 30), far_farm])
+    lds = _lds(tmp_path, [("NZ Unit of Property", "Freehold", title)])
+    feats = private_land(lds, None, extent=(-50.0, -50.0, 100.0, 100.0))
+    assert len(feats) == 1 and feats[0].geometry.equals(box(0, 0, 20, 30))
+    # Without an extent, the far part is a separate (too big) parcel; the lot stays.
+    assert [f.geometry.area for f in private_land(lds, None)] == [600.0]
+
+
+def test_private_land_defaults_off_on_forest_maps() -> None:
+    from mapgen.area import area_from_dict
+
+    base = {"name": "a", "bbox": [0, 0, 1, 1]}
+    assert area_from_dict(base).private_land
+    assert not area_from_dict({**base, "map": "forest"}).private_land
+    assert area_from_dict({**base, "map": "forest", "private_land": True}).private_land

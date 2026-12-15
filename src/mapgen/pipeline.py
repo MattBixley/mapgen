@@ -606,7 +606,9 @@ def build(
     scale = area.scale
     codes = stage_codes(area.map)  # symbol groups of the map's standard (review B4)
     if area.private_land:
-        private = private_land(src.lds, src.osm, **_scale_kw(private_land, scale))
+        private = private_land(
+            src.lds, src.osm, extent=src.extent, **_scale_kw(private_land, scale)
+        )
         log.info("private land: %d olive (520) blocks", len(private))
         features += private
     landcover = src.landcover

@@ -212,7 +212,9 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         title=str(data.get("title", "")),
         contour_interval_m=float(contour),
         council=_council(data.get("council")),
-        private_land=bool(data.get("private_land", True)),
+        # Off by default on forest maps: no OSM residential mask out there, so
+        # title type and size alone would decide (review B6).
+        private_land=bool(data.get("private_land", map_type != "forest")),
         frame_mm=_frame_mm(data.get("frame_mm")),
         vegetation=str(data.get("vegetation", "auto")),
         lidar=LidarSpec(
