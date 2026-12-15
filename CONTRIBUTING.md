@@ -10,11 +10,12 @@ You need [uv](https://docs.astral.sh/uv/) and git. Python 3.14 is fetched by uv 
 git clone https://github.com/MattBixley/mapgen && cd mapgen
 uv sync
 uv run pre-commit install
+uv tool install --editable . --python 3.14 && mapgen --version   # `mapgen` from any folder, running this checkout
 uv run mapgen setup --non-interactive   # downloads karttapullautin into your user data folder
 uv run mapgen keys set lds              # and basemaps; or put them in .env in the checkout
 ```
 
-Run commands with `uv run mapgen ...` from the checkout. Keys are read from environment variables, then `config.toml` (`mapgen keys path`), then `.env` in the current folder. Never commit `.env` or a key.
+Run commands as `mapgen ...`, or as `uv run mapgen ...` from the checkout if you skip the `uv tool install` line. Code changes take effect at once; re-run that line after dependencies change, or to refresh the number `mapgen --version` prints. It replaces a release install of mapgen. Keys are read from environment variables, then `config.toml` (`mapgen keys path`), then `.env` in the current folder. Never commit `.env` or a key.
 
 ## Checks
 
@@ -48,8 +49,16 @@ See `docs/research/linz_vector_layers.md` section 6.
 ## Releasing (maintainers)
 
 1. Move the `Unreleased` notes in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` heading and update the links at the bottom.
-2. `git commit -am "chore: release X.Y.Z"`, then `git tag vX.Y.Z && git push origin main vX.Y.Z`.
-3. The release workflow builds the wheel and sdist, smoke-installs them on three OSes and publishes the GitHub Release with the install scripts. Versions `0.x` and tags with `-rc`/`-beta`/`-alpha` are marked pre-release.
+2. `git commit -am "chore: release X.Y.Z"`, then `git tag vX.Y.Z`. Do not push yet.
+3. Install the tagged checkout as your own `mapgen` command and check the version:
+
+   ```sh
+   cd ~/Code/map_app && uv tool install --editable . --python 3.14 && mapgen --version
+   ```
+
+   Use the path of your own checkout. It must print `mapgen X.Y.Z`. A `.dev` version means the tag is not on the current commit or there are uncommitted changes: fix that and re-tag before pushing.
+4. `git push origin main vX.Y.Z`.
+5. The release workflow builds the wheel and sdist, repeats the checkout install, smoke-installs the wheel on three OSes and publishes the GitHub Release with the install scripts. Versions `0.x` and tags with `-rc`/`-beta`/`-alpha` are marked pre-release.
 
 ## Licence
 

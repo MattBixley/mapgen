@@ -6,6 +6,14 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+### Added
+
+- Usage notes for running `mapgen` from a git checkout with `uv tool install --editable . --python 3.14`. The release checklist and the release workflow now check that this install reports the released version.
+
+### Fixed
+
+- Re-running `uv tool install --editable .` after a new commit or tag now updates `mapgen --version`; before, uv reused the cached build and its old version.
+
 ## [0.2.0] - 2026-12-15
 
 First public pre-release, installable from GitHub with one line on Windows, macOS and Linux.

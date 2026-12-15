@@ -67,6 +67,23 @@ You also need:
 
 ## How to use
 
+The commands below are written as `mapgen ...`, which works once mapgen is installed (see Install). **Running from a git checkout instead?** Either put `uv run` in front of every command:
+
+```bash
+uv run mapgen -v build <name>
+uv run mapgen calibrate <name> --reference club-map.ocd
+```
+
+or install it once as a command that follows your checkout (change the path to where you cloned it):
+
+```bash
+cd ~/Code/map_app && uv tool install --editable . --python 3.14 && mapgen --version
+```
+
+`mapgen` then works from any folder and picks up code changes at once. Re-run the line after pulling a new release or new dependencies; until you do, `mapgen --version` shows the version from the last install. It replaces a release install of mapgen, and re-running the install line from [Install](#install) switches back.
+
+Builds read `areas/` and write `output/` and `data/cache/` in the folder you run them from, so run them from the checkout folder.
+
 ### 1. Choose the map area
 
 ```bash
@@ -158,7 +175,8 @@ Council open data is configured in `config/council/<name>.yaml`:
 git clone https://github.com/MattBixley/mapgen && cd mapgen
 uv sync
 uv run pre-commit install
-uv run mapgen doctor     # in a checkout, prefix every command with `uv run`
+uv tool install --editable . --python 3.14 && mapgen --version   # or prefix every command with `uv run`
+mapgen doctor
 uv run pytest
 uv run ruff check . && uv run mypy
 ```

@@ -97,4 +97,12 @@ With git installed you can install any branch or tag directly:
 uv tool install --force --python 3.14 git+https://github.com/MattBixley/mapgen@main
 ```
 
+To run mapgen from a git checkout, so it follows your local code, use the path of your checkout:
+
+```sh
+cd ~/Code/map_app && uv tool install --editable . --python 3.14 && mapgen --version
+```
+
+Re-run it after pulling a new release or new dependencies. Both commands replace the release install; re-run the install line in section 1 to go back.
+
 To work on mapgen itself, see [CONTRIBUTING.md](../CONTRIBUTING.md).
