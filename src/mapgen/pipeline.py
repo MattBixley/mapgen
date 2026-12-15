@@ -21,7 +21,7 @@ import re
 import shutil
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -57,10 +57,11 @@ from mapgen.omap.writer import Template, WriteReport, write_omap
 from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, detect_shelterbelts
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
+from mapgen.terrain.generalise import scaled_cleanup
 from mapgen.terrain.landcover import derive_landcover
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
-from mapgen.terrain.lidar_vege import lidar_greens
+from mapgen.terrain.lidar_vege import DEFAULT_DENSITY, lidar_greens
 from mapgen.terrain.pullauta import run_pullauta
 from mapgen.terrain.pullauta_vege import (
     greens_from_shapefiles,
@@ -581,6 +582,8 @@ def build(
             landcover=src.landcover_tif,
             nir=nir if nir.exists() else None,
             water=src.water,
+            params=replace(DEFAULT_DENSITY, ndvd_thresholds=area.standard.ndvd_thresholds),
+            cleanup=scaled_cleanup(area.green_smoothing),
         )
         log.info("lidar density vegetation: %d green areas", len(greens))
         landcover = [f for f in landcover if f.symbol != "408"]
