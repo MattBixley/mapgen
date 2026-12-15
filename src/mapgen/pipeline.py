@@ -48,7 +48,7 @@ from mapgen.fetch.basemaps import TARGET_RES_M, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
 from mapgen.fetch.lds import fetch_lds
-from mapgen.fetch.lidar import METADATA_FILE, fetch_lidar
+from mapgen.fetch.lidar import METADATA_FILE, TILES_DIR, fetch_lidar
 from mapgen.fetch.osm import fetch_osm
 from mapgen.omap.georef import Georef, georef_for_area
 from mapgen.omap.surround import build_surround, frame_polygon
@@ -289,8 +289,8 @@ def fetch_all(
     """Download every source and run the terrain stage (lidar, or the DEM without it).
 
     Everything covers the printed frame plus buffer (mapgen.extent), so the
-    area needs its declination. ``refresh`` refetches every source (lidar tiles
-    already downloaded are kept: a tile never changes for its name).
+    area needs its declination. ``refresh`` refetches every source, lidar
+    tiles included.
     """
     g = georef if georef is not None else georef_for_area(area)
     darea = data_area(area, g)
@@ -358,8 +358,10 @@ def fetch_all(
             "lidar",
             lidar_stamp,
             refresh=refresh,
-            keep=("*_TileIndex.zip", METADATA_FILE),
-            keep_on_refresh=("*.laz", "*.las"),
+            # Tiles live per dataset (lidar/tiles/<dataset>/), so they survive
+            # extent and dataset changes; --refresh refetches them. Flat *.laz
+            # from older caches are kept until fetch_lidar migrates them.
+            keep=("*_TileIndex.zip", METADATA_FILE, TILES_DIR, "*.laz"),
         )
         got = fetch_lidar(darea, ws)
         src.credits.insert(0, _lidar_credit(got.metadata))

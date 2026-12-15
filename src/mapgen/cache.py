@@ -1,6 +1,6 @@
 """On-disk cache layout and a safe HTTP download helper.
 
-Layout:  <root>/<area name>/<kind>/...   e.g. data/cache/otago-campus/lidar/x.laz
+Layout:  <root>/<area name>/<kind>/...   e.g. data/cache/otago-campus/lidar/tiles/<dataset>/x.laz
 Outputs: <output root>/<area name>/      e.g. output/otago-campus/map.omap
 """
 

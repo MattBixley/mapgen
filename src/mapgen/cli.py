@@ -13,7 +13,7 @@ from mapgen.tools import locate_all
 
 AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
 REFRESH_HELP = (
-    "Refetch every source, ignoring the cache (lidar tiles already downloaded are kept). "
+    "Refetch every source, ignoring the cache (lidar tiles included). "
     "Caches are also refetched by themselves when the area's extent or settings change."
 )
 
