@@ -473,3 +473,19 @@ def test_report_names_the_maps_standard(tmp_path: Path) -> None:
     text = path.read_text()
     assert "## Compliance (ISOM 2017-2 minimum sizes)" in text and "ISSprOM" not in text
     assert "## Narrow passages (< 6 m)" in text and "0.4 mm" not in text
+
+
+def test_shelterbelts_never_hide_greens(monkeypatch: pytest.MonkeyPatch) -> None:
+    """B12: belts (405, white) are found before the greens, so add_greens cuts them."""
+    import mapgen.pipeline as pl
+    from mapgen.features.model import MapFeature
+    from mapgen.features.symbols import FOREST_CODES
+
+    belt = MapFeature("405", box(0, 0, 100, 10), {"kind": "shelterbelt"}, ["belt"])
+    monkeypatch.setattr(pl, "detect_shelterbelts", lambda grid, mapped: [belt])
+    green = MapFeature("406", box(0, 0, 50, 10), {"source": "lidar"}, [])
+    grid: Any = object()
+    out = pl._greens_and_belts([], [green], grid, codes=FOREST_CODES, scale=15000)
+    kept = next(f for f in out if f.symbol == "405")
+    assert kept.geometry.equals(box(50, 0, 100, 10)) and kept.flags == ["belt"]
+    assert any(f.symbol == "406" for f in out)

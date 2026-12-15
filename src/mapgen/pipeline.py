@@ -43,7 +43,7 @@ from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.private import private_land
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
-from mapgen.features.symbols import stage_codes
+from mapgen.features.symbols import StageCodes, stage_codes
 from mapgen.fetch.basemaps import TARGET_RES_M, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
 from mapgen.fetch.elevation import fetch_dem
@@ -429,6 +429,23 @@ def _water(ws: Workspace, src: Sources) -> None:
     log.info("lidar water mask: %d cells (NDVI: %s)", int(src.water.sum()), ndvi is not None)
 
 
+def _greens_and_belts(
+    features: list[MapFeature],
+    greens: list[MapFeature],
+    grid: LidarRasters | None,
+    *,
+    codes: StageCodes,
+    scale: int,
+) -> list[MapFeature]:
+    """Lidar shelterbelts, then the greens: add_greens cuts every 405 (a belt's
+    white fill too) where green lies, so a belt never hides a green (review B12)."""
+    if grid is not None:
+        belts = detect_shelterbelts(grid, features)
+        log.info("lidar shelterbelts and tall hedges: %d", len(belts))
+        features = features + belts
+    return add_greens(features, greens, codes=codes, **_scale_kw(add_greens, scale))
+
+
 def _explode(features: list[MapFeature]) -> list[MapFeature]:
     """Split multi-part geometries so every feature has one simple geometry."""
     out = []
@@ -639,11 +656,7 @@ def build(
         # Lidar undergrowth density replaces the landcover shrub patches.
         landcover = [f for f in landcover if f.symbol != "408"]
     features = merge_landcover(features, landcover, scale=size_scale, extent=src.extent)
-    features = add_greens(features, greens, codes=codes, **_scale_kw(add_greens, size_scale))
-    if src.grid is not None:
-        belts = detect_shelterbelts(src.grid, features)
-        log.info("lidar shelterbelts and tall hedges: %d", len(belts))
-        features += belts
+    features = _greens_and_belts(features, greens, src.grid, codes=codes, scale=size_scale)
     features = cliffs_to_retaining_walls(
         features, codes=codes, **_scale_kw(cliffs_to_retaining_walls, size_scale)
     )
