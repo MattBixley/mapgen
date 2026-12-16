@@ -13,6 +13,7 @@ from shapely.geometry import LineString
 
 from mapgen.area import area_from_dict
 from mapgen.cache import Workspace
+from mapgen.resources import CONFIG_DIR
 from mapgen.terrain import dxf, lastools, pullauta
 from mapgen.terrain.dxf import cluster_cliffs, read_contours, read_knolls, read_terrain
 from mapgen.terrain.lastools import ToolError, parse_lasinfo, prepare_points
@@ -202,7 +203,7 @@ def test_run_pullauta_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_sprint_ini_has_required_keys() -> None:
-    ini = Path(__file__).parents[1] / "config" / "pullauta-sprint.ini"
+    ini = CONFIG_DIR / "pullauta-sprint.ini"
     keys = dict(
         line.split("=", 1)
         for line in ini.read_text(encoding="utf-8").splitlines()

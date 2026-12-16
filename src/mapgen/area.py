@@ -10,11 +10,12 @@ from typing import Any
 import yaml
 from pyproj import Transformer
 
+from mapgen.resources import RULES_DIR
+
 NZTM = "EPSG:2193"
 WGS84 = "EPSG:4326"
 
 BBox = tuple[float, float, float, float]  # minx, miny, maxx, maxy
-RULES_DIR = Path("rules")
 
 
 @dataclass(frozen=True)

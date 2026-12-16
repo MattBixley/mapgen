@@ -20,6 +20,12 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
+      - name: The wheel holds every rules and config file
+        run: |
+          uv build --wheel
+          git ls-files src/mapgen/resources | sed 's|^src/||' | sort > want.txt
+          unzip -Z1 dist/*.whl 'mapgen/resources/*' | sort > have.txt
+          diff want.txt have.txt
 
   test:
     name: test (${{ matrix.os }})

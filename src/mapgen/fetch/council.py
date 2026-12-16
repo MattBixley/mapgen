@@ -32,10 +32,10 @@ from shapely.ops import linemerge
 from mapgen.area import NZTM, Area
 from mapgen.cache import Workspace, atomic_write_json, fetch_pages, session
 from mapgen.fetch.osm import Sleep, _run_overpass, request_with_retry
+from mapgen.resources import COUNCIL_DIR
 
 log = logging.getLogger(__name__)
 
-COUNCIL_DIR = Path("config/council")
 PAGE_SIZE = 1000
 MAX_PAGES = 200  # 200k features: far more than any area needs; stops a runaway loop
 MAX_LINE_WIDTH_M = 6.0  # as_lines: polygons wider than this keep their outline

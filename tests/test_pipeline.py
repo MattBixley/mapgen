@@ -13,6 +13,7 @@ from shapely.geometry import LineString, box
 
 from mapgen.features.rules import rules_from_list
 from mapgen.pipeline import Sources, classify_sources, on_interval
+from mapgen.resources import RULES_DIR
 
 
 def test_on_interval_drops_half_interval_contours() -> None:
@@ -403,7 +404,7 @@ def test_forest_maps_get_form_lines(tmp_path: Path) -> None:
         crs="EPSG:2193",
     ).to_file(terrain, layer="contour")
     feats, _ = classify_sources(
-        Sources(terrain=terrain), load_rules(Path("rules/isom2017.yaml")), 5.0
+        Sources(terrain=terrain), load_rules(RULES_DIR / "isom2017.yaml"), 5.0
     )
     assert sorted(f.symbol for f in feats) == ["101", "103"]
 

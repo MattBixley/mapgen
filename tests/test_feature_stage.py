@@ -14,9 +14,10 @@ from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.rules import load_rules
 from mapgen.omap.symbols import find_symbol_set, load_symbol_set
+from mapgen.resources import RULES_DIR
 from mapgen.terrain.barriers import cliffs_to_retaining_walls
 
-RULES = Path("rules/issprom2019.yaml")
+RULES = RULES_DIR / "issprom2019.yaml"
 # The default OpenOrienteering Mapper install, as WSL sees it.
 OOM_SETS = Path("/mnt/c/Program Files (x86)/OpenOrienteering Mapper 0.9.6/symbol sets")
 

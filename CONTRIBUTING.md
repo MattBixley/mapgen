@@ -41,7 +41,7 @@ CI runs on Ubuntu, Windows and macOS. Windows and macOS are not yet required to 
 ## Adding a council
 
 1. Find the council's open data (ArcGIS REST or WFS) and check its licence allows reuse with attribution.
-2. Write `config/council/<code>.yaml` with `districts:` (the LINZ territorial authority names it covers), its layers and a `classes:` mapping to symbols. Copy an existing config such as `dcc.yaml`.
+2. Write `src/mapgen/resources/config/council/<code>.yaml` with `districts:` (the LINZ territorial authority names it covers), its layers and a `classes:` mapping to symbols. Copy an existing config such as `dcc.yaml`.
 3. Add the council to the list in the README and a test case if the mapping is unusual.
 
 See `docs/research/linz_vector_layers.md` section 6.

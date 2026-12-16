@@ -12,7 +12,6 @@ from mapgen.cache import Workspace
 from mapgen.features.rules import classify, load_rules
 from mapgen.fetch.council import (
     CLASSES,
-    COUNCIL_DIR,
     Council,
     CouncilLayer,
     centreline,
@@ -22,6 +21,7 @@ from mapgen.fetch.council import (
     fetch_councils,
     load_council,
 )
+from mapgen.resources import COUNCIL_DIR, RULES_DIR
 from mapgen.web.picker import council_at, councils
 
 AREA = area_from_dict({"name": "t", "bbox": [0, 0, 100, 100], "buffer_m": 10})
@@ -116,7 +116,7 @@ def _classified(layer: CouncilLayer, rows: list[dict[str, Any]], tmp_path: Path)
     http = _Http([{"features": feats}])
     out = fetch_council(AREA, ws, Council("x", "c", (layer,)), http=http, sleep=lambda s: None)  # type: ignore[arg-type]
     df = gpd.read_file(out, layer=f"x_{layer.name}")
-    rules = load_rules(Path("rules/issprom2019.yaml"))
+    rules = load_rules(RULES_DIR / "issprom2019.yaml")
     pairs = [
         (r, g)
         for r, g in zip(df.drop(columns="geometry").to_dict("records"), df.geometry, strict=True)
@@ -189,7 +189,7 @@ def test_wfs_layer_query(tmp_path: Path) -> None:
 
 # ---------------------------------------------------------------- new options
 
-RULES = Path("rules/issprom2019.yaml")
+RULES = RULES_DIR / "issprom2019.yaml"
 LINE: dict[str, Any] = {"type": "LineString", "coordinates": [[0.0, 0.0], [10.0, 0.0]]}
 SQUARE: dict[str, Any] = {
     "type": "Polygon",

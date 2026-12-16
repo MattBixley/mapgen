@@ -8,8 +8,13 @@ import pytest
 from typer.testing import CliRunner
 
 from mapgen import __version__
+from mapgen.area import STANDARDS
 from mapgen.cli import app
+from mapgen.fetch.topo50 import load_topo50_layers
+from mapgen.pipeline import DEFAULT_PULLAUTA_INI, load_lds_layers
+from mapgen.resources import RULES_DIR
 from mapgen.tools import TOOLS, ToolSpec, locate, locate_all
+from mapgen.web.picker import councils
 
 runner = CliRunner()
 
@@ -149,20 +154,39 @@ def pick_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_pick_stops_in_a_folder_that_cannot_build(pick_folder: Path) -> None:
+def test_pick_stops_in_a_folder_that_cannot_build(
+    pick_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("mapgen.cli.checkout_dir", lambda: None)  # a developer's own .env
     result = runner.invoke(app, ["pick", "--no-browser"])
     assert result.exit_code == 1
     assert "map area picker" not in result.output
-    for text in (str(pick_folder), "rules/", "config/", "MAPGEN_OOM_SYMBOLS", "las2las"):
+    for text in (str(pick_folder), "MAPGEN_OOM_SYMBOLS", "las2las"):
         assert text in result.output
-    assert f'cd "{Path(__file__).resolve().parents[1]}"' in result.output
+    assert "mapgen doctor" in result.output
+
+
+def test_pick_points_to_the_checkout_with_the_settings(
+    pick_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout = pick_folder / "checkout"
+    monkeypatch.setattr("mapgen.cli.checkout_dir", lambda: checkout)
+    result = runner.invoke(app, ["pick", "--no-browser"])
+    assert result.exit_code == 1 and f'cd "{checkout}"' in result.output
+
+
+def test_shipped_files_are_found_from_any_folder(pick_folder: Path) -> None:
+    for std in STANDARDS.values():
+        assert (RULES_DIR / std.rules_file).is_file()
+    assert load_lds_layers() and load_topo50_layers() and DEFAULT_PULLAUTA_INI.is_file()
+    assert "dcc" in councils()
+    assert "2 rule sets" in runner.invoke(app, ["doctor"]).output
 
 
 def test_pick_only_warns_about_lidar_tools(
     pick_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for name in ("rules", "config", "symbols"):
-        (pick_folder / name).mkdir()
+    (pick_folder / "symbols").mkdir()
     monkeypatch.setenv("MAPGEN_OOM_SYMBOLS", str(pick_folder / "symbols"))
     result = runner.invoke(app, ["pick", "--no-browser"])
     assert result.exit_code == 0
@@ -171,8 +195,7 @@ def test_pick_only_warns_about_lidar_tools(
 
 
 def test_pick_explains_a_port_in_use(pick_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("rules", "config", "symbols"):
-        (pick_folder / name).mkdir()
+    (pick_folder / "symbols").mkdir()
     monkeypatch.setenv("MAPGEN_OOM_SYMBOLS", str(pick_folder / "symbols"))
 
     def busy(port: int) -> None:
