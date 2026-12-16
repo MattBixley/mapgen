@@ -10,6 +10,10 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 - Forest maps: greens now come from karttapullautin, tuned on two field-checked club maps, instead of lidar density (`vegetation: lidar` in the area file restores the old greens). More rock faces are found, and only drops over about 7 m are drawn as impassable (201). Rebuild forest maps made before 0.2.0 to get form lines (103). Sprint maps are unchanged.
 
+### Fixed
+
+- Cliff tags point downhill. Their direction was random before, so about half the impassable cliffs (201) were upside down, on sprint maps too.
+
 ## [0.2.2] - 2026-12-16
 
 ### Changed

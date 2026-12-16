@@ -116,7 +116,8 @@ rules:
   - {source: terrain, layer: contour, when: {kind: [intermediate, index_intermediate]}, symbol: null}
   - {source: terrain, layer: contour, symbol: null}
   # Cliffs: 3 m is noise control only. Compliance turns cliffs shorter than the
-  # ISOM minimum (0.6 mm = 9 m) into the minimum-size points 201.1 / 202.1.
+  # ISOM minimum (0.6 mm = 9 m) into the minimum-size points 201.1 / 202.1
+  # (202.1 has no tags; the tagged 202.2 / 202.3 are not used).
   # On the Kuriheka and Waikaia club maps large_steep (a drop over about 7 m)
   # is impassable (15 of 17), large is mostly passable (19 of 30).
   - source: terrain

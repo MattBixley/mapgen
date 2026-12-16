@@ -27,6 +27,7 @@ from typing import Any
 
 import geopandas as gpd
 import pyogrio
+import rasterio
 import requests
 import yaml
 from rasterio.errors import RasterioError
@@ -55,6 +56,7 @@ from mapgen.omap.surround import build_surround, frame_polygon
 from mapgen.omap.symbols import load_symbol_set, symbol_set_for
 from mapgen.omap.writer import Template, WriteReport, write_omap
 from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, detect_shelterbelts
+from mapgen.terrain.cliff_side import orient_cliffs
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.generalise import scaled_cleanup
@@ -108,6 +110,7 @@ class Sources:
     osm: Path | None = None
     lds: Path | None = None
     terrain: Path | None = None
+    dem: Path | None = None  # LINZ 1 m DEM
     aerial: Path | None = None
     hillshade: Path | None = None
     steepness: Path | None = None
@@ -376,6 +379,7 @@ def fetch_all(
         src.skipped.append(f"LINZ 1 m DEM skipped: {err}")
         dem = None
     if dem is not None:
+        src.dem = dem
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
         src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
         src.relief = local_relief(dem, ws.cache("terrain") / "local-relief.tif")
@@ -468,6 +472,17 @@ def _greens_and_belts(
         log.info("lidar shelterbelts and tall hedges: %d", len(belts))
         features = features + belts
     return add_greens(features, greens, codes=codes, **_scale_kw(add_greens, scale))
+
+
+def _cliffs_downhill(features: list[MapFeature], src: Sources) -> list[MapFeature]:
+    """Cliff tags to the low side, from the lidar ground model or else the LINZ DEM."""
+    if src.grid is not None:
+        return orient_cliffs(features, src.grid.dem, src.grid.fine_transform)
+    if src.dem is not None and src.dem.exists():
+        with rasterio.open(src.dem) as dem:
+            heights = dem.read(1, masked=True).astype("float32").filled(math.nan)
+            return orient_cliffs(features, heights, dem.transform)
+    return features
 
 
 def _explode(features: list[MapFeature]) -> list[MapFeature]:
@@ -698,6 +713,7 @@ def build(
         log.info("lidar steep rock: %d features", len(rock))
         features += rock
     features, passages = clean(features, frame, codes=codes, **_scale_kw(clean, size_scale))
+    features = _cliffs_downhill(features, src)  # before short cliffs become points
     features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
     features, _gaps = fill_gaps(
