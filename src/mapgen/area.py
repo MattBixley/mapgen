@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -115,6 +116,9 @@ class Area:
     private_land: bool = True  # private residential lots as 520 (urban sprint)
     # Point-mode paper frame (w, h) in mm, centred on the bbox; None = fit the bbox.
     frame_mm: tuple[float, float] | None = None
+    # Drawn rectangle (w, h) in ground metres, magnetic north up, centred on the
+    # bbox. It is mapped exactly as drawn: paper size never cuts it.
+    frame_m: tuple[float, float] | None = None
     # Green source: "pullauta", "lidar" or "auto" (the map type's default).
     vegetation: str = "auto"
     title: str = ""
@@ -125,6 +129,8 @@ class Area:
             raise ValueError(f"area {self.name}: bbox must be minx<maxx, miny<maxy")
         if self.crs != NZTM:
             raise ValueError(f"area {self.name}: only {NZTM} is supported, got {self.crs}")
+        if self.frame_m is not None and self.frame_mm is not None:
+            raise ValueError(f"area {self.name}: set frame_m or frame_mm, not both")
         self._check_standard()
 
     def _check_standard(self) -> None:
@@ -230,7 +236,8 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         # Off by default on forest maps: no OSM residential mask out there, so
         # title type and size alone would decide (review B6).
         private_land=bool(data.get("private_land", map_type != "forest")),
-        frame_mm=_frame_mm(data.get("frame_mm")),
+        frame_mm=_frame_size(data.get("frame_mm"), "frame_mm", "mm"),
+        frame_m=_frame_size(data.get("frame_m"), "frame_m", "metres"),
         vegetation=str(data.get("vegetation", "auto")),
         lidar=LidarSpec(
             source=str(lidar.get("source", "opentopography")),
@@ -252,14 +259,14 @@ def load_area(name_or_path: str, areas_dir: Path = Path("areas")) -> Area:
     return area_from_dict(data)
 
 
-def _frame_mm(value: Any) -> tuple[float, float] | None:
+def _frame_size(value: Any, key: str, unit: str) -> tuple[float, float] | None:
     if value is None:
         return None
     if not isinstance(value, list | tuple) or len(value) != 2:
-        raise ValueError(f"frame_mm must be [width, height] in mm, got {value!r}")
+        raise ValueError(f"{key} must be [width, height] in {unit}, got {value!r}")
     w, h = float(value[0]), float(value[1])
-    if w <= 0 or h <= 0:
-        raise ValueError(f"frame_mm must be positive, got {value!r}")
+    if not (0 < w < math.inf and 0 < h < math.inf):
+        raise ValueError(f"{key} must be positive, got {value!r}")
     return (w, h)
 
 

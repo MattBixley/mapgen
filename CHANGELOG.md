@@ -8,10 +8,13 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ### Changed
 
+- `mapgen pick`: the rectangle you draw is the rectangle that gets mapped. It is turned to magnetic north as you draw it, and the build no longer adds corners around it or cuts it to a paper size. Area files store it as `frame_m`. Areas saved earlier build as before; redraw them to get the new behaviour.
+- `mapgen pick` checks for the symbol sets, `rules/` and `config/` before it starts. If any is missing it stops and names the folder, instead of failing when you press Build map. Missing lidar tools give a warning.
 - Forest maps: greens now come from karttapullautin, tuned on two field-checked club maps, instead of lidar density (`vegetation: lidar` in the area file restores the old greens). More rock faces are found, and only drops over about 7 m are drawn as impassable (201). Rebuild forest maps made before 0.2.0 to get form lines (103). Sprint maps are unchanged.
 
 ### Fixed
 
+- `mapgen pick` opens on the LINZ aerial photos, with the switch to OpenStreetMap always visible. If the photos can't load, the page says why and shows OpenStreetMap. The browser no longer keeps an old copy of the page after an update, a failed build shows its error, and a port still held by another picker gives a clear message.
 - Builds wait longer (about 7 minutes) for the OpenStreetMap servers before giving up.
 - Roads, driveways, car parks and tree shade are no longer drawn as water (301). Near-infrared imagery now counts as water only where it is strongly negative, sunlit and the lidar returns are sparse, and only lidar-classified water spreads into gaps in the survey. Rebuild maps that have false water.
 - Cliff tags point downhill. Their direction was random before, so about half the impassable cliffs (201) were upside down, on sprint maps too.

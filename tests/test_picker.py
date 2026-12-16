@@ -108,7 +108,7 @@ def test_server_endpoints(server: str, tmp_path: Path) -> None:
     code, data = _call(server + "/api/areas")
     assert [a["name"] for a in data["areas"]] == ["a"] and "dcc" in data["councils"]
     assert _call(server + "/api/declination", {"lat": -45, "lon": 170})[1] == {"declination": 26.4}
-    code, fitted = _call(server + "/api/fit", {**DRAWN, "paper": "A3"})
+    code, fitted = _call(server + "/api/fit", DRAWN)
     assert code == 200 and len(fitted["ring"]) == 4 and "Draw rectangle" in page
     code, frame = _call(server + "/api/frame", CAMPUS)
     assert code == 200 and len(frame["ring"]) == 4
@@ -122,6 +122,31 @@ def test_server_endpoints(server: str, tmp_path: Path) -> None:
     assert _call(server + "/api/frame", {"lat": 1})[0] == 400
     assert _call(server + "/nope")[0] == 404 and _call(server + "/api/nope", {})[0] == 404
     assert _call(server + "/api/build")[1] == {"state": "idle"}
+
+
+def test_page_is_never_cached_and_missing_key_is_named(
+    server: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with urllib.request.urlopen(server + "/") as resp:
+        assert resp.headers["Cache-Control"] == "no-store"
+    monkeypatch.setattr(picker, "get_key", lambda var: "")
+    with pytest.raises(urllib.error.HTTPError) as info:
+        urllib.request.urlopen(server + "/tiles/aerial/6/62/40")
+    assert info.value.code == 404 and info.value.headers["X-Mapgen-No-Key"] == "1"
+    assert "mapgen keys set basemaps" in info.value.read().decode()
+
+
+def test_error_text_is_the_last_error() -> None:
+    log = [
+        "INFO x",
+        "╭─ Traceback ─╮",
+        "│ code │",
+        "╰────╯",
+        "RuntimeError: servers down; ",
+        "try again",
+    ]
+    assert picker._error_text(log) == "RuntimeError: servers down; try again"
+    assert picker._error_text(["killed"]) == ""
 
 
 def test_build_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -142,36 +167,58 @@ def test_build_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     job.proc.wait(timeout=120)
     status = job.status()
     assert status["state"] == "failed" and status["area"] == "nowhere"
+    assert "bbox" in status["error"]
 
 
 SAVE: dict[str, Any] = {"name": "ab", "bbox": [0, 0, 1, 1], "declination": 1}
-DRAWN = {"south": -45.870, "west": 170.505, "north": -45.863, "east": 170.520, "declination": 26.41}
+DRAWN: dict[str, Any] = {
+    "corners": [[-45.870, 170.505], [-45.863, 170.520]],
+    "declination": 26.41,
+}
 
 
-def test_fit_drawn_rectangle_matches_build() -> None:
-    f = fit_for({**DRAWN, "scale": 4000, "paper": "A3"})
-    w, h = f["size_m"]
-    assert 1100 < w < 1250 and 700 < h < 850  # ~0.015 deg lon x 0.007 deg lat at 45.9 S
-    area = area_from_dict({"name": "x", "bbox": f["bbox"], "declination_deg": 26.41})
-    built = frame_polygon(area, georef_for_area(area))
-    shown = Polygon([picker._TO_NZTM.transform(lon, lat) for lat, lon in f["ring"]])
-    assert built.symmetric_difference(shown).area < 0.002 * built.area
-    # A rotated ~1.2 x 0.8 km box needs more than A3 at 1:4000; A2 fits. Only
-    # sprint scales are offered, so A4 has none; a forest map fits it at 1:10000.
-    assert f["fits"] is False and f["needed_scale"] > 4000
-    assert f["scale_for_paper"]["A2"] == 4000 and f["scale_for_paper"]["A4"] is None
-    forest = fit_for({**DRAWN, "map": "forest", "scale": 10000, "paper": "A4"})
-    assert forest["fits"] is True and forest["scale_for_paper"]["A4"] == 10000
+def _nztm(points: list[list[float]]) -> Polygon:
+    return Polygon([picker._TO_NZTM.transform(lon, lat) for lat, lon in points])
 
 
-def test_fit_small_area_fits_and_bad_input() -> None:
-    small = {**DRAWN, "north": -45.8685, "east": 170.508}
-    f = fit_for({**small, "scale": 4000, "paper": "A4"})
-    assert f["fits"] is True and f["scale_for_paper"]["A4"] == 3000
+@pytest.mark.parametrize(
+    ("map_type", "scale"), [("sprint", 3000), ("sprint", 4000), ("forest", 15000)]
+)
+def test_drawn_rectangle_is_the_mapped_rectangle(map_type: str, scale: int) -> None:
+    # A 3 x 2 km rectangle turned to magnetic north: far bigger than A3 at 1:4000.
+    req = {"lat": -45.8665, "lon": 170.5135, "declination": 26.41}
+    e, n = picker._TO_NZTM.transform(req["lon"], req["lat"])
+    probe = area_from_dict({"name": "p", "bbox": [e - 1, n - 1, e + 1, n + 1], "scale": 4000})
+    g = georef_for_area(probe, declination_deg=26.41)
+    um = [[-375_000, 250_000], [-375_000, -250_000], [375_000, -250_000], [375_000, 250_000]]
+    drawn = picker._lonlat([(float(x), float(y)) for x, y in g.to_ground_array(um)])
+
+    body = {"map": map_type, "scale": scale, "declination": 26.41}
+    for a, b in ((0, 2), (2, 0), (1, 3)):  # any two opposite corners, in any order
+        f = fit_for({**body, "corners": [drawn[a], drawn[b]]})
+        assert f["frame_m"] == [3000, 2000]
+        text = area_yaml({**body, "name": "big", "bbox": f["bbox"], "frame_m": f["frame_m"]})
+        assert "paper" not in yaml.safe_load(text)
+        area = area_from_dict(yaml.safe_load(text))
+        built = frame_polygon(area, georef_for_area(area))
+        assert built.symmetric_difference(_nztm(drawn)).area < 0.001 * built.area
+        assert built.hausdorff_distance(_nztm(drawn)) < 1.5  # metres
+        assert built.hausdorff_distance(_nztm(f["ring"])) < 0.1
+
+
+def test_fit_bad_input() -> None:
     with pytest.raises(ValueError, match="rectangle"):
-        fit_for({**DRAWN, "north": DRAWN["south"]})
-    with pytest.raises(ValueError, match="paper"):
-        fit_for({**DRAWN, "paper": "B5"})
+        fit_for({**DRAWN, "corners": [DRAWN["corners"][0]] * 2})
+    with pytest.raises(ValueError, match="corners"):
+        fit_for({**DRAWN, "corners": DRAWN["corners"][:1]})
+
+
+def test_existing_areas_show_what_is_mapped(tmp_path: Path) -> None:
+    f = fit_for(DRAWN)
+    text = area_yaml({**SAVE, "bbox": f["bbox"], "frame_m": f["frame_m"], "declination": 26.41})
+    (tmp_path / "ab.yaml").write_text(text, encoding="utf-8")
+    ring = picker.existing_areas(tmp_path)[0]["ring"]
+    assert _nztm(ring).hausdorff_distance(_nztm(f["ring"])) < 0.1
 
 
 def test_server_rejects_cross_site_requests(server: str) -> None:
@@ -213,7 +260,7 @@ def test_tile_error_hides_key(
     sent: list[tuple[int, bytes]] = []
     handler = PickerHandler.__new__(PickerHandler)
     handler.http = Boom()  # type: ignore[assignment]
-    handler._send = lambda code, body, ctype="application/json": sent.append((code, body))  # type: ignore[method-assign]
+    monkeypatch.setattr(handler, "_send", lambda code, body, *args: sent.append((code, body)))
     handler._tile("15", "1", "2")
     assert sent[0][0] == 502 and secret.encode() not in sent[0][1]
     assert secret not in caplog.text

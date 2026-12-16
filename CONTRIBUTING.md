@@ -10,7 +10,7 @@ You need [uv](https://docs.astral.sh/uv/) and git. Python 3.14 is fetched by uv 
 git clone https://github.com/MattBixley/mapgen && cd mapgen
 uv sync
 uv run pre-commit install
-uv tool install --editable . --python 3.14 && mapgen --version   # `mapgen` from any folder, running this checkout
+uv tool install --editable . --python 3.14 && mapgen --version   # `mapgen` runs this checkout; use it from this folder
 uv run mapgen setup --non-interactive   # downloads karttapullautin into your user data folder
 uv run mapgen keys set lds              # and basemaps; or put them in .env in the checkout
 ```

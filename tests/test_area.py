@@ -5,6 +5,17 @@ import pytest
 from mapgen.area import area_from_dict
 
 
+def test_frame_m_parsed_and_validated() -> None:
+    base = {"name": "x", "bbox": [0, 0, 10, 10]}
+    assert area_from_dict({**base, "frame_m": [3000, 2000]}).frame_m == (3000.0, 2000.0)
+    assert area_from_dict(base).frame_m is None
+    for bad in ([200, -1], [200], [200, float("nan")]):
+        with pytest.raises(ValueError, match="frame_m must"):
+            area_from_dict({**base, "frame_m": bad})
+    with pytest.raises(ValueError, match="not both"):
+        area_from_dict({**base, "frame_m": [1, 1], "frame_mm": [1, 1]})
+
+
 def test_frame_mm_parsed_and_validated() -> None:
     base = {"name": "x", "bbox": [0, 0, 100, 100]}
     assert area_from_dict({**base, "frame_mm": [200, 150]}).frame_mm == (200.0, 150.0)

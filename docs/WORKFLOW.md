@@ -43,12 +43,15 @@ The picker's "Map type" menu sets it, along with the scales and contour interval
 A local web page (http://127.0.0.1:8765/) with OSM and LINZ aerial imagery.
 
 1. **Draw area** (default): press "Draw rectangle" and drag over the area to
-   map (blue). Drag the corner squares to resize it, the dot to move it. The
-   orange frame is what will be printed: the paper-aligned box around your
-   area, magnetic north up. If the area is bigger than the paper at that
-   scale, the sidebar says so and lists the scale that fits on A4, A3 or A2.
+   map. The box is turned to magnetic north, like the map, and the build maps
+   exactly what is inside it. Drag the corner squares to resize it, the dot to
+   move it. Paper size plays no part: choose the section to print when you set
+   courses. The area file keeps the size as `frame_m` (ground metres), so
+   changing the scale does not change the area.
    **Paper frame at a point**: click to place a full paper frame instead;
    shrink it with the frame width/height boxes.
+   Older area files have only a `bbox`: they still build as before (a larger
+   box around the bbox, cut to the paper). Redraw the area to change that.
 2. Magnetic declination is looked up (WMM2025, British Geological Survey) for
    the frame centre; type a value to override it.
 3. Lidar: the OpenTopography datasets that overlap are listed, newest first.
@@ -64,8 +67,9 @@ Existing areas show as dashed blue boxes.
 ## 3. Build the base map: `mapgen build <name>`
 
 Downloads are cached in `data/cache/<name>/`, so rebuilds take minutes.
-Everything is fetched for the whole printed frame (turned to magnetic north)
-plus `buffer_m`, so the frame corners get real data. Each cache folder records
+Everything is fetched for the whole map frame (turned to magnetic north) plus
+`buffer_m`, so its corners and edges get real data. LAStools crops the lidar to
+the same box (`las2las -keep_xy`), and the finished map is cut to the frame. Each cache folder records
 the extent and settings it was made for (`manifest.json`) and is refetched when
 they change, for example after the area is redrawn. `mapgen build --refresh`
 refetches everything, lidar tiles included. Lidar tiles are cached per dataset
@@ -84,7 +88,7 @@ could not be used (no DSM, a council server down) are listed at the top of
 | Compliance | ISSprOM 2019-2 minimum sizes and line lengths; narrow passages (< 1.6 m) reported |
 | Barriers | lidar nDSM ridges 0.5-2.5 m high and thin (walls, fences, hedges; not along roads, paved areas or mapped barriers); small lidar cliffs near buildings become retaining walls (513.2); all flagged |
 | Gap fill | every part of the frame gets an area symbol (Terje-style full coverage): slivers < 50 m² join the neighbour with the longest shared edge; larger gaps take their landcover class (flagged) |
-| Write | `output/<name>/<name>.omap` (1:4000, georeferenced, magnetic north), frame fitted to the paper, title and credits |
+| Write | `output/<name>/<name>.omap` (1:4000, georeferenced, magnetic north), frame around the drawn rectangle, title and credits |
 
 Output: `output/<name>/<name>.omap` and `report.md` (counts, field-check
 flags, compliance, access notes, printing).

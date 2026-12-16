@@ -43,10 +43,7 @@
   .areas a { display: inline-block; margin: 2px 6px 2px 0; color: var(--accent); cursor: pointer; }
   .handle { background: #fff; border: 2px solid var(--area); border-radius: 2px; }
   .handle.move { border-radius: 50%; background: var(--area); }
-  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
-  .legend span::before { content: ""; display: inline-block; width: 14px; height: 0; margin-right: 4px;
-                         vertical-align: middle; border-top: 2px solid var(--area); }
-  .legend span.frame::before { border-top-color: var(--accent); }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -61,12 +58,11 @@
     <button id="draw">Draw rectangle</button>
     <button id="clear" class="secondary" disabled>Clear</button>
   </div>
-  <div class="legend"><span>your area</span><span class="frame">printed map frame (magnetic north up)</span></div>
 
   <h2>Map</h2>
   <label>Map type <select id="maptype"><option value="sprint">Sprint (ISSprOM 2019-2)</option><option value="forest">Forest (ISOM 2017-2)</option></select></label>
   <label>Scale <select id="scale"></select></label>
-  <label>Paper <select id="paper"><option>A3</option><option>A4</option><option>A2</option></select></label>
+  <label class="point-only">Paper <select id="paper"><option>A3</option><option>A4</option><option>A2</option></select></label>
   <label class="point-only">Orientation <select id="landscape"><option value="1">Landscape</option><option value="0">Portrait</option></select></label>
   <label class="point-only">Frame width mm <input id="width_mm" type="number" min="20" step="5" placeholder="full paper"></label>
   <label class="point-only">Frame height mm <input id="height_mm" type="number" min="20" step="5" placeholder="full paper"></label>
@@ -103,13 +99,25 @@ const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   { maxZoom: 19, attribution: "© OpenStreetMap contributors" });
 const aerial = L.tileLayer("/tiles/aerial/{z}/{x}/{y}",
   { maxZoom: 21, maxNativeZoom: 20, attribution: "LINZ Basemaps (CC BY 4.0)" });
-osm.addTo(map);
-L.control.layers({ "OpenStreetMap": osm, "LINZ aerial": aerial }).addTo(map);
+aerial.addTo(map);
+L.control.layers({ "LINZ aerial": aerial, "OpenStreetMap": osm }, null, { collapsed: false }).addTo(map);
+// Without aerial tiles (no key, key refused, LINZ unreachable): say why and show OSM.
+aerial.on("tileerror", async (e) => {
+  if (!map.hasLayer(aerial)) return;
+  const res = await fetch(e.tile.src).catch(() => null);
+  if (res && (res.ok || res.status === 404 && !res.headers.get("X-Mapgen-No-Key"))) return;  // one lost or missing tile
+  if (!map.hasLayer(aerial)) return;
+  const why = res ? (await res.json().catch(() => ({}))).error || res.statusText : "the picker is not running";
+  aerial.remove(); osm.addTo(map);
+  msg(`No LINZ aerial photos (${why}): showing OpenStreetMap.`, "err");
+});
 L.control.scale({ imperial: false }).addTo(map);
 
 let mode = "draw";
-let current = null;          // {bbox, note, centre: [lat, lon]} for saving
-let frameLayer = null;       // orange: printed frame
+let current = null;          // {bbox, frame_m or frame_mm, note, centre: [lat, lon]} for saving
+let frameLayer = null;       // orange: paper frame (point mode)
+let box = null;              // the drawn rectangle: {c, w, h, a}, see boxAxes
+let fitCount = 0;            // only the newest fit() may fill the page
 let rect = null, handles = [], armed = false, start = null;
 let declFor = null, lidarFor = null, saved = null;
 let lidarBusy = 0;           // lookups in flight; Save waits for them
@@ -157,12 +165,13 @@ async function api(path, body) {
 
 function setMode(m) {
   mode = m;
+  setArmed(false);
   $("mode-draw").classList.toggle("on", m === "draw");
   $("mode-point").classList.toggle("on", m === "point");
   $("draw-tools").hidden = m !== "draw";
   document.querySelectorAll(".point-only").forEach((el) => { el.hidden = m !== "point"; });
   $("hint").textContent = m === "draw"
-    ? "Press “Draw rectangle”, then drag on the map. Drag the corner squares to resize, the dot to move."
+    ? "Press “Draw rectangle”, then drag on the map. The box is turned to magnetic north: what is inside it is what gets mapped. Drag the corner squares to resize, the dot to move."
     : "Click the map to place a full paper frame. Click again to move it.";
   clearAll();
 }
@@ -171,7 +180,7 @@ function clearAll() {
   if (rect) rect.remove();
   handles.forEach((h) => h.remove());
   if (frameLayer) frameLayer.remove();
-  rect = null; handles = []; frameLayer = null; current = null;
+  rect = null; box = null; handles = []; frameLayer = null; current = null; fitCount += 1;
   $("stats").innerHTML = "<dt>Area</dt><dd>–</dd>";
   updateSave(); $("clear").disabled = true;
 }
@@ -197,37 +206,71 @@ function handleIcon(cls) {
   return L.divIcon({ className: "handle " + cls, iconSize: cls === "move" ? [14, 14] : [12, 12] });
 }
 
+// The box is a rectangle turned to magnetic north, the way the map is drawn, so
+// the box is the map. Kept in Web Mercator metres (true angles): centre c,
+// width w, height h, and angle a = declination in radians, clockwise from north.
+const CRS = L.CRS.EPSG3857;
+
+function boxAxes(a) {
+  return { right: L.point(Math.cos(a), -Math.sin(a)), up: L.point(Math.sin(a), Math.cos(a)) };
+}
+
+function boxCorners(b) {  // bottom left, top left, top right, bottom right
+  const { right, up } = boxAxes(b.a);
+  return [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([i, j]) =>
+    CRS.unproject(b.c.add(right.multiplyBy(i * b.w / 2)).add(up.multiplyBy(j * b.h / 2))));
+}
+
+// The box with two opposite corners at p and q.
+function boxFrom(p, q, a) {
+  const P = CRS.project(p), Q = CRS.project(q), d = Q.subtract(P), { right, up } = boxAxes(a);
+  return { c: P.add(Q).divideBy(2), a,
+           w: Math.abs(d.x * right.x + d.y * right.y), h: Math.abs(d.x * up.x + d.y * up.y) };
+}
+
+// The first drag: as wide and high as the drag on screen, then turned about its
+// middle. (Corner to corner, a drag along the turned sides would give a sliver.)
+function boxSwept(p, q, a) {
+  const P = CRS.project(p), Q = CRS.project(q);
+  return { c: P.add(Q).divideBy(2), a, w: Math.abs(Q.x - P.x), h: Math.abs(Q.y - P.y) };
+}
+
+function declAngle() { return declValue() * Math.PI / 180; }
+
+function setBox(b) { box = b; rect.setLatLngs(boxCorners(b)); }
+
 function placeHandles() {
   handles.forEach((h) => h.remove());
-  const b = rect.getBounds();
-  const corners = [b.getSouthWest(), b.getNorthWest(), b.getNorthEast(), b.getSouthEast()];
+  const corners = boxCorners(box);
   handles = corners.map((ll, i) => {
     const m = L.marker(ll, { draggable: true, icon: handleIcon("corner") }).addTo(map);
-    m.on("drag", (e) => {
-      const opposite = corners[(i + 2) % 4];
-      rect.setBounds(L.latLngBounds(e.target.getLatLng(), opposite));
-    });
+    m.on("drag", (e) => setBox(boxFrom(corners[(i + 2) % 4], e.target.getLatLng(), box.a)));
     m.on("dragend", () => { placeHandles(); fit(); });
     return m;
   });
-  const mover = L.marker(b.getCenter(), { draggable: true, icon: handleIcon("move") }).addTo(map);
-  let from = null;
-  mover.on("dragstart", () => { from = rect.getBounds(); });
-  mover.on("drag", (e) => {
-    const c = from.getCenter(), to = e.target.getLatLng();
-    const dLat = to.lat - c.lat, dLng = to.lng - c.lng;
-    rect.setBounds([[from.getSouth() + dLat, from.getWest() + dLng], [from.getNorth() + dLat, from.getEast() + dLng]]);
-  });
+  const mover = L.marker(CRS.unproject(box.c), { draggable: true, icon: handleIcon("move") }).addTo(map);
+  mover.on("drag", (e) => setBox({ ...box, c: CRS.project(e.target.getLatLng()) }));
   mover.on("dragend", () => { placeHandles(); fit(); });
   handles.push(mover);
 }
 
-$("draw").onclick = () => {
-  armed = !armed;
-  $("draw").classList.toggle("armed", armed);
-  $("draw").textContent = armed ? "Drag on the map…" : "Draw rectangle";
-  $("map").classList.toggle("drawing", armed);
-  if (armed) map.dragging.disable(); else map.dragging.enable();
+function setArmed(on) {
+  armed = on;
+  $("draw").classList.toggle("armed", on);
+  $("draw").textContent = on ? "Drag on the map…" : "Draw rectangle";
+  $("map").classList.toggle("drawing", on);
+  if (on) map.dragging.disable(); else map.dragging.enable();
+}
+$("draw").onclick = async () => {
+  if (armed) { setArmed(false); return; }
+  $("draw").disabled = true;
+  try {  // the box is drawn at the declination's angle, so that comes first
+    const c = map.getCenter().wrap();
+    await ensureDeclination(c.lat, c.lng);
+    declValue();
+    msg("");
+    if (mode === "draw") setArmed(true);
+  } catch (e) { msg(e.message, "err"); } finally { $("draw").disabled = false; }
 };
 $("clear").onclick = clearAll;
 
@@ -235,21 +278,17 @@ map.on("mousedown", (e) => {
   if (mode !== "draw" || !armed) return;
   clearAll();
   start = e.latlng;
-  rect = L.rectangle([start, start], { color: "#1d4ed8", weight: 2, fillOpacity: 0.08 }).addTo(map);
+  rect = L.polygon([start, start], { color: "#1d4ed8", weight: 2, fillOpacity: 0.08 }).addTo(map);
 });
 map.on("mousemove", (e) => {
-  if (start && rect) rect.setBounds(L.latLngBounds(start, e.latlng));
+  if (start && rect) setBox(boxSwept(start, e.latlng, declAngle()));
 });
 map.on("mouseup", () => {
   if (!start) return;
   start = null;
-  armed = false;
-  $("draw").classList.remove("armed");
-  $("draw").textContent = "Draw rectangle";
-  $("map").classList.remove("drawing");
-  map.dragging.enable();
-  const b = rect.getBounds();
-  if (map.latLngToContainerPoint(b.getNorthEast()).distanceTo(map.latLngToContainerPoint(b.getSouthWest())) < 8) {
+  setArmed(false);
+  const px = box && boxCorners(box).map((ll) => map.latLngToContainerPoint(ll));
+  if (!px || Math.min(px[0].distanceTo(px[1]), px[1].distanceTo(px[2])) < 4) {
     clearAll(); msg("Drag to draw a rectangle.", "err"); return;
   }
   $("clear").disabled = false;
@@ -258,32 +297,35 @@ map.on("mouseup", () => {
 });
 
 async function fit() {
-  if (!rect) return;
-  const b = rect.getBounds(), c = b.getCenter();
+  if (!rect || !box) return;
+  const n = fitCount += 1;
+  current = null; updateSave();  // the old box must not be saved for the new one
   try {
+    const c = CRS.unproject(box.c);
     await ensureDeclination(c.lat, c.lng);
+    if (n !== fitCount) return;
+    setBox({ ...box, a: declAngle() });
+    placeHandles();
+    const [p, , q] = boxCorners(box);
     const f = await api("/api/fit", {
-      south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast(),
-      map: $("maptype").value, scale: +$("scale").value, paper: $("paper").value, declination: declValue(),
+      corners: [[p.lat, p.lng], [q.lat, q.lng]],
+      map: $("maptype").value, scale: +$("scale").value, declination: declValue(),
     });
-    drawFrame(f.ring);
-    const alt = Object.entries(f.scale_for_paper).filter(([, s]) => s).map(([p, s]) => `${p} 1:${s}`).join(", ");
-    const largest = Math.max(...MAP_TYPES[$("maptype").value].scales);
+    if (n !== fitCount) return;
+    rect.setLatLngs(f.ring);  // the rectangle the build will map
+    const [w, h] = f.frame_m, [wmm, hmm] = f.frame_mm, scale = $("scale").value;
     $("stats").innerHTML =
-      `<dt>Your area</dt><dd>${esc(f.size_m[0])} × ${esc(f.size_m[1])} m (${esc((f.size_m[0] * f.size_m[1] / 1e6).toFixed(2))} km²)</dd>` +
-      `<dt>Printed frame</dt><dd>${esc(f.frame_mm[0])} × ${esc(f.frame_mm[1])} mm on ${esc($("paper").value)}</dd>` +
-      `<dt>Fits paper</dt><dd>${f.fits ? '<span class="yes">yes</span>'
-        : `<span class="no">no</span>: cut to the frame; whole area needs 1:${esc(f.needed_scale)}`}</dd>` +
-      `<dt>Fits whole at</dt><dd>${esc(alt || `too big for A2 at 1:${largest}`)}</dd>` +
+      `<dt>Map area</dt><dd>${esc(w)} × ${esc(h)} m (${esc((w * h / 1e6).toFixed(2))} km²)</dd>` +
+      `<dt>Size at 1:${esc(scale)}</dt><dd>${esc(wmm)} × ${esc(hmm)} mm</dd>` +
       `<dt>Rotation</dt><dd>${esc(f.grivation_deg.toFixed(2))}°</dd>` +
-      `<dt>NZTM bbox</dt><dd>${esc(f.bbox.join(", "))}</dd>`;
-    current = { bbox: f.bbox, centre: f.centre,
-                note: `drawn area ${f.size_m[0]} x ${f.size_m[1]} m; frame ${f.frame_mm[0]} x ${f.frame_mm[1]} mm at 1:${$("scale").value}.` };
+      `<dt>Centre NZTM</dt><dd>${esc((f.bbox[0] + f.bbox[2]) / 2)}, ${esc((f.bbox[1] + f.bbox[3]) / 2)}</dd>`;
+    current = { bbox: f.bbox, centre: f.centre, frame_m: f.frame_m,
+                note: `drawn rectangle ${w} x ${h} m, magnetic north up (${wmm} x ${hmm} mm at 1:${scale}).` };
     updateSave();
-    msg(f.fits ? "" : "The area is bigger than the paper at this scale: the build keeps the centre.", f.fits ? "" : "err");
+    msg("");
     lidar(f.bbox);
     council(f.centre[0], f.centre[1]);
-  } catch (e) { msg(e.message, "err"); }
+  } catch (e) { if (n === fitCount) msg(e.message, "err"); }
 }
 
 // ---- point mode (full paper frame at a click) -------------------------
@@ -379,12 +421,12 @@ $("save").onclick = async () => {
       declination: declValue(), contour_interval_m: +$("contour").value,
       lidar_dataset: $("lidar").value, council: $("council").value,
       private_land: $("private_land").checked, overwrite: $("overwrite").checked,
-      frame_mm: current.frame_mm || null,
+      frame_m: current.frame_m || null, frame_mm: current.frame_mm || null,
       frame_note: current.note, date_note: new Date().toISOString().slice(0, 10),
     });
     saved = $("name").value;
     $("build").disabled = false;
-    msg(`Saved ${d.path}. Build here, or run: uv run mapgen build ${saved}`, "ok");
+    msg(`Saved ${d.path}. Build here, or run: mapgen build ${saved}`, "ok");
     loadAreas();
   } catch (e) { msg(e.message, "err"); }
 };
@@ -404,7 +446,7 @@ async function poll() {
   $("log").scrollTop = $("log").scrollHeight;
   if (s.state === "running") { msg(`Building ${s.area}… (lidar and imagery downloads can take minutes)`); setTimeout(poll, 2000); }
   else { $("build").disabled = false;
-         msg(s.state === "done" ? `Built: output/${s.area}/${s.area}.omap` : `Build ${s.state}: see log`,
+         msg(s.state === "done" ? `Built: output/${s.area}/${s.area}.omap` : `Build ${s.state}: ${s.error || "see log"}`,
              s.state === "done" ? "ok" : "err"); }
 }
 

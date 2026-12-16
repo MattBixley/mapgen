@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import logging
 from pathlib import Path
 
 import typer
 
 from mapgen import __version__, settings
-from mapgen.tools import locate_all
+from mapgen.tools import check_build, checkout_dir, locate_all
 
 AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
 REFRESH_HELP = (
@@ -117,6 +118,25 @@ def topo50(
     typer.echo(f"credit: {CREDIT}")
 
 
+def _check_pick_folder(folder: Path) -> None:
+    """Stop before the user draws an area that could not be built from this folder."""
+    check = check_build(folder)
+    if check.blocking:
+        typer.echo(f"mapgen pick: maps can't be built from {folder}. Missing:", err=True)
+        for item in [*check.blocking, *check.lidar_only]:
+            typer.echo(f"  - {item}", err=True)
+        checkout = checkout_dir()
+        if checkout is not None and checkout != folder.resolve():
+            typer.echo(f'Run it from your mapgen folder: cd "{checkout}"', err=True)
+        else:
+            typer.echo("Run `mapgen doctor` for how to fix this.", err=True)
+        raise typer.Exit(code=1)
+    if check.lidar_only:
+        typer.echo("warning: lidar builds will fail, missing:", err=True)
+        for item in check.lidar_only:
+            typer.echo(f"  - {item}", err=True)
+
+
 @app.command()
 def pick(
     port: int = typer.Option(8765, help="Local port for the picker page."),
@@ -127,7 +147,18 @@ def pick(
 
     from mapgen.web.picker import make_server
 
-    server = make_server(port)
+    _check_pick_folder(Path.cwd())
+    try:
+        server = make_server(port)
+    except OSError as err:
+        if err.errno != errno.EADDRINUSE:
+            raise
+        typer.echo(
+            f"mapgen pick: port {port} is in use, probably by a picker that is still running. "
+            f"Press Ctrl+C in its terminal, or use: mapgen pick --port {port + 1}",
+            err=True,
+        )
+        raise typer.Exit(code=1) from None
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     typer.echo(f"map area picker: {url}  (Ctrl+C to stop)")
     if browser:

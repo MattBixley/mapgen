@@ -29,8 +29,8 @@ mapgen pick
 Your browser opens the area picker at <http://127.0.0.1:8765/>. Leave the terminal open; press Ctrl+C there when you are done.
 
 1. Pan and zoom the map to Cromwell, Central Otago.
-2. Choose **Sprint**, scale **1:4000**, paper **A3**.
-3. Press **Draw rectangle** and drag a box from the Cromwell Mall across Anderson Park to Cromwell College. Drag the corner squares to adjust it. The blue box is the area; the orange box is the printed frame, turned to magnetic north. If the area does not fit the paper, the sidebar says which scale would.
+2. Choose **Sprint**, scale **1:4000**.
+3. Press **Draw rectangle** and drag a box from the Cromwell Mall across Anderson Park to Cromwell College. Drag the corner squares to adjust it. The box is turned to magnetic north, like the map: what is inside it is what gets mapped, whatever the paper size.
 4. The sidebar fills in the magnetic declination (about 25.4° east), the lidar datasets (none here) and the council data (`codc`, Central Otago District Council). Check each one.
 5. Name the area `cromwell` and press **Save area**. This writes `areas/cromwell.yaml`:
 
@@ -39,9 +39,9 @@ Your browser opens the area picker at <http://127.0.0.1:8765/>. Leave the termin
    title: Cromwell
    map: sprint
    scale: 4000
-   paper: A3
    crs: EPSG:2193
-   bbox: [1299902, 5004983, 1300551, 5005949]
+   bbox: [1299812, 5004931, 1300640, 5006001]
+   frame_m: [500, 950]
    buffer_m: 100
    contour_interval_m: 2.5
    declination_deg: 25.40
