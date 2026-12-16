@@ -341,10 +341,11 @@ def test_classify_water_from_ndvi_and_lidar_mask() -> None:
     ndsm = np.zeros(shape, dtype=np.float32)
     ndsm[:, 3] = np.nan  # DEM/DSM gap over the sea
     index = np.full(shape, 0.05, dtype=np.float32)  # asphalt: not water
-    index[:, 0] = -0.3  # water absorbs NIR
+    index[:, 1] = -0.15  # dry asphalt and gravel: not water either
+    index[:, 0] = -0.4  # water absorbs NIR
     grey = np.full(shape, 0.05, dtype=np.float32)
     spec = lc.Spectral(
-        np.zeros(shape, bool), np.full(shape, 50.0, np.float32), grey, np.ones(shape, bool),
+        np.zeros(shape, bool), np.full(shape, 70.0, np.float32), grey, np.ones(shape, bool),
         "t", 1.0, index,
     )  # fmt: skip
     lidar = np.zeros(shape, dtype=bool)
@@ -352,7 +353,11 @@ def test_classify_water_from_ndvi_and_lidar_mask() -> None:
     buildings = np.zeros(shape, dtype=bool)
     buildings[0, 2] = True
     out = lc.classify(ndsm, np.zeros(shape, np.float32), spec, buildings, lidar)
-    assert out[1].tolist() == [lc.WATER, lc.PAVED, lc.WATER, lc.WATER]
+    assert out[1].tolist() == [lc.PAVED, lc.PAVED, lc.WATER, lc.WATER]  # the lidar mask decides
+    alone = lc.classify(ndsm, np.zeros(shape, np.float32), spec, buildings)
+    assert alone[1].tolist() == [lc.WATER, lc.PAVED, lc.PAVED, lc.NODATA]
+    spec.brightness[:] = 35.0  # tree shade has a low NDVI too
+    assert lc.classify(ndsm, np.zeros(shape, np.float32), spec, buildings)[1, 0] != lc.WATER
     assert out[0, 2] == lc.BUILDING
     feats = lc.to_features({lc.WATER: [box(0, 0, 10, 10), box(0, 0, 5, 5)]})
     assert [f.symbol for f in feats] == ["301"] and feats[0].flags == [lc.FLAG_WATER]

@@ -95,6 +95,20 @@ def test_point_mode_frame_larger_than_paper_is_cut(caplog: pytest.LogCaptureFixt
     assert "larger than A3" in caplog.text
 
 
+def test_drawn_frame_is_never_cut_to_paper(caplog: pytest.LogCaptureFixture) -> None:
+    for scale in (3000, 4000):  # the ground rectangle stays put when the scale changes
+        area = area_from_dict({**DUNEDIN, "frame_m": [3000, 2000], "scale": scale, "paper": "A4"})
+        g = georef_for_area(area)
+        frame = frame_polygon(area, g)
+        assert frame.area == pytest.approx(3000 * 2000, rel=1e-4)
+        assert frame.centroid.distance(box(*area.bbox).centroid) < 0.1
+        assert fits_paper(area, g)
+        assert box(*data_extent(area, g)).exterior.distance(frame) >= area.buffer_m - 1
+        with caplog.at_level(logging.WARNING):
+            build_surround(area, g, load_symbol_set(FIXTURE), credits="c")
+        assert "larger than" not in caplog.text
+
+
 def test_bad_frame_mm_rejected() -> None:
     area = FramedArea(**{**area_from_dict(DUNEDIN).__dict__, "frame_mm": (0.0, 10.0)})
     with pytest.raises(ValueError, match="frame_mm"):

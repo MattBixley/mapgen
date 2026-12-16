@@ -72,7 +72,7 @@ from mapgen.terrain.pullauta_vege import (
 )
 from mapgen.terrain.rasters import hillshade, local_relief, steepness
 from mapgen.terrain.rock import steep_rock, write_roughness_template
-from mapgen.terrain.water import ndvi_on_grid, water_mask, write_water_mask
+from mapgen.terrain.water import sunlit_ndvi, water_mask, write_water_mask
 from mapgen.tools import TOOLS, locate
 
 log = logging.getLogger(__name__)
@@ -451,7 +451,7 @@ def _water(ws: Workspace, src: Sources) -> None:
     if src.grid is None or src.water is not None:
         return
     grid = src.grid
-    ndvi = ndvi_on_grid(src.nir, grid.transform, grid.returns.shape) if src.nir else None
+    ndvi = sunlit_ndvi(src.nir, grid.transform, grid.returns.shape) if src.nir else None
     src.water = water_mask(grid, ndvi)
     src.water_tif = write_water_mask(src.water, grid.transform, ws.cache("terrain") / "water.tif")
     log.info("lidar water mask: %d cells (NDVI: %s)", int(src.water.sum()), ndvi is not None)

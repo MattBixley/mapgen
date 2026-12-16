@@ -102,3 +102,35 @@ def locate(spec: ToolSpec, env: dict[str, str] | None = None) -> ToolStatus:
 
 def locate_all(env: dict[str, str] | None = None) -> list[ToolStatus]:
     return [locate(spec, env) for spec in TOOLS]
+
+
+DATA_FOLDERS = ("rules", "config")  # read from the current folder by every build
+
+
+@dataclass(frozen=True)
+class BuildCheck:
+    """What a build started from a folder would lack."""
+
+    blocking: list[str]  # no build can work without these
+    lidar_only: list[str]  # needed unless built with --no-lidar
+
+
+def check_build(folder: Path, env: dict[str, str] | None = None) -> BuildCheck:
+    """Find what is missing before the user picks an area and starts a build."""
+    blocking = [f"{name}/ folder" for name in DATA_FOLDERS if not (folder / name).is_dir()]
+    lidar_only: list[str] = []
+    for status in locate_all(env):
+        if status.found:
+            continue
+        if status.configured:
+            why = f"{status.spec.env_var} points to a missing path: {status.configured}"
+        else:
+            why = f"{status.spec.env_var} is not set"
+        (blocking if status.spec.is_dir else lidar_only).append(f"{status.spec.name} ({why})")
+    return BuildCheck(blocking, lidar_only)
+
+
+def checkout_dir() -> Path | None:
+    """The source checkout mapgen runs from (an editable install), if there is one."""
+    root = Path(__file__).resolve().parents[2]
+    return root if all((root / name).is_dir() for name in DATA_FOLDERS) else None

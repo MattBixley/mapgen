@@ -1,13 +1,14 @@
 """`mapgen pick`: a local web page to choose a map area and write areas/<name>.yaml.
 
 Runs a small HTTP server on 127.0.0.1 only. The page (picker.html, Leaflet)
-shows the paper frame for the chosen scale and paper, turned to magnetic
-north exactly as `mapgen build` draws it. The server keeps API keys: LINZ
+draws a rectangle turned to magnetic north (or places a paper frame), and
+`mapgen build` maps exactly that rectangle. The server keeps API keys: LINZ
 aerial tiles are proxied through /tiles, so the key never reaches the page.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import math
@@ -28,10 +29,9 @@ from mapgen.cache import session
 from mapgen.fetch.council import council_for_district, district_at, load_council
 from mapgen.fetch.declination import declination
 from mapgen.fetch.lidar import query_catalog
-from mapgen.omap.georef import Georef, georef_for_area
+from mapgen.omap.georef import georef_for_area
 from mapgen.omap.surround import (
     PAPER_MM,
-    fits_paper,
     frame_polygon,
     frame_size_mm,
     usable_paper_um,
@@ -45,6 +45,8 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 DATASET_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")  # e.g. "NZ21_OtagoCC"
 BASEMAPS_URL = "https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/{z}/{x}/{y}.webp"
 TILE_RE = re.compile(r"^/tiles/aerial/(\d{1,2})/(\d{1,7})/(\d{1,7})$")
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+BOX_BOTTOM = ("╰", "└", "+-")  # corner of a traceback box: UTF-8, legacy Windows, ASCII
 WGS84 = "EPSG:4326"
 _TO_NZTM = Transformer.from_crs(WGS84, NZTM, always_xy=True)
 _TO_WGS = Transformer.from_crs(NZTM, WGS84, always_xy=True)
@@ -132,50 +134,39 @@ def frame_for(req: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _needed_scale(area: Area, georef: Georef) -> float:
-    """Smallest scale denominator at which the bbox fits the paper."""
-    x0, y0, x1, y1 = area.bbox
-    xy = georef.to_map_array([[x0, y0], [x0, y1], [x1, y1], [x1, y0]])
-    w = float(xy[:, 0].max() - xy[:, 0].min())
-    h = float(xy[:, 1].max() - xy[:, 1].min())
-    max_w, max_h = usable_paper_um(area, landscape=w >= h)
-    return area.scale * max(w / max_w, h / max_h)
-
-
 def fit_for(req: dict[str, Any]) -> dict[str, Any]:
-    """A drawn lat/lon rectangle -> NZTM bbox and the paper frame the build will make.
+    """Two opposite corners of a drawn rectangle -> the area the build will map.
 
-    The frame is the paper-aligned (magnetic north up) box around the bbox,
-    cut to the paper if the bbox doesn't fit (same functions as the build).
+    The page draws the rectangle turned to magnetic north, so its sides are the
+    map's sides. The ring comes from the build's own frame_polygon, so the page
+    shows exactly what gets mapped. Paper size plays no part.
     """
-    south, west = float(req["south"]), float(req["west"])
-    north, east = float(req["north"]), float(req["east"])
-    if not (south < north and west < east):
-        raise ValueError("draw a rectangle with some size")
-    paper = _paper(req)
+    corners = [(float(lat), float(lon)) for lat, lon in req["corners"]]
+    if len(corners) != 2:
+        raise ValueError("corners must be two opposite [lat, lon] points")
     decl = _declination(req)
-    xs, ys = _TO_NZTM.transform([west, west, east, east], [south, north, north, south])
-    bbox = (round(min(xs)), round(min(ys)), round(max(xs)), round(max(ys)))
-    area = _probe(req, bbox, paper)
-    georef = georef_for_area(area, declination_deg=decl)
+    es, ns = _TO_NZTM.transform([c[1] for c in corners], [c[0] for c in corners])
+    e, n = round(sum(es) / 2), round(sum(ns) / 2)
+    probe = _probe(req, (e - 1, n - 1, e + 1, n + 1), "A3")
+    georef = georef_for_area(probe, declination_deg=decl)
+    (x0, y0), (x1, y1) = georef.to_map_array(list(zip(es, ns, strict=True)))
+    k = georef.metres_per_mm / 1000
+    size = (round(abs(int(x1) - int(x0)) * k), round(abs(int(y1) - int(y0)) * k))
+    if min(size) < 1:
+        raise ValueError("draw a rectangle with some size")
+    area = dataclasses.replace(probe, frame_m=(float(size[0]), float(size[1])))
     frame = frame_polygon(area, georef)
+    minx, miny, maxx, maxy = frame.bounds
+    # Whole metres either side of the centre, so the saved bbox keeps the frame's centre.
+    half_w, half_h = math.ceil((maxx - minx) / 2), math.ceil((maxy - miny) / 2)
     w_mm, h_mm = frame_size_mm(area, georef)
-    needed = _needed_scale(area, georef)
-    options = {}
-    for size in PAPER_MM:
-        need = _needed_scale(_probe(req, bbox, size), georef)
-        # Only the scales this map type allows (sprint 1:3000/1:4000, forest 1:10000/1:15000).
-        options[size] = next((s for s in sorted(area.standard.scales) if s >= need), None)
     return {
-        "bbox": list(bbox),
-        "size_m": [bbox[2] - bbox[0], bbox[3] - bbox[1]],
+        "bbox": [e - half_w, n - half_h, e + half_w, n + half_h],
+        "frame_m": list(size),
         "ring": _lonlat([(float(x), float(y)) for x, y in frame.exterior.coords[:-1]]),
         "frame_mm": [round(w_mm), round(h_mm)],
-        "fits": fits_paper(area, georef),
-        "needed_scale": round(needed),
-        "scale_for_paper": options,
         "grivation_deg": georef.grivation_deg,
-        "centre": [(south + north) / 2, (west + east) / 2],
+        "centre": [(corners[0][0] + corners[1][0]) / 2, (corners[0][1] + corners[1][1]) / 2],
     }
 
 
@@ -208,7 +199,6 @@ def area_yaml(req: dict[str, Any]) -> str:
         "title": str(req.get("title") or name),
         "map": std.map_type,
         "scale": int(req.get("scale") or std.scales[0]),
-        "paper": _paper(req),
         "crs": NZTM,
         "bbox": [int(v) for v in req["bbox"]],
         "buffer_m": float(req.get("buffer_m", 100)),
@@ -219,6 +209,10 @@ def area_yaml(req: dict[str, Any]) -> str:
     }
     if dataset:
         data["lidar"]["dataset"] = dataset
+    if req.get("frame_m"):  # draw mode: the drawn rectangle, centred on the bbox
+        data["frame_m"] = [round(float(v)) for v in req["frame_m"]]
+    else:
+        data["paper"] = _paper(req)
     if req.get("frame_mm"):  # point mode: the paper frame, centred on the bbox
         data["frame_mm"] = [round(float(v), 1) for v in req["frame_mm"]]
     if req.get("council"):
@@ -226,7 +220,7 @@ def area_yaml(req: dict[str, Any]) -> str:
     area_from_dict(data)  # raises on a bad bbox or setting
     lines = [
         f"# {data['title']}: made with `mapgen pick`.",
-        f"# Paper frame {req.get('frame_note', '')}".rstrip(),
+        f"# Map frame: {req.get('frame_note', '')}".rstrip(),
         f"# Declination: WMM2025 (BGS) at the frame centre, {req.get('date_note', 'today')}.",
     ]
     lines += [f"{k}: {json.dumps(v)}" for k, v in data.items() if k != "lidar"]
@@ -264,6 +258,15 @@ def council_at(
     return {"district": district, "council": ",".join(names) or None, "councils": names}
 
 
+def _mapped_ring(area: Area) -> list[tuple[float, float]]:
+    """What a build of the area maps, in NZTM; its bbox if it has no declination."""
+    x0, y0, x1, y1 = area.bbox
+    if area.declination_deg is None:
+        return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    frame = frame_polygon(area, georef_for_area(area))
+    return [(float(x), float(y)) for x, y in frame.exterior.coords[:-1]]
+
+
 def existing_areas(folder: Path = Path("areas")) -> list[dict[str, Any]]:
     out = []
     for path in sorted(folder.glob("*.yaml")):
@@ -272,9 +275,7 @@ def existing_areas(folder: Path = Path("areas")) -> list[dict[str, Any]]:
         except (ValueError, KeyError, OSError) as err:
             log.warning("skipping %s: %s", path, err)
             continue
-        x0, y0, x1, y1 = a.bbox
-        ring = _lonlat([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
-        out.append({"name": a.name, "title": a.title, "ring": ring})
+        out.append({"name": a.name, "title": a.title, "ring": _lonlat(_mapped_ring(a))})
     return out
 
 
@@ -292,6 +293,13 @@ def _redact(text: str) -> str:
     """Remove the LINZ Basemaps key from text bound for a log or the page."""
     key = get_key("LINZ_BASEMAPS_KEY")
     return text.replace(key, "<key>") if key else text
+
+
+def _error_text(lines: list[str]) -> str:
+    """The error under the last traceback box of a build log, on one line."""
+    lines = [ANSI_RE.sub("", line) for line in lines]  # coloured when a CI or user forces it
+    ends = [i for i, line in enumerate(lines) if line.startswith(BOX_BOTTOM)]
+    return " ".join(line.strip() for line in lines[ends[-1] + 1 :])[:600] if ends else ""
 
 
 @dataclass
@@ -323,9 +331,12 @@ class BuildJob:
         if self.proc is None or self.log_path is None:
             return {"state": "idle"}
         code = self.proc.poll()
-        tail = self.log_path.read_text(errors="replace", encoding="utf-8").splitlines()[-25:]
+        lines = self.log_path.read_text(errors="replace", encoding="utf-8").splitlines()
         state = "running" if code is None else ("done" if code == 0 else "failed")
-        return {"state": state, "area": self.area, "log": tail}
+        out = {"state": state, "area": self.area, "log": lines[-25:]}
+        if state == "failed":
+            out["error"] = _error_text(lines)
+        return out
 
 
 class PickerHandler(BaseHTTPRequestHandler):
@@ -336,13 +347,22 @@ class PickerHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:
         log.debug(fmt, *args)
 
-    def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
+    def _send(
+        self,
+        code: int,
+        body: bytes,
+        ctype: str = "application/json",
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        # Only tiles are cached: an old page must not talk to a newer server.
         self.send_header(
-            "Cache-Control", "no-store" if ctype == "application/json" else "max-age=3600"
+            "Cache-Control", "max-age=3600" if ctype.startswith("image/") else "no-store"
         )
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -432,7 +452,8 @@ class PickerHandler(BaseHTTPRequestHandler):
     def _tile(self, z: str, x: str, y: str) -> None:
         key = get_key("LINZ_BASEMAPS_KEY")
         if not key:
-            self._json({"error": "LINZ_BASEMAPS_KEY not set"}, 404)
+            error = {"error": "LINZ_BASEMAPS_KEY not set: run `mapgen keys set basemaps`"}
+            self._send(404, json.dumps(error).encode(), headers={"X-Mapgen-No-Key": "1"})
             return
         try:
             resp = self.http.get(

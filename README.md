@@ -45,7 +45,7 @@ You also need:
 
 ## How it works
 
-1. **Fetch** for the printed frame plus a buffer (the frame is turned to magnetic north, so this is larger than the area you drew):
+1. **Fetch** for the rectangle you drew plus a buffer (the extra is used for clean edges, then cut off the map):
    - lidar tiles from OpenTopography;
    - OpenStreetMap;
    - LINZ buildings, property, facilities and reserves;
@@ -80,7 +80,7 @@ mapgen calibrate <name> --reference club-map.ocd
 cd ~/Code/map_app && uv tool install --editable . --python 3.14 && mapgen --version
 ```
 
-`mapgen` then works from any folder and picks up code changes at once. Re-run the line after pulling a new release or new dependencies; until you do, `mapgen --version` shows the version from the last install. It replaces a release install of mapgen, and re-running the install line from [Install](#install) switches back.
+`mapgen` then picks up code changes at once. Run it from the checkout folder: it reads `.env`, `rules/` and `config/` there, and `mapgen pick` stops with a message if they are missing. Re-run the line after pulling a new release or new dependencies; until you do, `mapgen --version` shows the version from the last install. It replaces a release install of mapgen, and re-running the install line from [Install](#install) switches back.
 
 Builds read `areas/` and write `output/` and `data/cache/` in the folder you run them from, so run them from the checkout folder.
 
@@ -91,11 +91,11 @@ mapgen pick
 ```
 
 1. Open http://127.0.0.1:8765/ in your browser (use that address; others are refused).
-2. Choose **Sprint** or **Forest**, then the scale and paper.
+2. Choose **Sprint** or **Forest**, then the scale.
 3. Press **Draw rectangle** and drag over the area to map:
    - drag the corner squares to resize;
    - drag the dot to move.
-   The blue box is your area. The orange box is the printed frame, turned to magnetic north. If the area doesn't fit the paper, the sidebar gives the scale that would.
+   The blue box is turned to magnetic north, like the map. What is inside it is what gets mapped, whatever the paper size: choose the part to print when you set courses.
    Alternatively, **Paper frame at a point** places a full sheet where you click.
 4. The page finds:
    - the magnetic declination;
@@ -109,7 +109,7 @@ You can also write or edit `areas/<name>.yaml` by hand; see `areas/` for example
 ```yaml
 map: sprint                # or forest
 scale: 4000                # sprint 4000/3000, forest 15000/10000
-paper: A3                  # A4, A3, A2
+frame_m: [1600, 1000]      # the drawn rectangle: width, height in metres, magnetic north up, centred on the bbox
 contour_interval_m: 2.5
 council: [dcc, uoo]        # one or more configs in config/council/
 private_land: true         # private residential sections as 520 (default: on for sprint, off for forest)

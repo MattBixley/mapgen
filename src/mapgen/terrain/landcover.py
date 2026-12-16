@@ -20,8 +20,8 @@ code  class     rule
 4     grass     nDSM < 0.3 m and green
 5     paved     nDSM < 0.3 m, not green, grey or dark, slope < 15 degrees
 6     other     everything else (bare soil, coloured surfaces, cars...)
-7     water     lidar water mask (class 9 returns, voids, dark sparse
-                returns; see ``water.py``), or NDVI < 0, low and flat
+7     water     lidar water mask (see ``water.py``); without lidar, NDVI
+                < -0.3, low, flat and sunlit
 ====  ========  =========================================================
 
 Water is tested before paved: dark, grey, flat water used to come out as
@@ -127,7 +127,7 @@ CANOPY_ROUGHNESS_M = 0.5  # 3x3 nDSM std: tree crowns are rough, roofs smooth
 
 # Greenness. NDVI from RGBNIR; chromatic excess green (2g - r - b) from RGB.
 NDVI_GREEN = 0.2
-NDVI_WATER = 0.0  # water absorbs near-infrared; asphalt and roofs sit at or above 0
+NDVI_WATER = -0.3  # clear water; asphalt and gravel reach about -0.2 (see water.py)
 WATER_MAX_SLOPE_DEG = 5.0
 EXG_GREEN = 0.05
 # Spectral tests on 0-255 RGB: brightness = max(R,G,B), saturation = (max-min)/max.
@@ -461,7 +461,8 @@ def classify(
 
     ``water``: a lidar water mask on the grid (``water.water_mask``); it wins
     over every class but buildings, also where the DEM or DSM is missing.
-    Without it, low flat cells with NDVI < 0 are water when NIR is present.
+    Without it, sunlit, low, flat cells with NDVI < NDVI_WATER are water when
+    NIR is present.
     """
     known = ~np.isnan(ndsm)
     h = np.nan_to_num(ndsm)
@@ -478,11 +479,11 @@ def classify(
     out[(h >= SHRUB_MIN_M) & (h < TREE_MIN_M) & green] = SHRUB
     out[(h >= TREE_MIN_M) & (green | (shadow & rough))] = CANOPY
     wet = np.zeros(ndsm.shape, dtype=bool)
-    if spec.ndvi is not None:
-        dark_nir = np.nan_to_num(spec.ndvi, nan=1.0) < NDVI_WATER
-        wet = low & known & dark_nir & (slope < WATER_MAX_SLOPE_DEG)
     if water is not None:
-        wet |= water
+        wet = water.copy()
+    elif spec.ndvi is not None:
+        dark_nir = np.nan_to_num(spec.ndvi, nan=1.0) < NDVI_WATER
+        wet = low & known & dark_nir & ~shadow & (slope < WATER_MAX_SLOPE_DEG)
     out[wet] = WATER
     out[buildings] = BUILDING
     out[~known & ~wet] = NODATA

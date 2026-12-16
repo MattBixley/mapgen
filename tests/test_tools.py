@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import sys
 from pathlib import Path
 
@@ -124,3 +125,60 @@ def test_doctor_names_a_configured_path_that_is_missing(
     assert f"MAPGEN_PULLAUTA points to a missing path: {gone}" in result.output
     assert "set MAPGEN_LAS2LAS" in result.output
     assert "ISOM 2017-2" in result.output
+
+
+class _FakeServer:
+    server_address = ("127.0.0.1", 1)
+
+    def serve_forever(self) -> None:
+        raise KeyboardInterrupt
+
+    def server_close(self) -> None:
+        pass
+
+
+@pytest.fixture
+def pick_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An empty current folder, no tools set, and a picker that stops at once."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("MAPGEN_DATA", str(tmp_path / "data"))
+    for spec in TOOLS:
+        monkeypatch.delenv(spec.env_var, raising=False)
+    monkeypatch.setattr("mapgen.web.picker.make_server", lambda port: _FakeServer())
+    return tmp_path
+
+
+def test_pick_stops_in_a_folder_that_cannot_build(pick_folder: Path) -> None:
+    result = runner.invoke(app, ["pick", "--no-browser"])
+    assert result.exit_code == 1
+    assert "map area picker" not in result.output
+    for text in (str(pick_folder), "rules/", "config/", "MAPGEN_OOM_SYMBOLS", "las2las"):
+        assert text in result.output
+    assert f'cd "{Path(__file__).resolve().parents[1]}"' in result.output
+
+
+def test_pick_only_warns_about_lidar_tools(
+    pick_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("rules", "config", "symbols"):
+        (pick_folder / name).mkdir()
+    monkeypatch.setenv("MAPGEN_OOM_SYMBOLS", str(pick_folder / "symbols"))
+    result = runner.invoke(app, ["pick", "--no-browser"])
+    assert result.exit_code == 0
+    assert "map area picker" in result.output
+    assert "lidar builds will fail" in result.output and "las2las" in result.output
+
+
+def test_pick_explains_a_port_in_use(pick_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("rules", "config", "symbols"):
+        (pick_folder / name).mkdir()
+    monkeypatch.setenv("MAPGEN_OOM_SYMBOLS", str(pick_folder / "symbols"))
+
+    def busy(port: int) -> None:
+        raise OSError(errno.EADDRINUSE, "Address already in use")
+
+    monkeypatch.setattr("mapgen.web.picker.make_server", busy)
+    result = runner.invoke(app, ["pick", "--no-browser"])
+    assert result.exit_code == 1
+    assert "port 8765 is in use" in result.output and "--port 8766" in result.output

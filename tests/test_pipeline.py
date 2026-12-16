@@ -451,7 +451,7 @@ def test_failed_council_config_is_reported(tmp_path: Path, monkeypatch: pytest.M
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
     (ws.cache("landcover") / "nir.tif").write_text("stale", encoding="utf-8")
     seen: list[object] = []
-    monkeypatch.setattr(pl, "ndvi_on_grid", lambda path, t, s: f"ndvi of {Path(path).name}")
+    monkeypatch.setattr(pl, "sunlit_ndvi", lambda path, t, s: f"ndvi of {Path(path).name}")
 
     def mask(_grid: object, ndvi: object) -> Any:
         seen.append(ndvi)

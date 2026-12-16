@@ -38,8 +38,8 @@ ENDPOINTS = (
     "https://overpass.private.coffee/api/interpreter",
 )
 MAX_RETRY_AFTER_S = 120.0  # longest Retry-After wait honoured
-OVERPASS_ROUNDS = 4  # each round tries every endpoint once
-OVERPASS_BACKOFF_S = 10.0  # wait before round n: 10, 30, 90 s
+OVERPASS_ROUNDS = 5  # each round tries every endpoint once
+OVERPASS_BACKOFF_S = 10.0  # wait before round n: 10, 30, 90, 270 s
 MAX_DATA_AGE_DAYS = 7  # older mirror data is used only if nothing fresher answers
 RETRY_STATUS = frozenset({429, 502, 503, 504})
 OVERPASS_TIMEOUT_S = 180
@@ -231,7 +231,12 @@ def _run_overpass(query: str, http: requests.Session, sleep: Sleep) -> dict[str,
     if stale is not None:
         log.warning("OpenStreetMap data is %.0f days old (a lagging Overpass mirror)", stale[0])
         return stale[1]
-    raise RuntimeError("all Overpass endpoints failed: " + "; ".join(errors[-len(ENDPOINTS) :]))
+    raise RuntimeError(
+        "the OpenStreetMap (Overpass) servers are not answering; nothing is wrong with the area, "
+        "build it again in a few minutes (all Overpass endpoints failed: "
+        + "; ".join(errors[-len(ENDPOINTS) :])
+        + ")"
+    )
 
 
 def is_area(tags: Mapping[str, str]) -> bool:
