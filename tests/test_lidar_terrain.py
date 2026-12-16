@@ -33,7 +33,13 @@ from mapgen.terrain.lidar_vege import (
     lidar_greens,
 )
 from mapgen.terrain.rock import RockParams, steep_mask, steep_rock
-from mapgen.terrain.water import label_components, ndvi_on_grid, water_mask, write_water_mask
+from mapgen.terrain.water import (
+    label_components,
+    ndvi_on_grid,
+    sunlit_ndvi,
+    water_mask,
+    write_water_mask,
+)
 
 X0, Y0 = 1000.0, 2040.0  # top-left corner of every synthetic grid
 T1 = Affine(1, 0, X0, 0, -1, Y0)
@@ -271,8 +277,17 @@ def test_water_from_ndvi_and_ndvi_grid(tmp_path: Path, gridded: lg.LidarRasters)
     r.water = np.zeros_like(gridded.water)  # no class 9 at all
     assert not water_mask(r).any()
     ndvi = np.full(r.shape, 0.4, dtype=np.float32)
-    ndvi[:, :8] = -0.3
-    assert water_mask(r, ndvi)[20, 3]
+    ndvi[:, :8] = -0.4
+    r.returns = gridded.returns.copy()
+    r.returns[:, :8] = 1  # still water returns little
+    r.returns[:, 8:12] = 0  # a gap in the survey next to it
+    river = water_mask(r, ndvi)
+    assert river[20, 3] and not river[20, 10]  # only class 9 water spreads into gaps
+    ndvi[:, :8] = -0.15  # a road, however dark and sparse
+    assert not water_mask(r, ndvi).any()
+    ndvi[:, :8] = -0.4
+    r.returns[:, :8] = int(np.median(gridded.returns[gridded.returns > 0]))
+    assert not water_mask(r, ndvi).any()  # a hard surface returns every pulse
     nir = tmp_path / "nir.tif"
     bands = np.ones((4, 40, 40), dtype=np.float32) * 50
     bands[3] = 150  # NDVI 0.5
@@ -459,3 +474,18 @@ def test_roughness_windows_and_no_data(tmp_path: Path) -> None:
         a = src.read(1)
     assert a[50, 20] > 250 and a[50, 62] > 250  # near ground points: smooth
     assert (a[:, 70:] == 0).all()  # hole-filled DEM: no data, not white
+
+
+def test_sunlit_ndvi_ignores_shade(tmp_path: Path, gridded: lg.LidarRasters) -> None:
+    bands = np.full((4, 40, 40), 80, dtype=np.float32)
+    bands[3] = 20  # NDVI -0.6 everywhere
+    bands[:3, :, 20:] = 35  # deep shade
+    bands[3, :, 20:] = 8.75
+    nir = tmp_path / "nir.tif"
+    with rasterio.open(
+        nir, "w", driver="GTiff", width=40, height=40, count=4, dtype="float32",
+        crs="EPSG:2193", transform=gridded.transform,
+    ) as dst:  # fmt: skip
+        dst.write(bands)
+    out = sunlit_ndvi(nir, gridded.transform, (40, 40))
+    assert out[20, 5] == pytest.approx(-0.6) and np.isnan(out[20, 30])
