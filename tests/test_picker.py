@@ -136,13 +136,14 @@ def test_page_is_never_cached_and_missing_key_is_named(
     assert "mapgen keys set basemaps" in info.value.read().decode()
 
 
-def test_error_text_is_the_last_error() -> None:
+@pytest.mark.parametrize("bottom", ["╰────╯", "└────┘", "+----+", "\x1b[31m╰────╯\x1b[0m"])
+def test_error_text_is_the_last_error(bottom: str) -> None:
     log = [
         "INFO x",
         "╭─ Traceback ─╮",
         "│ code │",
-        "╰────╯",
-        "RuntimeError: servers down; ",
+        bottom,
+        "\x1b[1;31mRuntimeError: \x1b[0mservers down; ",
         "try again",
     ]
     assert picker._error_text(log) == "RuntimeError: servers down; try again"

@@ -45,6 +45,8 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 DATASET_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")  # e.g. "NZ21_OtagoCC"
 BASEMAPS_URL = "https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/{z}/{x}/{y}.webp"
 TILE_RE = re.compile(r"^/tiles/aerial/(\d{1,2})/(\d{1,7})/(\d{1,7})$")
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+BOX_BOTTOM = ("╰", "└", "+-")  # corner of a traceback box: UTF-8, legacy Windows, ASCII
 WGS84 = "EPSG:4326"
 _TO_NZTM = Transformer.from_crs(WGS84, NZTM, always_xy=True)
 _TO_WGS = Transformer.from_crs(NZTM, WGS84, always_xy=True)
@@ -295,7 +297,8 @@ def _redact(text: str) -> str:
 
 def _error_text(lines: list[str]) -> str:
     """The error under the last traceback box of a build log, on one line."""
-    ends = [i for i, line in enumerate(lines) if line.startswith("╰")]
+    lines = [ANSI_RE.sub("", line) for line in lines]  # coloured when a CI or user forces it
+    ends = [i for i, line in enumerate(lines) if line.startswith(BOX_BOTTOM)]
     return " ".join(line.strip() for line in lines[ends[-1] + 1 :])[:600] if ends else ""
 
 
