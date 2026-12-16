@@ -2,7 +2,7 @@
 
 mapgen is a command-line program. You install it with one pasted line; it needs no admin rights, no git and no Python install of your own. It runs on Windows 10/11 (no WSL needed), macOS and Linux.
 
-Tested in CI: Windows x64, macOS on Apple silicon, Ubuntu x64. Intel Macs and arm64 Windows/Linux should work but are untested.
+Tested in CI: Windows x64 and Ubuntu x64. Macs and arm64 Windows/Linux should work but are not tested for each release.
 
 ## 1. Install
 
