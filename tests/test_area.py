@@ -26,7 +26,7 @@ def test_vegetation_source_defaults_by_map_type() -> None:
             "contour_interval_m": 5,
         }
     )
-    assert sprint.vegetation_source == "lidar" and forest.vegetation_source == "lidar"
+    assert sprint.vegetation_source == "lidar" and forest.vegetation_source == "pullauta"
     override = area_from_dict({"name": "s", "bbox": [0, 0, 100, 100], "vegetation": "pullauta"})
     assert override.vegetation_source == "pullauta"
     with pytest.raises(ValueError, match="vegetation"):

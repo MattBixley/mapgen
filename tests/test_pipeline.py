@@ -359,17 +359,20 @@ def test_lidar_grid_failure_is_reported(tmp_path: Path) -> None:
     assert src.grid is None and src.skipped[0].startswith("lidar grid skipped:")
 
 
-def test_pullauta_ini_forest_greenshades(tmp_path: Path) -> None:
+def test_pullauta_ini_forest_settings(tmp_path: Path) -> None:
     from mapgen.area import area_from_dict
     from mapgen.cache import Workspace
-    from mapgen.pipeline import FOREST_GREENSHADES, pullauta_ini
+    from mapgen.pipeline import FOREST_PULLAUTA, pullauta_ini
 
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
     forest = {**DUNEDIN, "map": "forest", "scale": 10000, "contour_interval_m": 5}
     text = pullauta_ini(area_from_dict(forest), ws).read_text(encoding="utf-8")
-    assert f"\ngreenshades={FOREST_GREENSHADES}\n" in text and "contour_interval=5\n" in text
+    lines = text.splitlines()
+    for key, value in FOREST_PULLAUTA.items():  # each set once, none left at the sprint value
+        assert [ln for ln in lines if ln.startswith(f"{key}=")] == [f"{key}={value}"]
+    assert "contour_interval=5" in lines
     sprint = pullauta_ini(area_from_dict(DUNEDIN), ws).read_text(encoding="utf-8")
-    assert "greenshades=0.27|0.81|1.89" in sprint
+    assert "greenshades=0.27|0.81|1.89" in sprint and "\ncliff1=1.5\n" in sprint
 
 
 def test_dem_network_error_does_not_abort_the_build(
@@ -384,13 +387,11 @@ def test_forest_maps_get_form_lines(tmp_path: Path) -> None:
     from mapgen.area import area_from_dict
     from mapgen.cache import Workspace
     from mapgen.features.rules import load_rules
-    from mapgen.pipeline import FOREST_FORMLINE, pullauta_ini
+    from mapgen.pipeline import pullauta_ini
 
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
     forest = {**DUNEDIN, "map": "forest", "scale": 10000, "contour_interval_m": 5}
-    assert f"\nformline={FOREST_FORMLINE}\n" in pullauta_ini(area_from_dict(forest), ws).read_text(
-        encoding="utf-8"
-    )
+    assert "\nformline=2\n" in pullauta_ini(area_from_dict(forest), ws).read_text(encoding="utf-8")
     assert "\nformline=0\n" in pullauta_ini(area_from_dict(DUNEDIN), ws).read_text(encoding="utf-8")
 
     # Form lines sit at half intervals; on_interval keeps them, the contour goes.

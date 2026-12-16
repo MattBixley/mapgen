@@ -80,10 +80,11 @@ STANDARDS: dict[str, MapStandard] = {
         scales=(15000, 10000),
         contour_intervals=(5.0, 2.5),
         symbol_scales=((15000, 15000), (10000, 10000)),
-        # Calibrated on Waikaia (club map, 7.4 pts/m², 2026-12-15): 406 sits at
-        # NDVD -0.38 (median), 405 at -0.82. Green F1 0.34 vs 0.19 (Trier) and
-        # about 0.1 for pullauta, whose 406 lay in the wrong places.
-        vegetation="lidar",
+        # Tuned pullauta greens beat lidar density on both club maps, Kuriheka
+        # and Waikaia (docs/CALIBRATION.md, 2026-12-16).
+        vegetation="pullauta",
+        # For ``vegetation: lidar``. Calibrated on Waikaia (7.4 pts/m²): 406 sits
+        # at NDVD -0.38 (median), 405 at -0.82.
         ndvd_thresholds=(-0.6, -0.1, 0.3),
         green_smooth_scale=2500,  # 4x at 1:10000, 6x at 1:15000
         spec_scale=15000,

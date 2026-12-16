@@ -76,7 +76,7 @@ could not be used (no DSM, a council server down) are listed at the top of
 | Stage | Sources |
 |---|---|
 | Fetch | OSM (Overpass), LINZ buildings/property/facilities/reserves, LINZ aerial 0.3 m, LINZ 1 m DEM + DSM, LINZ near-infrared imagery, OpenTopography lidar, council open data (DCC, QLDC, CODC; `mapgen pick` picks the council from the district) |
-| Terrain | LAStools (las2las) + karttapullautin: contours at the area's `contour_interval_m` (default 2.5 m, index every 5th), cliffs, knolls; no form lines |
+| Terrain | LAStools (las2las) + karttapullautin: contours at the area's `contour_interval_m` (default 2.5 m, index every 5th), cliffs, knolls; form lines (103) on forest maps only |
 | Landcover | DSM − DEM heights + NDVI: canopy, shrub, grass, paved candidates |
 | Classify | `rules/issprom2019.yaml`: first matching rule wins |
 | Vegetation | pullauta vegetation_bit.png (lidar runs): green shades -> 406/408/410, kept only on canopy/shrub, majority-smoothed, nested |

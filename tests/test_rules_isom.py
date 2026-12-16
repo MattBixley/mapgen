@@ -195,12 +195,12 @@ def test_short_cliffs_become_minimum_size_points() -> None:
 
     short = LineString([(0, 0), (5, 0)])
     feats = []
-    for kind in ("large", "small"):
+    for kind in ("large_steep", "large", "small"):
         got, _ = classify(RULES, "terrain", "cliff", [({"kind": kind}, short)])
         feats += got
-    assert [f.symbol for f in feats] == ["201", "202"]
+    assert [f.symbol for f in feats] == ["201", "202", "202"]
     out, _ = check_compliance(feats, 10000, map_type="forest")
-    assert [f.symbol for f in out] == ["201.1", "202.1"]
+    assert [f.symbol for f in out] == ["201.1", "202.1", "202.1"]
     assert all(f.geometry.geom_type == "Point" for f in out)
     noise, _ = classify(
         RULES, "terrain", "cliff", [({"kind": "small"}, LineString([(0, 0), (2, 0)]))]
