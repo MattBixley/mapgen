@@ -27,6 +27,7 @@ from typing import Any
 
 import geopandas as gpd
 import pyogrio
+import rasterio
 import requests
 import yaml
 from rasterio.errors import RasterioError
@@ -55,6 +56,7 @@ from mapgen.omap.surround import build_surround, frame_polygon
 from mapgen.omap.symbols import load_symbol_set, symbol_set_for
 from mapgen.omap.writer import Template, WriteReport, write_omap
 from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, detect_shelterbelts
+from mapgen.terrain.cliff_side import orient_cliffs
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.generalise import scaled_cleanup
@@ -108,6 +110,7 @@ class Sources:
     osm: Path | None = None
     lds: Path | None = None
     terrain: Path | None = None
+    dem: Path | None = None  # LINZ 1 m DEM
     aerial: Path | None = None
     hillshade: Path | None = None
     steepness: Path | None = None
@@ -245,16 +248,27 @@ def uses_lidar(area: Area, lidar: bool) -> bool:
     return lidar and area.lidar.source not in ("none", "dem")
 
 
-# Forest maps: pullauta green shade limits (white + 406/408/410 from bit codes
-# 2/3/4). Lower than the sprint ini's 0.27|0.81|1.89, which left bethunes too
-# white; 0.15 and 0.4 give more slow run and walk than the 7-shade ini's 0.2 and 0.5,
-# 2.0 keeps fight below its 2.6; 0.2|0.5|1.3 made fight too heavy (2026-12-15).
-FOREST_GREENSHADES = "0.15|0.4|2.0"
-# Forest maps: pullauta form line mode 2 ("5m interval, with some dashed form
-# lines in between if needed", from pullauta's default ini). The half-interval
-# lines become *_intermed contours (dropped by the rules) and the selected
-# pieces go to formlines.dxf, which the ISOM rules draw as 103. Sprint maps keep 0.
-FOREST_FORMLINE = "2"
+# Forest maps: pullauta settings that replace the sprint ini's. Tuned on two
+# field-checked club maps, Kuriheka and Waikaia (docs/CALIBRATION.md).
+FOREST_PULLAUTA: dict[str, str] = {
+    # Form line mode 2 ("5m interval, with some dashed form lines in between if
+    # needed"). The half-interval lines become *_intermed contours (dropped by
+    # the rules); the selected pieces go to formlines.dxf, drawn as 103.
+    "formline": "2",
+    # Greens: limits for 406/408/410 (bit codes 2/3/4) and what counts as green.
+    "greenshades": "0.8|4.0|5.5",
+    "greendetectsize": "3",
+    "medianboxsize": "13",
+    "topweight": "0",
+    "greenground": "0.3",
+    "firstandlastreturnasground": "1",
+    # Rock faces: lower and less steep ones than the sprint ini, which is set to
+    # ignore urban banks. cliffthin 0.7 keeps the tick count (and time) down.
+    "cliff1": "1.0",
+    "cliff2": "2.0",
+    "cliffsteepfactor": "0.2",
+    "cliffthin": "0.7",
+}
 
 
 def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -> Path:
@@ -271,8 +285,7 @@ def pullauta_ini(area: Area, ws: Workspace, base: Path = DEFAULT_PULLAUTA_INI) -
     text = base.read_text(encoding="utf-8")
     settings = {"contour_interval": f"{interval:g}", "indexcontours": f"{5 * interval:g}"}
     if area.map == "forest":
-        settings["greenshades"] = FOREST_GREENSHADES
-        settings["formline"] = FOREST_FORMLINE
+        settings |= FOREST_PULLAUTA
     for key, value in settings.items():
         text, n = re.subn(rf"^{key}\s*=.*$", f"{key}={value}", text, count=1, flags=re.M)
         if n == 0:
@@ -366,6 +379,7 @@ def fetch_all(
         src.skipped.append(f"LINZ 1 m DEM skipped: {err}")
         dem = None
     if dem is not None:
+        src.dem = dem
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
         src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
         src.relief = local_relief(dem, ws.cache("terrain") / "local-relief.tif")
@@ -458,6 +472,17 @@ def _greens_and_belts(
         log.info("lidar shelterbelts and tall hedges: %d", len(belts))
         features = features + belts
     return add_greens(features, greens, codes=codes, **_scale_kw(add_greens, scale))
+
+
+def _cliffs_downhill(features: list[MapFeature], src: Sources) -> list[MapFeature]:
+    """Cliff tags to the low side, from the lidar ground model or else the LINZ DEM."""
+    if src.grid is not None:
+        return orient_cliffs(features, src.grid.dem, src.grid.fine_transform)
+    if src.dem is not None and src.dem.exists():
+        with rasterio.open(src.dem) as dem:
+            heights = dem.read(1, masked=True).astype("float32").filled(math.nan)
+            return orient_cliffs(features, heights, dem.transform)
+    return features
 
 
 def _explode(features: list[MapFeature]) -> list[MapFeature]:
@@ -688,6 +713,7 @@ def build(
         log.info("lidar steep rock: %d features", len(rock))
         features += rock
     features, passages = clean(features, frame, codes=codes, **_scale_kw(clean, size_scale))
+    features = _cliffs_downhill(features, src)  # before short cliffs become points
     features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
     features, _gaps = fill_gaps(

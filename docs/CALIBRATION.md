@@ -127,6 +127,34 @@ vegetation, `lines["path"].f1` for paths, and the built/reference density ratio 
 level. Read the confusion matrix before you trust a single number. A kappa gain can come
 from drawing more of a class the reference uses a lot.
 
+## Forest settings (2026-12-16)
+
+`FOREST_PULLAUTA` in `src/mapgen/pipeline.py` was tuned on two field-checked club maps,
+Kuriheka (1.39 km²) and Waikaia (0.77 km²). Scores of the built maps:
+
+| | Kuriheka before | after | Waikaia before | after |
+|---|---:|---:|---:|---:|
+| Area kappa | 0.356 | 0.433 | 0.334 | 0.374 |
+| 406 F1 | 0.05 | 0.37 | 0.23 | 0.22 |
+| 408 F1 | 0.02 | 0.05 | 0.08 | 0.05 |
+| 410 F1 | 0.23 | 0.20 | 0.72 | 0.53 |
+| Club cliffs (201/202) with a built one within 10 m | 6% | 22% | 11% | 42% |
+| Built cliffs within 10 m of a club cliff | 100% | 61% | 86% | 49% |
+| Club form lines within 5 m of a built one | 14% | 14% | 0% | 84% |
+
+- **Greens** come from karttapullautin instead of lidar density. Set `vegetation: lidar` in an
+  area file to go back. The shade limits were chosen on both maps together. Limits fitted on
+  one map alone scored clearly lower on the other, so expect to adjust them for other forest.
+- **Cliffs:** `large_steep` is drawn as 201 and `large` as 202, as on the club maps.
+- **Knolls and depressions:** no setting helped. karttapullautin reports features from about
+  1.2 m high; the club knolls on Waikaia are 0.8 m high and the pits 0.5 m deep (medians). Of 37
+  knolls it finds 5, and none of the pits. `knolls=0.9` stays.
+- **Form lines:** the default selection already matches Waikaia. Wider settings add more lines
+  than they find.
+- **omap.nz is not a reference.** Its tiles are karttapullautin with stock settings: a stock
+  run on the same lidar puts contours within 1 m of 99% of its contours. Across vegetation
+  settings, agreement with omap.nz did not predict agreement with the club maps (r = -0.29).
+
 ## Caveats
 
 - Club maps generalise and displace features. Cell agreement of 1.0 is not the goal.
