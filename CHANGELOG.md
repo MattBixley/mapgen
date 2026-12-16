@@ -12,6 +12,7 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ### Fixed
 
+- Builds wait longer (about 7 minutes) for the OpenStreetMap servers before giving up.
 - Roads, driveways, car parks and tree shade are no longer drawn as water (301). Near-infrared imagery now counts as water only where it is strongly negative, sunlit and the lidar returns are sparse, and only lidar-classified water spreads into gaps in the survey. Rebuild maps that have false water.
 - Cliff tags point downhill. Their direction was random before, so about half the impassable cliffs (201) were upside down, on sprint maps too.
 
