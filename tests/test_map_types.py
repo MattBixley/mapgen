@@ -18,8 +18,9 @@ from mapgen.omap.symbols import (
     symbols_dir_from_env,
 )
 from mapgen.pipeline import load_lds_layers
+from mapgen.resources import CONFIG_DIR, RULES_DIR
 
-RULES = Path(__file__).parent.parent / "rules"
+RULES = RULES_DIR
 BASE: dict[str, Any] = {"name": "t", "bbox": [1409558, 4920935, 1410555, 4922285]}
 
 # Council classes (config/council/*.yaml, column cls) every rules file must map.
@@ -110,7 +111,7 @@ def test_rules_decide_every_lds_layer(map_type: str) -> None:
     """Every layer in config/lds_layers.yaml has a rule; sprint maps draw no Topo50."""
     std = STANDARDS[map_type]
     rules = [r for r in load_rules(RULES / std.rules_file) if r.source == "lds"]
-    config = Path(__file__).parent.parent / "config" / "lds_layers.yaml"
+    config = CONFIG_DIR / "lds_layers.yaml"
     names = [layer.name for layer in load_lds_layers(config)]
     assert {"streams", "tracks", "crown_land"} <= set(names)
     for name in names:

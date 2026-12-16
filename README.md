@@ -55,7 +55,7 @@ You also need:
    - clean the lidar with LAStools;
    - run [karttapullautin](https://github.com/karttapullautin/karttapullautin) for contours, cliffs and knolls;
    - grid the points for water, vegetation density, shelterbelts, steep rock and an intensity image.
-3. **Classify:** every source feature gets a symbol from a rules file (`rules/issprom2019.yaml` or `rules/isom2017.yaml`). Walls and fences are also detected from lidar.
+3. **Classify:** every source feature gets a symbol from a rules file (`issprom2019.yaml` or `isom2017.yaml` in [`src/mapgen/resources/rules/`](src/mapgen/resources/rules)). Walls and fences are also detected from lidar.
 4. **Clean:**
    - merge overlaps;
    - apply the standard's minimum sizes;
@@ -80,7 +80,7 @@ mapgen calibrate <name> --reference club-map.ocd
 cd ~/Code/map_app && uv tool install --editable . --python 3.14 && mapgen --version
 ```
 
-`mapgen` then picks up code changes at once. Run it from the checkout folder: it reads `.env`, `rules/` and `config/` there, and `mapgen pick` stops with a message if they are missing. Re-run the line after pulling a new release or new dependencies; until you do, `mapgen --version` shows the version from the last install. It replaces a release install of mapgen, and re-running the install line from [Install](#install) switches back.
+`mapgen` then picks up code changes at once. Run it from the checkout folder if your settings are in `.env`: that file is only read from the current folder. Re-run the line after pulling a new release or new dependencies; until you do, `mapgen --version` shows the version from the last install. It replaces a release install of mapgen, and re-running the install line from [Install](#install) switches back.
 
 Builds read `areas/` and write `output/` and `data/cache/` in the folder you run them from, so run them from the checkout folder.
 
@@ -111,7 +111,7 @@ map: sprint                # or forest
 scale: 4000                # sprint 4000/3000, forest 15000/10000
 frame_m: [1600, 1000]      # the drawn rectangle: width, height in metres, magnetic north up, centred on the bbox
 contour_interval_m: 2.5
-council: [dcc, uoo]        # one or more configs in config/council/
+council: [dcc, uoo]        # one or more configs in src/mapgen/resources/config/council/
 private_land: true         # private residential sections as 520 (default: on for sprint, off for forest)
 vegetation: auto           # auto, pullauta or lidar
 lidar:
@@ -163,7 +163,7 @@ mapgen --help                                         # every command and option
 
 ### Council data
 
-Council open data is configured in `config/council/<name>.yaml`:
+Council open data is configured in `src/mapgen/resources/config/council/<name>.yaml`:
 
 - **Councils:** Dunedin, Queenstown Lakes, Central Otago, Christchurch, Wellington, Hutt, New Plymouth, Tauranga, Hamilton, Palmerston North, Nelson, Tasman, Waitaki, Selwyn, Waimakariri and Auckland.
 - **Also:** University of Otago campus trees.

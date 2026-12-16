@@ -55,6 +55,7 @@ from mapgen.omap.georef import Georef, georef_for_area
 from mapgen.omap.surround import build_surround, frame_polygon
 from mapgen.omap.symbols import load_symbol_set, symbol_set_for
 from mapgen.omap.writer import Template, WriteReport, write_omap
+from mapgen.resources import CONFIG_DIR
 from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, detect_shelterbelts
 from mapgen.terrain.cliff_side import orient_cliffs
 from mapgen.terrain.demxyz import dem_to_xyz
@@ -77,8 +78,8 @@ from mapgen.tools import TOOLS, locate
 
 log = logging.getLogger(__name__)
 
-DEFAULT_PULLAUTA_INI = Path("config/pullauta-sprint.ini")
-DEFAULT_LDS_LAYERS = Path("config/lds_layers.yaml")
+DEFAULT_PULLAUTA_INI = CONFIG_DIR / "pullauta-sprint.ini"
+DEFAULT_LDS_LAYERS = CONFIG_DIR / "lds_layers.yaml"
 
 
 @dataclass(frozen=True)

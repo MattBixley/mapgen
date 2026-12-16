@@ -104,9 +104,6 @@ def locate_all(env: dict[str, str] | None = None) -> list[ToolStatus]:
     return [locate(spec, env) for spec in TOOLS]
 
 
-DATA_FOLDERS = ("rules", "config")  # read from the current folder by every build
-
-
 @dataclass(frozen=True)
 class BuildCheck:
     """What a build started from a folder would lack."""
@@ -115,9 +112,9 @@ class BuildCheck:
     lidar_only: list[str]  # needed unless built with --no-lidar
 
 
-def check_build(folder: Path, env: dict[str, str] | None = None) -> BuildCheck:
+def check_build(env: dict[str, str] | None = None) -> BuildCheck:
     """Find what is missing before the user picks an area and starts a build."""
-    blocking = [f"{name}/ folder" for name in DATA_FOLDERS if not (folder / name).is_dir()]
+    blocking: list[str] = []
     lidar_only: list[str] = []
     for status in locate_all(env):
         if status.found:
@@ -131,6 +128,6 @@ def check_build(folder: Path, env: dict[str, str] | None = None) -> BuildCheck:
 
 
 def checkout_dir() -> Path | None:
-    """The source checkout mapgen runs from (an editable install), if there is one."""
+    """The source checkout mapgen runs from (an editable install), if its .env holds settings."""
     root = Path(__file__).resolve().parents[2]
-    return root if all((root / name).is_dir() for name in DATA_FOLDERS) else None
+    return root if (root / ".env").is_file() else None

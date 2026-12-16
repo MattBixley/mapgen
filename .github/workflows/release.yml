@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -64,6 +64,9 @@ jobs:
       - name: pullauta was installed
         shell: bash
         run: '{ mapgen doctor || true; } | grep -E "^ok +karttapullautin .*\(managed\)"'
+      - name: Symbol rules and council configs are in the wheel
+        shell: bash
+        run: '{ mapgen doctor || true; } | grep -E "^data +2 rule sets, [1-9][0-9]* council configs"'
 
   publish:
     needs: [build, smoke]

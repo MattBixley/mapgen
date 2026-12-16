@@ -26,10 +26,11 @@ from mapgen.area import NZTM, Area
 from mapgen.cache import Workspace, atomic_write_json, session
 from mapgen.fetch.lds import _get_features
 from mapgen.fetch.osm import Sleep
+from mapgen.resources import CONFIG_DIR
 
 log = logging.getLogger(__name__)
 
-TOPO50_LAYERS = Path("config/topo50_layers.yaml")
+TOPO50_LAYERS = CONFIG_DIR / "topo50_layers.yaml"
 CREDIT = "Topo50 map data: LINZ (CC BY 4.0)"
 
 Fetcher = Callable[[int, tuple[float, float, float, float]], list[dict[str, Any]]]

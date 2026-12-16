@@ -6,14 +6,19 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
 ### Changed
 
 - `mapgen pick`: the rectangle you draw is the rectangle that gets mapped. It is turned to magnetic north as you draw it, and the build no longer adds corners around it or cuts it to a paper size. Area files store it as `frame_m`. Areas saved earlier build as before; redraw them to get the new behaviour.
-- `mapgen pick` checks for the symbol sets, `rules/` and `config/` before it starts. If any is missing it stops and names the folder, instead of failing when you press Build map. Missing lidar tools give a warning.
+- `mapgen pick` checks for the symbol sets before it starts. If they are missing it stops and says so, instead of failing when you press Build map. Missing lidar tools give a warning.
+- A `rules/` or `config/` folder in your own maps folder is no longer read; `mapgen build --rules FILE` still takes your own rules file.
+- macOS is still supported, but no longer tested for each release.
 - Forest maps: greens now come from karttapullautin, tuned on two field-checked club maps, instead of lidar density (`vegetation: lidar` in the area file restores the old greens). More rock faces are found, and only drops over about 7 m are drawn as impassable (201). Rebuild forest maps made before 0.2.0 to get form lines (103). Sprint maps are unchanged.
 
 ### Fixed
 
+- Installed copies of mapgen can build maps from any folder. The symbol rules and council configs were missing from the 0.2.x releases, so every build outside a source checkout failed. They now ship inside the package (`src/mapgen/resources/` in the repository).
 - `mapgen pick` opens on the LINZ aerial photos, with the switch to OpenStreetMap always visible. If the photos can't load, the page says why and shows OpenStreetMap. The browser no longer keeps an old copy of the page after an update, a failed build shows its error, and a port still held by another picker gives a clear message.
 - Builds wait longer (about 7 minutes) for the OpenStreetMap servers before giving up.
 - Roads, driveways, car parks and tree shade are no longer drawn as water (301). Near-infrared imagery now counts as water only where it is strongly negative, sunlit and the lidar returns are sparse, and only lidar-classified water spreads into gaps in the survey. Rebuild maps that have false water.
@@ -61,7 +66,8 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/MattBixley/mapgen/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/MattBixley/mapgen/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/MattBixley/mapgen/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/MattBixley/mapgen/releases/tag/v0.2.0

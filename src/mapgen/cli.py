@@ -10,6 +10,7 @@ from pathlib import Path
 import typer
 
 from mapgen import __version__, settings
+from mapgen.resources import COUNCIL_DIR, RESOURCES, RULES_DIR
 from mapgen.tools import check_build, checkout_dir, locate_all
 
 AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
@@ -120,14 +121,14 @@ def topo50(
 
 def _check_pick_folder(folder: Path) -> None:
     """Stop before the user draws an area that could not be built from this folder."""
-    check = check_build(folder)
+    check = check_build()
     if check.blocking:
         typer.echo(f"mapgen pick: maps can't be built from {folder}. Missing:", err=True)
         for item in [*check.blocking, *check.lidar_only]:
             typer.echo(f"  - {item}", err=True)
         checkout = checkout_dir()
         if checkout is not None and checkout != folder.resolve():
-            typer.echo(f'Run it from your mapgen folder: cd "{checkout}"', err=True)
+            typer.echo(f'Your settings are in {checkout / ".env"}: cd "{checkout}"', err=True)
         else:
             typer.echo("Run `mapgen doctor` for how to fix this.", err=True)
         raise typer.Exit(code=1)
@@ -340,6 +341,8 @@ def doctor() -> None:
             typer.echo(f"        {status.spec.source_url} ({status.spec.licence})")
     for line in _key_lines():
         typer.echo(line)
+    rules, councils = len(list(RULES_DIR.glob("*.yaml"))), len(list(COUNCIL_DIR.glob("*.yaml")))
+    typer.echo(f"data    {rules} rule sets, {councils} council configs ({RESOURCES})")
     typer.echo(f"config  {settings.config_path()}")
     typer.echo(f"tools   {settings.tools_dir()}")
     if not all(s.found for s in statuses):

@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 from shapely.geometry import LineString, Point, box
 
 from mapgen.features.rules import classify, load_rules
+from mapgen.resources import RULES_DIR
 
-RULES = load_rules(Path("rules/isom2017.yaml"))
+RULES = load_rules(RULES_DIR / "isom2017.yaml")
 LINE = LineString([(0, 0), (10, 0)])
 
 

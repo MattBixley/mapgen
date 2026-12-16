@@ -23,8 +23,8 @@ The picker's "Map type" menu sets it, along with the scales and contour interval
 
 | `map:` | Standard | Scales | Contours | Rules | OOM symbol set |
 |---|---|---|---|---|---|
-| `sprint` (default) | ISSprOM 2019-2 | 1:4000, 1:3000 | 2.5 m (or 2 m) | rules/issprom2019.yaml | `4000/ISSprOM 2019_4000.omap`, also for 1:3000 |
-| `forest` | ISOM 2017-2 | 1:15000, 1:10000 | 5 m (or 2.5 m on flat ground) | rules/isom2017.yaml | `15000/ISOM 2017-2_15000.omap`; 1:10000 uses `10000/ISOM 2017-2_10000.omap` (symbols enlarged to 150 %) |
+| `sprint` (default) | ISSprOM 2019-2 | 1:4000, 1:3000 | 2.5 m (or 2 m) | src/mapgen/resources/rules/issprom2019.yaml | `4000/ISSprOM 2019_4000.omap`, also for 1:3000 |
+| `forest` | ISOM 2017-2 | 1:15000, 1:10000 | 5 m (or 2.5 m on flat ground) | src/mapgen/resources/rules/isom2017.yaml | `15000/ISOM 2017-2_15000.omap`; 1:10000 uses `10000/ISOM 2017-2_10000.omap` (symbols enlarged to 150 %) |
 
 - Any other scale is an error that names the right map type. For example, a sprint map
   at 1:10000 says to use `map: forest`.
@@ -82,7 +82,7 @@ could not be used (no DSM, a council server down) are listed at the top of
 | Fetch | OSM (Overpass), LINZ buildings/property/facilities/reserves, LINZ aerial 0.3 m, LINZ 1 m DEM + DSM, LINZ near-infrared imagery, OpenTopography lidar, council open data (DCC, QLDC, CODC; `mapgen pick` picks the council from the district) |
 | Terrain | LAStools (las2las) + karttapullautin: contours at the area's `contour_interval_m` (default 2.5 m, index every 5th), cliffs, knolls; form lines (103) on forest maps only |
 | Landcover | DSM − DEM heights + NDVI: canopy, shrub, grass, paved candidates |
-| Classify | `rules/issprom2019.yaml`: first matching rule wins |
+| Classify | `src/mapgen/resources/rules/issprom2019.yaml`: first matching rule wins |
 | Vegetation | pullauta vegetation_bit.png (lidar runs): green shades -> 406/408/410, kept only on canopy/shrub, majority-smoothed, nested |
 | Clean | LINZ buildings preferred, buildings < 0.6 m apart merged, terrain removed on structures, duplicate cliffs dropped, detail inside 520 removed, landcover fills gaps only, trees thinned, private lots → 520 |
 | Compliance | ISSprOM 2019-2 minimum sizes and line lengths; narrow passages (< 1.6 m) reported |

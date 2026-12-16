@@ -8,6 +8,7 @@ import pytest
 from shapely.geometry import LineString, MultiLineString, Point, box
 
 from mapgen.features.rules import classify, load_rules, row_properties, rules_from_list
+from mapgen.resources import RULES_DIR
 
 RULES = rules_from_list(
     [
@@ -129,7 +130,7 @@ def test_bad_rules_rejected(tmp_path: Path) -> None:
 
 
 def test_repo_rules_file_loads_and_covers_core_symbols() -> None:
-    rules = load_rules(Path("rules/issprom2019.yaml"))
+    rules = load_rules(RULES_DIR / "issprom2019.yaml")
     symbols = {r.symbol for r in rules}
     assert {"521", "518", "515", "532.6", "501.5", "401", "301"} <= symbols
     cases = [
@@ -213,7 +214,7 @@ def test_size_limits_apply_per_part() -> None:
 
 
 def _repo(layer: str, tags: dict[str, str], geom: Any = None) -> list[Any]:
-    rules = load_rules(Path("rules/issprom2019.yaml"))
+    rules = load_rules(RULES_DIR / "issprom2019.yaml")
     if geom is None:
         geom = {"lines": LINE, "polygons": box(0, 0, 10, 10), "points": Point(0, 0)}[layer]
     feats, _ = classify(rules, "osm", layer, [(osm(tags), geom)])
@@ -309,7 +310,7 @@ def test_repo_rules_table(layer: str, tags: dict[str, str], symbol: str | None, 
 
 
 def test_playground_symbol_and_flag_match_council() -> None:
-    rules = load_rules(Path("rules/issprom2019.yaml"))
+    rules = load_rules(RULES_DIR / "issprom2019.yaml")
     o = _repo("polygons", {"leisure": "playground"})
     c, _ = classify(rules, "council", "x", [({"cls": "playground"}, box(0, 0, 9, 9))])
     assert (o[0].symbol, o[0].flags) == (c[0].symbol, c[0].flags)
@@ -317,7 +318,7 @@ def test_playground_symbol_and_flag_match_council() -> None:
 
 def test_repo_catch_alls_report_rule_gaps() -> None:
     """W8: rows only a catch-all reaches show under "Unmapped source features"."""
-    rules = load_rules(Path("rules/issprom2019.yaml"))
+    rules = load_rules(RULES_DIR / "issprom2019.yaml")
     sq = box(0, 0, 9, 9)
     rows = [(osm({"man_made": "thing"}), sq), (osm({"leisure": "x"}), sq)]
     _, rep = classify(rules, "osm", "polygons", rows)

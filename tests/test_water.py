@@ -9,6 +9,7 @@ from mapgen.features.merge import merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.rules import classify, load_rules
 from mapgen.features.water import add_sea, sea_polygon
+from mapgen.resources import RULES_DIR
 
 EXTENT = (0.0, 0.0, 100.0, 100.0)
 # West to east along y=40: the sea (right-hand side) is to the south.
@@ -87,9 +88,7 @@ def test_landcover_never_covers_the_sea() -> None:
 
 
 def test_osm_water_rules_make_sea_and_bay_water() -> None:
-    from pathlib import Path
-
-    rules = load_rules(Path("rules/issprom2019.yaml"))
+    rules = load_rules(RULES_DIR / "issprom2019.yaml")
     row = {"osm_id": "1", "tags": json.dumps({"natural": "coastline"})}
     feats, _ = classify(rules, "osm", "lines", [(row, COAST)])
     assert [f.symbol for f in feats] == ["301"] and feats[0].tags["natural"] == "coastline"

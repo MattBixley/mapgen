@@ -36,6 +36,7 @@ from mapgen.omap.surround import (
     frame_size_mm,
     usable_paper_um,
 )
+from mapgen.resources import COUNCIL_DIR
 from mapgen.settings import get_key
 
 log = logging.getLogger(__name__)
@@ -248,7 +249,7 @@ def council_at(
     lat: float,
     lon: float,
     http: requests.Session | None = None,
-    folder: Path = Path("config/council"),
+    folder: Path = COUNCIL_DIR,
 ) -> dict[str, Any]:
     """The district at a point and the council configs that cover it. "council"
     joins them with commas ("dcc,uoo"; None if none), as the page's select and
@@ -279,7 +280,7 @@ def existing_areas(folder: Path = Path("areas")) -> list[dict[str, Any]]:
     return out
 
 
-def councils(folder: Path = Path("config/council")) -> list[str]:
+def councils(folder: Path = COUNCIL_DIR) -> list[str]:
     """Each config, plus "a,b" for districts that several configs cover."""
     names = sorted(p.stem for p in folder.glob("*.yaml"))
     by_district: dict[str, list[str]] = {}
