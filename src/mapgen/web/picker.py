@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import parse_qs, quote
 
 import requests
 from pyproj import Transformer
@@ -38,10 +39,18 @@ from mapgen.omap.surround import (
 )
 from mapgen.resources import COUNCIL_DIR
 from mapgen.settings import get_key
+from mapgen.web import georef
 
 log = logging.getLogger(__name__)
 
 PAGE = Path(__file__).with_name("picker.html")
+STATIC = {  # address -> (file beside this one, content type)
+    "/": ("picker.html", "text/html; charset=utf-8"),
+    "/index.html": ("picker.html", "text/html; charset=utf-8"),
+    "/georef": ("georef.html", "text/html; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/common.js": ("common.js", "text/javascript; charset=utf-8"),
+}
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 DATASET_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")  # e.g. "NZ21_OtagoCC"
 BASEMAPS_URL = "https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/{z}/{x}/{y}.webp"
@@ -387,6 +396,8 @@ class PickerHandler(BaseHTTPRequestHandler):
         if ctype != "application/json":
             raise ValueError("expected Content-Type: application/json")
         n = int(self.headers.get("Content-Length") or 0)
+        if not 0 <= n <= georef.MAX_BODY:
+            raise ValueError("the file is too large")
         data = json.loads(self.rfile.read(n) or b"{}")
         if not isinstance(data, dict):
             raise ValueError("expected a JSON object")
@@ -398,8 +409,13 @@ class PickerHandler(BaseHTTPRequestHandler):
             self._json({"error": "forbidden"}, 403)
             return
         try:
-            if path in ("/", "/index.html"):
-                self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            if path in STATIC:
+                name, ctype = STATIC[path]
+                self._send(200, PAGE.with_name(name).read_bytes(), ctype)
+            elif path == "/api/georef/areas":
+                self._json({"areas": georef.built_areas(self.areas_dir)})
+            elif path == "/api/georef/file":
+                self._corrected_map()
             elif path == "/api/areas":
                 self._json({"areas": existing_areas(self.areas_dir), "councils": councils()})
             elif path == "/api/build":
@@ -430,6 +446,10 @@ class PickerHandler(BaseHTTPRequestHandler):
                 self._json({"datasets": lidar_options(req["bbox"], self.http)})
             elif self.path == "/api/save":
                 self._json({"path": str(self._save(req))})
+            elif self.path == "/api/georef/preview":
+                self._json(georef.preview(req))
+            elif self.path == "/api/georef/fit":
+                self._json(georef.fit(req, self.areas_dir))
             elif self.path == "/api/build":
                 self.job.start(req["name"], bool(req.get("lidar", True)), self.areas_dir)
                 self._json(self.job.status())
@@ -449,6 +469,22 @@ class PickerHandler(BaseHTTPRequestHandler):
         self.areas_dir.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
         return path
+
+    def _corrected_map(self) -> None:
+        query = parse_qs(self.path.partition("?")[2])
+        try:
+            path = georef.corrected_file(query["area"][0], query["name"][0])
+        except (KeyError, ValueError) as err:
+            self._json({"error": str(err)}, 404)
+            return
+        if path.suffix == ".html":
+            # Our own report: static, so nothing in it may run or load.
+            policy = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"}
+            self._send(200, path.read_bytes(), "text/html; charset=utf-8", policy)
+            return
+        name = f"attachment; filename*=UTF-8''{quote(path.name)}"
+        ctype = "application/octet-stream"
+        self._send(200, path.read_bytes(), ctype, {"Content-Disposition": name})
 
     def _tile(self, z: str, x: str, y: str) -> None:
         key = get_key("LINZ_BASEMAPS_KEY")
