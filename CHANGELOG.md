@@ -6,6 +6,12 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
+### Added
+
+- Council data for Mackenzie District (Tekapo, Twizel, Fairlie): trees, gardens, mown grass, playgrounds, fences, paths, car parks and open drains. `mapgen pick` selects it when you draw a map there.
+
 ## [0.3.0] - 2026-12-17
 
 ### Changed
@@ -66,7 +72,8 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/MattBixley/mapgen/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MattBixley/mapgen/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/MattBixley/mapgen/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/MattBixley/mapgen/compare/v0.2.0...v0.2.1

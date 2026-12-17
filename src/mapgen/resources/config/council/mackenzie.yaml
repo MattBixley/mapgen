@@ -1,0 +1,69 @@
+# Mackenzie District Council (Tekapo, Twizel, Fairlie), ArcGIS Online (no key).
+# Org LNMktt4H8vwve1Eu (mackenziecouncil.maps.arcgis.com).
+# Licence (checked 2026-12-17): none stated. All items are public with empty
+# licenseInfo and accessInformation; the parks layers are described as "created
+# for the purposes of public tender". Used under the user's decision of
+# 2026-12-14 (docs/research/linz_vector_layers.md section 6).
+# OSM district: "Mackenzie District" at Tekapo, Fairlie and Twizel (Overpass
+# is_in, 2026-12-17).
+# Not used: Lawn Areas (older copy of Mowing Areas), walking tracks (no common
+# class; OSM and LINZ have tracks), seats, piped stormwater, side drains, and
+# Stage_4_Notable_Trees (proposal; the Decisions layer replaced it).
+credit: "Parks, trees, drains: Mackenzie District Council (licence not stated)"
+districts: ["Mackenzie District"]
+layers:
+  # Survey of SH8 (Peace Avenue) and the Twizel and Tekapo cemeteries: 706
+  # trees, no heights. The 100 marked for removal (one is a stump) are dropped.
+  - name: trees
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Stage_4_Notable_Trees_Peace_Avenue/FeatureServer/35
+    fields: [age_class, remove_tre]
+    kind: tree
+    maturity_field: age_class
+    mature_values: [Mature]
+    status_field: remove_tre
+    exclude_values: ["Yes"]
+  - name: notable_trees
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Notable_Tree_Decisions/FeatureServer/0
+    fields: [species, treeGrouping]
+    kind: notable_tree
+  # Gardens are mapped out of bounds (520), so the 1.3 ha tussock stormwater
+  # basin at Lochinver, Tekapo ("Lochinver SW detenti") is left out.
+  - name: gardens
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Garden_Areas_view/FeatureServer/0
+    fields: [Name, Plantings]
+    where: "Name IS NULL OR Name NOT LIKE '%SW detenti%'"
+    kind: garden
+  # Category A (best kept) to D; D is rough grass mown about once a year.
+  - name: mowing
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Mowing_Areas_Public_Tender_View/FeatureServer/0
+    fields: [Category]
+    class_field: Category
+    classes: {turf: [A, B, C]}
+  - name: playgrounds
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Playgrounds_Public_Tender_View/FeatureServer/0
+    fields: [Name]
+    kind: playground
+  - name: fences
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Facilities_Public_Tender_View/FeatureServer/7
+    fields: [Type]
+    class_field: Type
+    classes:
+      bollard: [chain bollard]
+      fence: [wooden, wire, mesh, wood & rope, wire & gate, "block,& gate"]
+  - name: tree_areas
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Facilities_Public_Tender_View/FeatureServer/8
+    fields: [tree_areas]
+    kind: tree_group
+  - name: footpaths
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Facilities_Public_Tender_View/FeatureServer/11
+    fields: [footpaths]
+    kind: paved
+  - name: carparks
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Facilities_Public_Tender_View/FeatureServer/13
+    fields: [carpark]
+    kind: paved
+  - name: open_drains
+    url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Storm_Water_view/FeatureServer/2
+    fields: [ASSET_TYPE]
+    where: "ASSET_TYPE = 'Open Drain'"
+    kind: drain
