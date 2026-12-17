@@ -1,6 +1,6 @@
-"""The "Fix an old map" tab of `mapgen pick`: show an old map over the new one, fit it,
-and hand back the corrected file. The page sends the old file with each request, so
-nothing has to be kept between them."""
+"""The "Fix an old map" tab of `mapgen pick`: show an old map over the new one, or over LINZ
+and OpenStreetMap lines when no new map was built, fit it, and hand back the corrected file.
+The page sends the old file with each request, so nothing has to be kept between them."""
 
 from __future__ import annotations
 
@@ -17,7 +17,8 @@ from pyproj import Transformer
 from mapgen.area import NZTM, WGS84, load_area
 from mapgen.calibrate.model import MapData
 from mapgen.calibrate.score import overlap, read_map
-from mapgen.regeo.drawing import SUFFIXES, open_drawing
+from mapgen.regeo import public
+from mapgen.regeo.drawing import SUFFIXES, Drawing, open_drawing
 from mapgen.regeo.report import ground_lines, summary
 from mapgen.regeo.run import Options
 from mapgen.regeo.run import georeference as run_georeference
@@ -32,11 +33,18 @@ _TO_WGS = Transformer.from_crs(NZTM, WGS84, always_xy=True)
 _busy = threading.Lock()  # one fit at a time
 
 
-def _area_name(value: Any) -> str:
+def _area_name(value: Any) -> str | None:
+    """The built area to fit to; None for LINZ and OpenStreetMap data."""
     name = str(value or "")
-    if not AREA_RE.fullmatch(name):
-        raise ValueError("choose the new map to compare with")
-    return name
+    if name and not AREA_RE.fullmatch(name):
+        raise ValueError("choose what to fit the old map to")
+    return name or None
+
+
+def _upload_folder(req: dict[str, Any], area: str | None, output: Path) -> Path:
+    if area:
+        return output / area / "georef" / "old"
+    return output / public.FOLDER / public.map_slug(Path(str(req.get("filename") or ""))) / "old"
 
 
 def built_areas(areas_dir: Path, output: Path = Path("output")) -> list[str]:
@@ -69,8 +77,11 @@ def _save_upload(req: dict[str, Any], folder: Path) -> Path:
     return path
 
 
-def _display_offset(old: MapData, new: MapData) -> XY:
-    """Where to draw an old map that lies nowhere near the new one: on top of it."""
+def _display_offset(old: MapData, new: MapData, at: tuple[float, float] | None = None) -> XY:
+    """Where to draw an old map that lies nowhere near the new one: on top of it, or where
+    the user put it."""
+    if at is not None:
+        return np.asarray((np.array(at) - public.middle(old)).round())
     if overlap(old, new) is not None:
         return np.zeros(2)
     mids = []
@@ -80,6 +91,21 @@ def _display_offset(old: MapData, new: MapData) -> XY:
         mids.append(np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]))
     out: XY = (mids[1] - mids[0]).round()
     return out
+
+
+def _place(req: dict[str, Any]) -> tuple[float, float] | None:
+    at = req.get("at")
+    return public.place(float(at[0]), float(at[1])) if at else None
+
+
+def _reference_data(
+    drawing: Drawing, area: str | None, at: tuple[float, float] | None, output: Path
+) -> tuple[MapData, list[str]]:
+    if area:
+        return read_map(output / area / f"{area}.omap"), []
+    ground = public.search_area(drawing, at)
+    data, _, notes = public.fetch_lines(ground, public.workspace(drawing.path))
+    return data, notes
 
 
 def _options(req: dict[str, Any], offset: XY) -> Options:
@@ -92,40 +118,47 @@ def _options(req: dict[str, Any], offset: XY) -> Options:
         reshape=bool(req.get("reshape", True)),
         points=tuple(points),
         points_only=bool(req.get("points_only", False)),
+        at=_place(req),
     )
 
 
 def preview(req: dict[str, Any], output: Path = Path("output")) -> dict[str, Any]:
-    """Old and new map as they are, for the overlay."""
-    area = _area_name(req.get("area"))
-    old = open_drawing(_save_upload(req, output / area / "georef" / "old"))
-    new = read_map(output / area / f"{area}.omap")
-    offset = _display_offset(old.data, new)
-    far = bool(np.abs(offset).max() > 0)
-    notes = [old.note] if old.note else []
-    if far:
+    """The old map and what it will be fitted to, for the overlay."""
+    area, at = _area_name(req.get("area")), _place(req)
+    old = open_drawing(_save_upload(req, _upload_folder(req, area, output)))
+    try:
+        with _busy:  # the download cache is shared with fits
+            new, notes = _reference_data(old, area, at, output)
+    except public.NoPlaceError:
+        return {"before": [], "reference": [], "notes": [], "needs_place": True}
+    offset = _display_offset(old.data, new, at)
+    if old.note:
+        notes.insert(0, old.note)
+    if at is None and np.abs(offset).max() > 0:
         notes.append("The old map lies far from the new one, so it is shown on top of it.")
     return {
         "before": _latlon(ground_lines(old.data), offset),
         "reference": _latlon(ground_lines(new), np.zeros(2)),
         "notes": notes,
+        "needs_place": False,
     }
 
 
 def fit(req: dict[str, Any], areas_dir: Path, output: Path = Path("output")) -> dict[str, Any]:
-    name = _area_name(req.get("area"))
-    area = load_area(str(areas_dir / f"{name}.yaml"))
+    name, at = _area_name(req.get("area")), _place(req)
+    area = load_area(str(areas_dir / f"{name}.yaml")) if name else None
     if not _busy.acquire(blocking=False):
         raise RuntimeError("another old map is being fitted: wait for it to finish")
     try:
-        folder = output / name / "georef"
-        path = _save_upload(req, folder / "old")
-        reference = output / name / f"{name}.omap"
+        uploads = _upload_folder(req, name, output)
+        path = _save_upload(req, uploads)
         offset = np.zeros(2)
         if req.get("points"):
-            offset = _display_offset(open_drawing(path).data, read_map(reference))
+            old = open_drawing(path)
+            offset = _display_offset(old.data, _reference_data(old, name, at, output)[0], at)
+        reference = output / name / f"{name}.omap" if name else None
         result = run_georeference(
-            path, area, _options(req, offset), reference=reference, out_dir=folder
+            path, area, _options(req, offset), reference=reference, out_dir=uploads.parent
         )
     finally:
         _busy.release()
@@ -134,15 +167,17 @@ def fit(req: dict[str, Any], areas_dir: Path, output: Path = Path("output")) -> 
         "summary": summary(result),
         "weak": result.share < 0.5,
         "path": str(result.path),
+        "folder": name or f"{public.FOLDER}/{uploads.parent.name}",
         "file": result.path.name,
         "report": result.html.name,
     }
 
 
-def corrected_file(area: str, name: str, output: Path = Path("output")) -> Path:
-    folder = output / _area_name(area) / "georef"
-    path = folder / name
-    ok = FILE_RE.fullmatch(name) and path.suffix in (*SUFFIXES, ".html")
-    if not ok or not path.is_file():
+def corrected_file(folder: str, name: str, output: Path = Path("output")) -> Path:
+    """A file made by ``fit``: ``folder`` is an area name or old-maps/<map>."""
+    slug = folder.removeprefix(f"{public.FOLDER}/")
+    ok = AREA_RE.fullmatch(slug) and FILE_RE.fullmatch(name)
+    path = output / folder / name if slug != folder else output / folder / "georef" / name
+    if not ok or path.suffix not in (*SUFFIXES, ".html") or not path.is_file():
         raise ValueError("no such corrected map or report")
     return path

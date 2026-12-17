@@ -1,5 +1,5 @@
-"""`mapgen georef`: fit an old map to the map mapgen built of the same area and save a
-corrected copy in output/<area>/georef. The old file itself is never changed."""
+"""`mapgen georef`: fit an old map to the map mapgen built of the same area, or to LINZ and
+OpenStreetMap data, and save a corrected copy. The old file itself is never changed."""
 
 from __future__ import annotations
 
@@ -13,13 +13,12 @@ import shapely
 from shapely import MultiPoint
 
 from mapgen.area import Area
-from mapgen.cache import atomic_write_text
+from mapgen.cache import atomic_write_bytes, atomic_write_text
 from mapgen.calibrate.model import MapData
 from mapgen.calibrate.score import read_map
 from mapgen.omap.georef import grid_factors
 from mapgen.regeo.contours import ContourCheck, check_contours
-from mapgen.regeo.drawing import Drawing, Sheet, open_drawing
-from mapgen.regeo.layout import is_layout
+from mapgen.regeo.drawing import Drawing, Sheet, ground_points, open_drawing
 from mapgen.regeo.match import (
     MODELS,
     OLD_STEP_M,
@@ -35,6 +34,7 @@ from mapgen.regeo.match import (
     sample_lines,
     targets,
 )
+from mapgen.regeo.public import Reference, built_reference, public_reference
 from mapgen.regeo.report import build_report, overlay_svg, to_html, to_markdown
 from mapgen.regeo.result import GEOREF_ONLY, Result
 from mapgen.regeo.warp import XY, Warp, similarity
@@ -53,6 +53,7 @@ class Options:
     points: tuple[tuple[tuple[float, float], tuple[float, float]], ...] = ()  # old -> true, NZTM
     points_only: bool = False
     crs: str | None = None
+    at: tuple[float, float] | None = None  # NZTM middle of an old map that is far off
 
 
 def _from_points(points: Pairs, centre: tuple[float, float]) -> Warp:
@@ -101,22 +102,11 @@ def _fit(
     return model, warp, scores
 
 
-def _drawn(data: MapData) -> XY:
-    pts = [
-        shapely.get_coordinates(o.geometry)
-        for o in data.objects
-        if not is_layout(int(o.code.split(".")[0]) if o.code.split(".")[0].isdigit() else 0)
-    ]
-    if not pts:
-        raise ValueError("the old map has no ground features")
-    return np.vstack(pts)
-
-
 def _new_sheet(drawing: Drawing, warp: Warp, declination: float, reshape: bool) -> Sheet:
     """Where the corrected paper lies. Reshaped: magnetic north up at the declination of the
     new map, with the middle of the drawing where it was on the paper. Otherwise: the turn
     and shift that suit the untouched drawing best."""
-    old_ground = _drawn(drawing.data)
+    old_ground = ground_points(drawing.data)
     unit = drawing.sheet.unit
     # Paper coordinates of the drawing, through the old CRS.
     mid = old_ground.mean(axis=0)
@@ -151,31 +141,59 @@ def _beyond(old: MapData, warp: Warp, ref: dict[str, Target]) -> float:
     return 1 - float(shapely.contains_xy(hull, at).mean())
 
 
+def _save(drawing: Drawing, raw: bytes, out_dir: Path) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    old = drawing.path
+    out = out_dir / f"{old.stem}_georef{old.suffix.lower()}"
+    if out.resolve() == old.resolve():
+        raise ValueError("the corrected map would replace the old one: choose another folder")
+    return atomic_write_bytes(out, raw)
+
+
+def _contours(old: MapData, new: MapData, dem: Path | None, here: Warp) -> ContourCheck | None:
+    if dem is None:
+        return None
+    a, b = (check_contours(d, dem, here, here) for d in (old, new))
+    return ContourCheck(a.before_m, b.before_m, b.contours) if a and b else None
+
+
+def find_reference(
+    drawing: Drawing, area: Area | None, opts: Options, path: Path | None = None
+) -> Reference:
+    """The built map of the area, or public data for the old map's ground without one."""
+    return built_reference(area, path) if area else public_reference(drawing, opts.at)
+
+
 def georeference(
     old_path: Path,
-    area: Area,
+    area: Area | None = None,
     opts: Options | None = None,
     *,
     reference: Path | None = None,
     out_dir: Path | None = None,
-    dem: Path | None = None,
 ) -> Result:
+    """Fit the old map to the built map of ``area``, or to LINZ, OpenStreetMap and council
+    data when there is no area, and write the corrected copy and its report."""
     opts = opts or Options()
     if opts.model not in ("auto", *MODELS):
         raise ValueError(f"model must be auto, {', '.join(MODELS)}")
-    if area.declination_deg is None:
-        raise ValueError(f"area {area.name} has no declination_deg")
-    reference = reference or Path("output") / area.name / f"{area.name}.omap"
-    if not reference.is_file():
-        raise ValueError(f"no built map at {reference}: run `mapgen build {area.name}` first")
     drawing = open_drawing(old_path, opts.crs)
-    ref_data = read_map(reference)
-    old, ref = sample_lines(drawing.data, OLD_STEP_M), targets(sample_lines(ref_data, REF_STEP_M))
-    mid = _drawn(drawing.data).mean(axis=0)
+    against = find_reference(drawing, area, opts, reference)
+    result = fit_drawing(drawing, against, opts, out_dir or against.out_dir)
+    doc = build_report(result, old_path.name)
+    atomic_write_text(result.report, to_markdown(doc))
+    atomic_write_text(result.html, to_html(doc, overlay_svg(result)))
+    return result
+
+
+def fit_drawing(drawing: Drawing, against: Reference, opts: Options, out_dir: Path) -> Result:
+    old = sample_lines(drawing.data, OLD_STEP_M)
+    ref = targets(sample_lines(against.data, REF_STEP_M))
+    mid = ground_points(drawing.data).mean(axis=0)
     centre = (float(mid[0]), float(mid[1]))
     model, warp, scores = _fit(old, ref, centre, opts)
 
-    sheet = _new_sheet(drawing, warp, area.declination_deg, opts.reshape)
+    sheet = _new_sheet(drawing, warp, against.declination_deg, opts.reshape)
     paper: tuple[XY, XY] | None = None
 
     def move(xy: XY) -> XY:
@@ -184,32 +202,18 @@ def georeference(
     if opts.reshape:
         at = _invert(drawing, mid) + 1000.0 * np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
         paper = similarity(at, sheet.to_paper(warp.linear(drawing.to_old_ground(at))))
-    raw, counts = drawing.rewrite(move, paper, sheet, area.declination_deg)
-    out_dir = out_dir or Path("output") / area.name / "georef"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{old_path.stem}_georef{old_path.suffix.lower()}"
-    if out.resolve() == old_path.resolve():
-        raise ValueError("the corrected map would replace the old one: choose another folder")
-    tmp = out.with_name(out.name + ".part")
-    tmp.write_bytes(raw)
-    tmp.replace(out)
+    raw, counts = drawing.rewrite(move, paper, sheet, against.declination_deg)
+    out = _save(drawing, raw, out_dir)
 
     # Everything reported from here on is measured on the file just written.
     new_data = read_map(out)
     new = sample_lines(new_data, OLD_STEP_M)
     here = Warp.identity(centre)
-    dem = dem or Path("data/cache") / area.name / "elevation" / "dem.tif"
-    old_check, new_check = (check_contours(d, dem, here, here) for d in (drawing.data, new_data))
-    contours = (
-        ContourCheck(old_check.before_m, new_check.before_m, new_check.contours)
-        if old_check and new_check
-        else None
-    )
     share = matched(new, ref, here)[1]
-    notes = [drawing.note] if drawing.note else []
+    notes = [*([drawing.note] if drawing.note else []), *against.notes]
     if share < TRUSTED_SHARE:
         notes.append("Weak match: check the overlay, or mark matching points by hand.")
-    result = Result(
+    return Result(
         path=out,
         report=out.with_suffix(".md"),
         html=out.with_suffix(".html"),
@@ -217,7 +221,7 @@ def georeference(
         warp=warp,
         before=quality(old, ref, here),
         after=quality(new, ref, here),
-        contours=contours,
+        contours=_contours(drawing.data, new_data, against.dem, here),
         held_out=scores,
         counts=counts,
         old_sheet=drawing.sheet,
@@ -227,9 +231,7 @@ def georeference(
         notes=tuple(notes),
         old=drawing.data,
         new=new_data,
-        reference=ref_data,
+        reference=against.data,
+        label=against.label,
+        source=against.source,
     )
-    doc = build_report(result, old_path.name, reference)
-    atomic_write_text(result.report, to_markdown(doc))
-    atomic_write_text(result.html, to_html(doc, overlay_svg(result)))
-    return result

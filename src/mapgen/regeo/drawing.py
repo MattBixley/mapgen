@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import shapely
 from lxml import etree
 
 from mapgen.area import NZTM
@@ -19,7 +20,7 @@ from mapgen.calibrate.ocd_reader import read_ocd
 from mapgen.calibrate.omap_reader import read_georef as read_omap_georef
 from mapgen.calibrate.omap_reader import read_omap
 from mapgen.omap.georef import Georef, grid_factors
-from mapgen.regeo.layout import Counts
+from mapgen.regeo.layout import Counts, is_layout
 from mapgen.regeo.ocd_edit import edit_ocd
 from mapgen.regeo.omap_edit import edit_omap
 from mapgen.regeo.warp import XY
@@ -91,6 +92,18 @@ class Drawing:
             grid_scale_factor=self.grid_scale,
         )
         return edit_omap(raw, move, georef)
+
+
+def ground_points(data: MapData) -> XY:
+    """Every vertex of the ground features (no text, north lines or legend)."""
+    pts = [
+        shapely.get_coordinates(o.geometry)
+        for o in data.objects
+        if not is_layout(int(o.code.split(".")[0]) if o.code.split(".")[0].isdigit() else 0)
+    ]
+    if not pts:
+        raise ValueError("the old map has no ground features")
+    return np.vstack(pts)
 
 
 def _open_ocd(path: Path, crs: str | None) -> Drawing:

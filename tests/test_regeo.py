@@ -410,10 +410,10 @@ def test_web_tab(server: str, project: Path) -> None:
     code, raw = _call(server + "/api/georef/fit", {**old, "model": "similarity"})
     got = json.loads(raw)
     assert code == 200 and got["file"] == "my old map_georef.ocd" and not got["weak"]
-    query = urllib.parse.urlencode({"area": "t", "name": got["file"]})
+    query = urllib.parse.urlencode({"folder": got["folder"], "name": got["file"]})
     code, raw = _call(f"{server}/api/georef/file?{query}")
     assert code == 200 and raw == (project / got["path"]).read_bytes()
-    query = urllib.parse.urlencode({"area": "t", "name": got["report"]})
+    query = urllib.parse.urlencode({"folder": "t", "name": got["report"]})
     code, raw = _call(f"{server}/api/georef/file?{query}")
     assert code == 200 and b"<h1>Georeferencing: my old map.ocd</h1>" in raw
 
@@ -438,7 +438,7 @@ def test_web_tab_refuses_bad_requests(server: str) -> None:
         code, raw = _call(server + "/api/georef/preview", {**good, **change})
         assert code == 400 and json.loads(raw)["error"]
     for name in ("../../areas/t.yaml", "none.ocd"):
-        query = urllib.parse.urlencode({"area": "t", "name": name})
+        query = urllib.parse.urlencode({"folder": "t", "name": name})
         assert _call(f"{server}/api/georef/file?{query}")[0] == 404
 
 

@@ -121,9 +121,7 @@ def _rows(
             dists.append(d)
             weights.append((1 - np.minimum(np.abs(d) / radius, 1) ** 2) ** 2 / math.sqrt(len(i)))
     if sum(map(len, pts)) < MIN_SAMPLES:
-        raise ValueError(
-            "too few tracks, fences or buildings match the new map: mark matching points by hand"
-        )
+        raise ValueError("too few tracks, fences or buildings match: mark matching points by hand")
     return np.vstack(pts), np.vstack(normals), np.concatenate(dists), np.concatenate(weights)
 
 
@@ -333,7 +331,5 @@ def best_start(old: dict[str, Lines], ref: dict[str, Target], starts: Iterable[W
         if 0.8 < warp.scale < 1.25:
             fits.append((matched(old, ref, warp)[0], len(fits), warp))
     if not fits:
-        raise ValueError(
-            "could not line the old map up with the new one: mark matching points by hand"
-        )
+        raise ValueError("could not line the old map up: mark matching points by hand")
     return max(fits, key=lambda f: (f[0], -f[1]))[2]

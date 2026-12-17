@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from html import escape
-from pathlib import Path
 
 import numpy as np
 import shapely
@@ -16,8 +15,7 @@ from mapgen.regeo.result import GEOREF_ONLY, Result
 from mapgen.regeo.warp import XY
 
 SVG_WIDTH = 1000.0
-COLOURS = (("reference", "New map", "#2563eb"), ("old", "Old map, as it was", "#dc2626"),
-           ("new", "Old map, corrected", "#16a34a"))  # fmt: skip
+COLOURS = {"reference": "#2563eb", "old": "#dc2626", "new": "#16a34a"}
 STYLE = """
 body { font: 16px/1.5 system-ui, sans-serif; color: #1d2a1f; max-width: 960px; margin: 2rem auto;
        padding: 0 1rem; }
@@ -50,11 +48,13 @@ class Report:
 def summary(r: Result) -> list[str]:
     """The result in plain lines, for the terminal and the web page."""
     way = "anticlockwise" if r.warp.rotation_deg >= 0 else "clockwise"
+    shift = float(np.hypot(*r.warp.shift))
+    far = f"{shift:.1f} m" if shift < 10_000 else f"{shift / 1000:.0f} km"
     local = f", local shifts up to {r.warp.max_local_shift:.1f} m" if r.warp.grid else ""
     out = [
         f"old map turned {abs(r.warp.rotation_deg):.2f}° {way}, "
         f"scaled {(r.warp.scale - 1) * 100:+.2f} %, "
-        f"middle moved {float(np.hypot(*r.warp.shift)):.1f} m{local}"
+        f"middle moved {far}{local}"
     ]
     for name, after in r.after.items():
         b = r.before.get(name)
@@ -66,7 +66,10 @@ def summary(r: Result) -> list[str]:
             f"-> {r.contours.after_m:.2f} m height difference along a contour"
         )
     if r.beyond > 0.05:
-        out.append(f"{r.beyond:.0%} of the old map lies beyond the new one: moved, but not checked")
+        out.append(
+            f"{r.beyond:.0%} of the old map lies beyond the lines it was fitted to: "
+            "moved, but not checked"
+        )
     return out + list(r.notes)
 
 
@@ -77,7 +80,7 @@ def _distances(r: Result) -> Section:
         median, share = (f"{b.median_m:.1f} m", f"{b.within_5m:.0%}") if b else ("-", "-")
         rows.append((name, median, f"{a.median_m:.1f} m", share, f"{a.within_5m:.0%}"))
     header = ("Features", "Median before", "Median after", "Within 5 m before", "Within 5 m after")
-    return Section("Distance to the new map", header=header, rows=rows)
+    return Section(f"Distance to: {r.label}", header=header, rows=rows)
 
 
 def _objects(r: Result) -> Section:
@@ -93,7 +96,7 @@ def _objects(r: Result) -> Section:
     )
 
 
-def build_report(r: Result, old_name: str, reference: Path) -> Report:
+def build_report(r: Result, old_name: str) -> Report:
     old, new = r.old_sheet, r.sheet
     sheet = [
         ("Easting", f"{old.easting:.2f}", f"{new.easting:.2f}"),
@@ -106,7 +109,7 @@ def build_report(r: Result, old_name: str, reference: Path) -> Report:
         tried = [f"{k}: {v:.2f} m" for k, v in r.held_out.items()]
         sections.append(Section("Choice of fit", text, bullets=tried))
     sections.append(_objects(r))
-    intro = f"Corrected copy: {r.path.name}. Reference: {reference.as_posix()}. Fit: {r.model}."
+    intro = f"Corrected copy: {r.path.name}. Fitted to: {r.source}. Fit: {r.model}."
     return Report(f"Georeferencing: {old_name}", intro, summary(r), sections)
 
 
@@ -185,7 +188,8 @@ def overlay_svg(r: Result) -> str:
         return ""
     k = SVG_WIDTH / (hi[0] - lo[0])
     layers, legend = [], []
-    for key, label, colour in COLOURS:
+    labels = {"reference": r.label, "old": "Old map, as it was", "new": "Old map, corrected"}
+    for key, colour in COLOURS.items():
         d = []
         for xy in drawn[key]:
             if (xy.max(axis=0) < lo).any() or (xy.min(axis=0) > hi).any():
@@ -193,11 +197,11 @@ def overlay_svg(r: Result) -> str:
             pts = np.column_stack([xy[:, 0] - lo[0], hi[1] - xy[:, 1]]) * k
             d.append("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts))
         layers.append(f'<path d="{"".join(d)}" stroke="{colour}"/>')
-        legend.append(f'<span><i style="border-color:{colour}"></i>{label}</span>')
+        legend.append(f'<span><i style="border-color:{colour}"></i>{escape(labels[key])}</span>')
     height = (hi[1] - lo[1]) * k
     return (
         f'<figure><svg viewBox="0 0 {SVG_WIDTH:.0f} {height:.0f}" role="img" '
-        'aria-label="Old, corrected and new map lines over each other" '
+        'aria-label="Old, corrected and reference lines over each other" '
         f'fill="none" stroke-width="1.5">{"".join(layers)}</svg>'
         f"<figcaption>{''.join(legend)}</figcaption></figure>"
     )

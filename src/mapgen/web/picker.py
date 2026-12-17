@@ -473,7 +473,7 @@ class PickerHandler(BaseHTTPRequestHandler):
     def _corrected_map(self) -> None:
         query = parse_qs(self.path.partition("?")[2])
         try:
-            path = georef.corrected_file(query["area"][0], query["name"][0])
+            path = georef.corrected_file(query["folder"][0], query["name"][0])
         except (KeyError, ValueError) as err:
             self._json({"error": str(err)}, 404)
             return

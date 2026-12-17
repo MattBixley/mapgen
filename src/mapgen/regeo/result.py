@@ -35,3 +35,5 @@ class Result:
     old: MapData
     new: MapData
     reference: MapData
+    label: str  # of the reference, for legends
+    source: str  # where the reference came from, with credits
