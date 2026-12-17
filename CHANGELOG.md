@@ -6,6 +6,10 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+### Added
+
+- Council data for Mackenzie District (Tekapo, Twizel, Fairlie): trees, gardens, mown grass, playgrounds, fences, paths, car parks and open drains. `mapgen pick` selects it when you draw a map there.
+
 ## [0.3.0] - 2026-12-17
 
 ### Changed

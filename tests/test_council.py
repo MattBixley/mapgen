@@ -156,6 +156,7 @@ def test_council_for_district() -> None:
     assert "dcc" in council_for_district("Dunedin City")
     assert council_for_district("Queenstown-Lakes District") == ["qldc"]
     assert council_for_district("Central Otago District") == ["codc"]
+    assert council_for_district("Mackenzie District") == ["mackenzie"]
     assert council_for_district("Chatham Islands Territory") == []
 
 
