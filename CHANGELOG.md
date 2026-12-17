@@ -6,6 +6,10 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+### Added
+
+- Fix a badly georeferenced old map: the "Fix an old map" tab in `mapgen pick`, or `mapgen georef <old map>`. It fits an OCAD or Mapper map to LINZ, OpenStreetMap and council data, or to a map you built of the same area (`--area`), then saves a corrected copy and a report (web page and markdown). Symbols, curves and text are kept, and the old file is not changed.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

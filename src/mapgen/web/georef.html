@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mapgen: fix an old map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js"></script>
+</head>
+<body>
+<aside>
+  <nav><a href="/">New map</a><a href="/georef" aria-current="page">Fix an old map</a></nav>
+  <h1>Fix an old map</h1>
+  <p class="hint">Fits a badly georeferenced map to LINZ and OpenStreetMap data, or to a map you have
+    built of the same area, by tracks, fences, power lines and buildings. You get a corrected copy; your file is not changed.</p>
+  <label>Fit to <select id="area"><option value="">LINZ and OSM data</option></select></label>
+  <label>Old map <input id="file" type="file" accept=".ocd,.omap,.xmap"></label>
+  <div id="placing">
+    <p class="hint">Old map missing or in the wrong place? Press the button, then click where its middle belongs.</p>
+    <div class="row"><button id="place" class="secondary" disabled>Set its place</button></div>
+  </div>
+
+  <h2>Correction</h2>
+  <label>What to change <select id="reshape">
+    <option value="1">Whole map</option>
+    <option value="0">Georeferencing only</option></select></label>
+  <label>Fit <select id="model">
+    <option value="auto">Automatic</option>
+    <option value="similarity">Turn, scale, shift</option>
+    <option value="affine">Also stretch and skew</option>
+    <option value="local">Also local shifts</option></select></label>
+
+  <h2>Matching points (optional)</h2>
+  <p class="hint">Only needed if the automatic fit fails. Click a spot on the old map (red), then the same
+    spot on the blue lines or the photo.</p>
+  <div class="row"><button id="add" class="secondary" disabled>Mark a point</button></div>
+  <ol id="points"></ol>
+  <label class="check"><input id="points_only" type="checkbox"> Use only my points</label>
+
+  <div class="row"><button id="fit" disabled>Fit old map</button></div>
+  <div id="msg" role="status"></div>
+  <div id="result" hidden>
+    <h2>Result</h2>
+    <ul id="summary"></ul>
+    <a class="button" id="download">Download corrected map</a>
+    <p><a id="report" target="_blank" rel="noopener">Open the report</a></p>
+    <p class="hint" id="path"></p>
+  </div>
+</aside>
+<div id="map"></div>
+<script>
+const map = makeMap();
+const COLOURS = { before: "#dc2626", after: "#16a34a", reference: "#2563eb" };
+const layers = {};
+for (const [key, label] of [["reference", "New map or LINZ/OSM"], ["before", "Old map, as it was"], ["after", "Old map, corrected"]]) {
+  layers[key] = L.featureGroup().addTo(map);
+  layers[key].label = `<span class="key" style="border-color:${COLOURS[key]}"></span> ${label}`;
+}
+L.control.layers(null, Object.fromEntries(Object.values(layers).map((l) => [l.label, l])),
+  { collapsed: false, position: "bottomright" }).addTo(map);
+const marks = L.layerGroup().addTo(map);
+const canvas = L.canvas({ padding: 0.3 });
+
+let upload = null;   // {filename, data} of the chosen file
+let points = [];     // [[old lat, lon], [true lat, lon]]
+let marking = null;  // null, or the clicks of the point being marked
+let place = null;    // [lat, lon] the user gave for the middle of the old map
+let placing = false; // the next click sets it
+let request = 0;     // only the newest answer may draw
+
+function draw(key, lines) {
+  layers[key].clearLayers();
+  if (lines.length) L.polyline(lines, { color: COLOURS[key], weight: 2, renderer: canvas, interactive: false }).addTo(layers[key]);
+}
+
+function setBusy(busy) {
+  $("fit").disabled = $("add").disabled = busy || !upload;
+  $("place").disabled = busy || !$("file").files.length;
+  ["area", "file"].forEach((id) => { $(id).disabled = busy; });
+}
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result.slice(r.result.indexOf(",") + 1));
+    r.onerror = () => reject(new Error("the file could not be read"));
+    r.readAsDataURL(file);
+  });
+}
+
+function clearResult() { $("result").hidden = true; draw("after", []); }
+
+async function preview() {
+  const n = request += 1, file = $("file").files[0];
+  upload = null; points = []; setPlacing(false); setMarking(null); clearResult(); draw("before", []); draw("reference", []);
+  $("placing").hidden = !!$("area").value;
+  if (!file) { setBusy(false); msg(""); return; }
+  setBusy(true);
+  msg($("area").value ? "Reading the old map…" : "Reading the old map and fetching LINZ and OSM data… the first time takes a few minutes.");
+  try {
+    const sent = { filename: file.name, data: await readFile(file) };
+    const d = await api("/api/georef/preview", { area: $("area").value, at: placeFor(), ...sent });
+    if (n !== request) return;
+    if (d.needs_place) {
+      setPlacing(true);
+      msg("This map doesn't say where it is. Zoom in to the area, then click where the middle of the old map belongs.", "err");
+      return;
+    }
+    upload = sent;
+    draw("before", d.before); draw("reference", d.reference);
+    const shown = layers.before.getBounds().extend(layers.reference.getBounds());
+    if (shown.isValid()) map.fitBounds(shown, { padding: [20, 20] });
+    msg(d.notes.join(" ") || "Ready to fit.");
+  } catch (e) { if (n === request) msg(e.message, "err"); } finally { if (n === request) setBusy(false); }
+}
+
+$("fit").onclick = async () => {
+  const n = request += 1;
+  setMarking(null); clearResult(); setBusy(true); msg("Fitting… this can take a few minutes.");
+  try {
+    const d = await api("/api/georef/fit", {
+      area: $("area").value, ...upload, model: $("model").value, reshape: $("reshape").value === "1",
+      at: placeFor(), points, points_only: $("points_only").checked,
+    });
+    if (n !== request) return;
+    draw("after", d.after);
+    $("summary").replaceChildren(...d.summary.map((t) => {
+      const li = document.createElement("li"); li.textContent = t; return li; }));
+    const link = (name) => "/api/georef/file?" + new URLSearchParams({ folder: d.folder, name });
+    $("download").href = link(d.file);
+    $("report").href = link(d.report);
+    $("path").textContent = `Saved as ${d.path}`;
+    $("result").hidden = false;
+    if (d.weak) msg("Few lines match: check the green lines against the blue ones.", "err");
+    else msg("Fitted. Check the green lines against the blue ones and the photo.", "ok");
+  } catch (e) { if (n === request) msg(e.message, "err"); } finally { if (n === request) setBusy(false); }
+};
+
+// ---- place of the old map ----------------------------------------------
+const placeFor = () => ($("area").value ? null : place);
+
+function setPlacing(on) {
+  placing = on;
+  if (on) setMarking(null);
+  $("place").textContent = on ? "Click the map…" : "Set its place";
+  $("place").classList.toggle("armed", on);
+  $("map").classList.toggle("drawing", on);
+}
+
+$("place").onclick = () => setPlacing(!placing);
+
+// ---- matching points ----------------------------------------------------
+function setMarking(clicks) {
+  marking = clicks;
+  $("add").textContent = !clicks ? "Mark a point" : clicks.length ? "Now click the true place…" : "Click the old map…";
+  $("add").classList.toggle("armed", !!clicks);
+  $("map").classList.toggle("drawing", !!clicks);
+  showPoints();
+}
+
+function showPoints() {
+  marks.clearLayers();
+  const dot = (at, color) => L.circleMarker(at, { radius: 6, color, weight: 3, fillOpacity: 0.2, interactive: false }).addTo(marks);
+  points.forEach(([a, b]) => {
+    dot(a, COLOURS.before); dot(b, COLOURS.reference);
+    L.polyline([a, b], { color: "#111", weight: 2, dashArray: "4 3", interactive: false }).addTo(marks);
+  });
+  if (marking && marking.length) dot(marking[0], COLOURS.before);
+  $("points").replaceChildren(...points.map(([a, b], i) => {
+    const li = document.createElement("li"), del = document.createElement("button");
+    li.textContent = `moved ${map.distance(a, b).toFixed(0)} m`;
+    del.textContent = "×"; del.className = "secondary"; del.setAttribute("aria-label", `Remove point ${i + 1}`);
+    del.onclick = () => { points.splice(i, 1); showPoints(); };
+    li.append(del);
+    return li;
+  }));
+}
+
+$("add").onclick = () => { setPlacing(false); setMarking(marking ? null : []); };
+map.on("click", (e) => {
+  if (placing) { place = [e.latlng.lat, e.latlng.lng]; preview(); return; }
+  if (!marking) return;
+  const clicks = [...marking, [e.latlng.lat, e.latlng.lng]];
+  if (clicks.length === 2) { points.push(clicks); setMarking(null); } else setMarking(clicks);
+});
+
+$("reshape").onchange = () => { $("model").disabled = $("reshape").value === "0"; };
+$("area").onchange = preview;
+$("file").onchange = () => { place = null; preview(); };
+
+(async () => {
+  try {
+    const { areas } = await api("/api/georef/areas");
+    $("area").append(...areas.map((a) => new Option(`New map: ${a}`, a)));
+  } catch (e) { msg(e.message, "err"); }
+})();
+</script>
+</body>
+</html>

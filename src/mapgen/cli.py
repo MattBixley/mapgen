@@ -232,6 +232,63 @@ def calibrate(
     typer.echo(f"json:   {json_path}")
 
 
+def _latlon(text: str) -> tuple[float, float]:
+    try:
+        lat, lon = (float(v) for v in text.split(","))
+    except ValueError:
+        raise ValueError(f'--at must be "latitude,longitude", not {text!r}') from None
+    return lat, lon
+
+
+@app.command()
+def georef(
+    old_map: Path = typer.Argument(..., exists=True, dir_okay=False, help="Old .ocd/.omap map."),
+    area: str | None = typer.Option(
+        None,
+        help=AREA_HELP + " The old map is fitted to the map you built of it. "
+        "Leave out to fit to LINZ, OpenStreetMap and council data instead.",
+    ),
+    at: str | None = typer.Option(
+        None,
+        help='Without --area: where the middle of the old map is, as "latitude,longitude". '
+        "For a map with no coordinates, or far from its place.",
+    ),
+    reshape: bool = typer.Option(
+        True, help="Reshape the drawing; --no-reshape only corrects its georeferencing."
+    ),
+    model: str = typer.Option("auto", help="Fit: auto, similarity, affine or local."),
+    crs: str | None = typer.Option(
+        None, help="Grid of an old map that names none or the wrong one, e.g. EPSG:27200."
+    ),
+    out: Path | None = typer.Option(
+        None, help="Output folder [output/<area>/georef or output/old-maps/<map>]."
+    ),
+) -> None:
+    """Georeference an old map by fitting it to a new map, or to LINZ and OpenStreetMap data.
+
+    Writes a corrected copy and a report; the old file is not changed. `mapgen pick`
+    does the same in its "Fix an old map" tab, where you can also mark points by hand.
+    """
+    from mapgen.area import load_area
+    from mapgen.regeo.public import place
+    from mapgen.regeo.report import summary
+    from mapgen.regeo.run import Options, georeference
+
+    try:
+        if at and area:
+            raise ValueError("--at is only for a map fitted without --area")
+        where = _latlon(at) if at else None
+        opts = Options(model=model, reshape=reshape, crs=crs, at=place(*where) if where else None)
+        result = georeference(old_map, load_area(area) if area else None, opts, out_dir=out)
+    except (ValueError, RuntimeError, FileNotFoundError) as err:
+        typer.echo(f"mapgen georef: {err}", err=True)
+        raise typer.Exit(code=1) from None
+    for line in summary(result):
+        typer.echo(line)
+    typer.echo(f"report: {result.html} (and .md)")
+    typer.echo(f"map:    {result.path}")
+
+
 @app.command()
 def version() -> None:
     """Print the mapgen version."""

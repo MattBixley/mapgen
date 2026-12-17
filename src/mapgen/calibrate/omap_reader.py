@@ -28,22 +28,26 @@ def _float(elem: etree._Element, name: str, default: float) -> float:
     return float(value) if value not in (None, "") else default
 
 
-def read_georef(root: etree._Element) -> tuple[Georef, tuple[float, float], str]:
-    """(georef, map reference point in map units, CRS) from a <map> root."""
+def read_georef(
+    root: etree._Element, crs: str | None = None
+) -> tuple[Georef, tuple[float, float], str]:
+    """(georef, map reference point in map units, CRS) from a <map> root. ``crs`` is used
+    for a map without a known CRS (a "Local" map), which is otherwise refused."""
     g = root.find("o:georeferencing", NSMAP)
     if g is None:
         raise ValueError("no <georeferencing> element")
     proj = g.find("o:projected_crs", NSMAP)
     ref = proj.find("o:ref_point", NSMAP) if proj is not None else None
-    if proj is None or ref is None:
-        raise ValueError("georeferencing has no projected reference point")
-    crs = _crs(proj)
+    if crs is None:
+        if proj is None or ref is None:
+            raise ValueError("georeferencing has no projected reference point")
+        crs = _crs(proj)
     scale_factor = _float(g, "combined_scale_factor", _float(g, "grid_scale_factor", 1.0))
     grivation = _float(g, "grivation", 0.0)
     georef = Georef(
         scale=int(_float(g, "scale", 0)),
-        ref_e=_float(ref, "x", 0.0),
-        ref_n=_float(ref, "y", 0.0),
+        ref_e=0.0 if ref is None else _float(ref, "x", 0.0),
+        ref_n=0.0 if ref is None else _float(ref, "y", 0.0),
         ref_lat=0.0,
         ref_lon=0.0,
         declination_deg=grivation,  # with zero convergence, grivation_deg == the stored value
@@ -120,16 +124,16 @@ def _symbols(root: etree._Element) -> dict[str, tuple[str, int]]:
     return out
 
 
-def read_omap(path: Path) -> MapData:
-    """Read an uncompressed OOM map (.omap or .xmap)."""
+def read_omap(path: Path, crs: str | None = None) -> MapData:
+    """Read an uncompressed OOM map (.omap or .xmap). ``crs`` overrides the map's own CRS."""
     path = Path(path)
     with path.open("rb") as fh:
         head = fh.read(64).lstrip()
     if not head.startswith(b"<"):
         raise ValueError(f"{path}: not an XML map; save it from OOM as .xmap or XML .omap")
     root = etree.parse(str(path)).getroot()
-    georef, (ox, oy), crs = read_georef(root)
-    to_nztm = reprojector(crs)
+    georef, (ox, oy), src_crs = read_georef(root, crs)
+    to_nztm = reprojector(src_crs)
     symbols = _symbols(root)
     data = MapData(path=str(path), fmt=path.suffix.lstrip(".").lower(), scale=georef.scale)
     for obj in root.iterfind("o:barrier/o:parts/o:part/o:objects/o:object", NSMAP):
