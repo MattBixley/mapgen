@@ -1,0 +1,17 @@
+# kuriheka: made with `mapgen pick`.
+# Map frame: drawn rectangle 1290 x 2127 m, magnetic north up (129 x 213 mm at 1:10000).
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-16.
+name: "kuriheka"
+title: "kuriheka"
+map: "forest"
+scale: 10000
+crs: "EPSG:2193"
+bbox: [1421751, 4992828, 1423801, 4995298]
+buffer_m: 100.0
+contour_interval_m: 5.0
+declination_deg: 25.83
+private_land: true
+frame_m: [1290, 2127]
+lidar:
+  source: "opentopography"
+  dataset: "NZ21_OtagoCC"

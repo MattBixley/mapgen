@@ -1,0 +1,18 @@
+# mac-only: made with `mapgen pick`.
+# Map frame: drawn rectangle 777 x 880 m, magnetic north up (194 x 220 mm at 1:4000).
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-16.
+name: "mac-only"
+title: "mac-only"
+map: "sprint"
+scale: 4000
+crs: "EPSG:2193"
+bbox: [1293374, 5044276, 1294428, 5045386]
+buffer_m: 100.0
+contour_interval_m: 2.5
+declination_deg: 25.07
+private_land: true
+frame_m: [777, 880]
+council: "qldc"
+lidar:
+  source: "opentopography"
+  dataset: "NZ22_Wanaka"

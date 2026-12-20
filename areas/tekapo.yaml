@@ -1,0 +1,18 @@
+# tekapo: made with `mapgen pick`.
+# Map frame: drawn rectangle 1532 x 2122 m, magnetic north up (153 x 212 mm at 1:10000).
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-20.
+name: "tekapo"
+title: "tekapo"
+map: "forest"
+scale: 10000
+crs: "EPSG:2193"
+bbox: [1398748, 5123293, 1400990, 5125847]
+buffer_m: 100.0
+contour_interval_m: 5.0
+declination_deg: 24.76
+private_land: true
+frame_m: [1532, 2122]
+council: "mackenzie"
+lidar:
+  source: "opentopography"
+  dataset: "NZ20_Cant2"
