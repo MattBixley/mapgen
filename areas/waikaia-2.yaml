@@ -1,0 +1,17 @@
+# waikaia: made with `mapgen pick`.
+# Map frame: drawn rectangle 667 x 838 m, magnetic north up (67 x 84 mm at 1:10000).
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-16.
+name: "waikaia-2"
+title: "waikaia-2"
+map: "forest"
+scale: 10000
+crs: "EPSG:2193"
+bbox: [1294173, 4953262, 1295115, 4954296]
+buffer_m: 100.0
+contour_interval_m: 5.0
+declination_deg: 25.8
+private_land: true
+frame_m: [667, 838]
+lidar:
+  source: "opentopography"
+  dataset: "NZ21_South"

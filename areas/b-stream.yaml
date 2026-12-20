@@ -1,0 +1,18 @@
+# b-stream: made with `mapgen pick`.
+# Map frame: drawn rectangle 1105 x 949 m, magnetic north up (110 x 95 mm at 1:10000).
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-17.
+name: "b-stream"
+title: "b-stream"
+map: "forest"
+scale: 10000
+crs: "EPSG:2193"
+bbox: [1403372, 5134700, 1404760, 5136006]
+buffer_m: 100.0
+contour_interval_m: 5.0
+declination_deg: 24.68
+council: mackenzie
+private_land: true
+frame_m: [1105, 949]
+lidar:
+  source: "opentopography"
+  dataset: "NZ16_Canterbury"

@@ -4,6 +4,10 @@ All notable changes to mapgen are listed here. The format follows [Keep a Change
 
 Add a line under `## [Unreleased]` in every pull request that changes what users see.
 
+### Fixed
+
+- "Fix an old map": previewing a map while another one is being fitted no longer changes the file the fit is working on, which could build the corrected map from the wrong file when both had the same name.
+
 ## [Unreleased]
 
 ### Added

@@ -91,10 +91,10 @@ Then delete the config and data folders above if you want your keys and karttapu
 
 ## For testers and developers
 
-With git installed you can install any branch or tag directly:
+With git installed you can install any branch or tag directly. `dev` has the latest unreleased work, and `main` the latest release:
 
 ```sh
-uv tool install --force --python 3.14 git+https://github.com/MattBixley/mapgen@main
+uv tool install --force --python 3.14 git+https://github.com/MattBixley/mapgen@dev
 ```
 
 To run mapgen from a git checkout, so it follows your local code, use the path of your checkout:

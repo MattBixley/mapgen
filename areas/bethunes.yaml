@@ -1,19 +1,18 @@
 # bethunes: made with `mapgen pick`.
-# Forest map (ISOM 2017-2, 1:10000 enlarged symbols, 5 m contours).
-# Paper frame drawn area 997 x 1350 m; frame 147 x 164 mm at 1:10000.
-# Declination: WMM2025 (BGS) at the frame centre, 2026-12-10.
+# Map frame: drawn rectangle 1221 x 1292 m, magnetic north up (122 x 129 mm at 1:10000).
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-16.
 name: "bethunes"
 title: "bethunes"
 map: "forest"
 scale: 10000
-paper: "A4"
 crs: "EPSG:2193"
-bbox: [1409558, 4920935, 1410555, 4922285]
+bbox: [1409223, 4920984, 1410873, 4922668]
 buffer_m: 100.0
 contour_interval_m: 5.0
 declination_deg: 26.39
 private_land: true
-council: "dcc"
+frame_m: [1221, 1292]
+council: "dcc,uoo"
 lidar:
   source: "opentopography"
   dataset: "NZ21_OtagoCC"

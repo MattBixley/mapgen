@@ -37,6 +37,7 @@ from mapgen.regeo.report import Report, Section, to_html, to_markdown
 from mapgen.regeo.result import GEOREF_ONLY
 from mapgen.regeo.run import Options, georeference
 from mapgen.regeo.warp import XY, ShiftGrid, Warp, similarity
+from mapgen.web import georef as web_georef
 from mapgen.web.picker import PickerHandler, make_server
 
 E0, N0 = 1399000.0, 5124000.0  # NZTM, Tekapo
@@ -430,6 +431,25 @@ def test_web_tab_far_map_with_marked_points(server: str, project: Path) -> None:
     code, raw = _call(server + "/api/georef/fit", body)
     assert code == 200, raw
     assert _off(project / "output" / "t" / "georef" / "far_georef.ocd") < 2
+
+
+def test_preview_waits_for_a_running_fit_before_saving(project: Path) -> None:
+    """A preview must not overwrite the upload a running fit is reading: it saves
+    the file only once the fit has finished (the fit holds _busy)."""
+    first = {"area": "t", "filename": "old.ocd", "data": base64.b64encode(_old_ocd()).decode()}
+    web_georef.preview(first)
+    upload = web_georef._upload_folder(first, "t", Path("output")) / "old.ocd"
+    before = upload.read_bytes()
+    other = _old_ocd("\tm15000\tx0\ty0\ta22.9\ti19000")
+    assert other != before
+    second = {**first, "data": base64.b64encode(other).decode()}
+    with web_georef._busy:  # a fit is running
+        worker = threading.Thread(target=web_georef.preview, args=(second,))
+        worker.start()
+        worker.join(0.5)
+        assert worker.is_alive() and upload.read_bytes() == before
+    worker.join(30)
+    assert upload.read_bytes() == other
 
 
 def test_web_tab_refuses_bad_requests(server: str) -> None:

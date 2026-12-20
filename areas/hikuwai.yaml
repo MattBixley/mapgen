@@ -1,0 +1,18 @@
+# hikuwai: made with `mapgen pick`.
+# Map frame: drawn rectangle 980 x 997 m, magnetic north up (98 x 100 mm at 1:10000).
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-16.
+name: "hikuwai"
+title: "hikuwai"
+map: "forest"
+scale: 10000
+crs: "EPSG:2193"
+bbox: [1296344, 5045452, 1297630, 5046748]
+buffer_m: 100.0
+contour_interval_m: 5.0
+declination_deg: 25.07
+private_land: true
+frame_m: [980, 997]
+council: "qldc"
+lidar:
+  source: "opentopography"
+  dataset: "NZ22_Wanaka"
