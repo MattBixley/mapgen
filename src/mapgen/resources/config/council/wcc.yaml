@@ -24,6 +24,7 @@ layers:
   # 13.9k street/park trees; height in metres. Bbox count 54.
   - name: trees
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Parks/Parks/MapServer/53
+    title: "WCC Trees"
     fields: [height, csr, age, vitality]
     where: "vitality <> 'Dead' OR vitality IS NULL"
     kind: tree
@@ -34,6 +35,7 @@ layers:
   # holding metres; importance VH/H/M/L (mixed case), many blank. Bbox count 1811.
   - name: significant_trees
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Parks/Parks/MapServer/8
+    title: "Significant trees"
     fields: [HEIGHT, importance, CONDITION]
     where: "CONDITION IS NULL OR CONDITION NOT IN ('D', 'Test')"
     class_field: importance
@@ -44,21 +46,25 @@ layers:
   # Bbox count 6.
   - name: grass
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/280
+    title: "WCC_Grass"
     fields: []
     kind: turf
   # Bbox count 75.
   - name: horticulture
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/282
+    title: "WCC_Horticulture"
     fields: []
     kind: garden
   # Bbox count 351.
   - name: hard_surface
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/281
+    title: "WCC_Hard_Surface"
     fields: []
     kind: paved
   # Bbox count 15.
   - name: retaining_walls
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/291
+    title: "WCC_Walls"
     fields: []
     where: "GIS_ID LIKE 'ud_retaining_wall%'"
     kind: retaining_wall
@@ -66,6 +72,7 @@ layers:
   # Rockfall protection walls on road cuttings. Bbox count 2.
   - name: rockfall_walls
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/291
+    title: "WCC_Walls"
     fields: []
     where: "GIS_ID LIKE 'ud_rockfall%'"
     kind: retaining_wall
@@ -73,6 +80,7 @@ layers:
   # Shore protection along the harbour. Bbox count 0 (harbour only).
   - name: seawalls
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/291
+    title: "WCC_Walls"
     fields: []
     where: "GIS_ID LIKE 'ud_shore%'"
     kind: seawall
@@ -80,6 +88,7 @@ layers:
   # Parks walls of unknown type. Bbox count 148.
   - name: walls
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/291
+    title: "WCC_Walls"
     fields: []
     where: "GIS_ID NOT LIKE 'ud_%'"
     kind: wall
@@ -87,42 +96,50 @@ layers:
   # Lines, no attributes. Bbox count 136.
   - name: fences
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/276
+    title: "WCC_FencesAndRails"
     fields: []
     kind: fence
   # Bbox count 8.
   - name: safety_matting
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/283
+    title: "WCC_Safety_Matting"
     fields: []
     kind: softfall
   # Bbox count 1.
   - name: sportsfields
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/287
+    title: "WCC_Sportsfield"
     fields: []
     kind: sport
   # Bbox count 0.
   - name: sport_surfaces
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/294
+    title: "WCC_Sportsfield_Surfaces"
     fields: []
     kind: sport
   # Bbox count 4.
   - name: water_features
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/292
+    title: "WCC_WaterFeature"
     fields: []
     kind: water
   # Boardwalk polygons. Bbox count 11.
   - name: boardwalks
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/298
+    title: "WCC_Boardwalks_Polygon"
     fields: []
     kind: boardwalk
   # Points, no attributes. Bbox count 28.
   - name: gates
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/WCC_Assets_T1/MapServer/256
+    title: "WCC_Gates"
     fields: []
     kind: gate
   # 2.3k bollards (MultiPoint, max 5000), with operating status; preferred over
   # WCC_Assets_T1/247 (1.9k points, no attributes). Bbox count 29.
   - name: bollards
     url: https://gis.wcc.govt.nz/arcgis/rest/services/Asset/Assets/MapServer/0
+    title: "WCC Bollards"
     fields: [Asset_Operating_Status, Use_of_Bollard]
     kind: bollard
     status_field: Asset_Operating_Status

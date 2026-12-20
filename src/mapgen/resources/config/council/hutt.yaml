@@ -17,6 +17,7 @@ layers:
   # Height is numeric metres (filled on 15.9k). Removed is Y/N/blank. Bbox count 340.
   - name: trees
     url: https://services1.arcgis.com/DlsnLEhGfXazS5Er/arcgis/rest/services/Trees/FeatureServer/36
+    title: "Trees"
     fields: [Grade, Height, Removed]
     where: "Grade <> 4 AND (Removed IS NULL OR Removed <> 'Y')"
     class_field: Grade
@@ -29,6 +30,7 @@ layers:
   # 10 Not in Contract. Bbox count 161.
   - name: gardens
     url: https://services1.arcgis.com/DlsnLEhGfXazS5Er/arcgis/rest/services/PG_Gardens/FeatureServer/16
+    title: "Gardens"
     fields: [Grade]
     class_field: Grade
     classes:
@@ -38,6 +40,7 @@ layers:
   # 8 Private Mowing (left out), 9 Spring Bulbs, 11 Not in Contract. Bbox count 50.
   - name: mowing
     url: https://services1.arcgis.com/DlsnLEhGfXazS5Er/arcgis/rest/services/PG_Mowing/FeatureServer/19
+    title: "Mowing"
     fields: [Grade]
     class_field: Grade
     classes:
@@ -48,6 +51,7 @@ layers:
   # 11 Sand, 12 Not in Contract (9, 11, 12 left out). Bbox count 171.
   - name: hard_surface
     url: https://services1.arcgis.com/DlsnLEhGfXazS5Er/arcgis/rest/services/PG_Hard_Surface_Layer/FeatureServer/21
+    title: "Hard Surface"
     fields: [Grade, SurfaceType]
     class_field: Grade
     classes:

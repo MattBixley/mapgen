@@ -19,10 +19,12 @@ districts: ["Palmerston North City"]
 layers:
   - name: notable_trees
     url: https://services.arcgis.com/Fv0Tvc98QEDvQyjL/arcgis/rest/services/PARKS_NotableTrees/FeatureServer/0
+    title: "OD_PARKS_NotableTrees"
     fields: [COMMON_NAME]
     kind: notable_tree
   - name: walkways
     url: https://services.arcgis.com/Fv0Tvc98QEDvQyjL/arcgis/rest/services/PARKS/FeatureServer/5
+    title: "Walkways / Shared Paths"
     fields: [SURFACE, STATUS]
     where: "SURFACE IN ('STEPS', 'GRAVEL/STEPS', 'BOARDWALK', 'BRIDGE') AND (STATUS IS NULL OR STATUS <> 'PROPOSED')"
     class_field: SURFACE
@@ -34,11 +36,13 @@ layers:
   # parking and carpark buildings are left out.
   - name: carparks
     url: https://services.arcgis.com/Fv0Tvc98QEDvQyjL/arcgis/rest/services/TRANSPORT_CARPARKS/FeatureServer/0
+    title: "OD_TRANSPORT_CARPARKS"
     fields: [ASSET_CLASS]
     where: "ASSET_CLASS LIKE 'PARKING OFF STREET%' OR ASSET_CLASS = 'PUBLIC'"
     kind: paved
   # 10 polygons: Manawatu River, lagoons, Tiritea Dam.
   - name: rivers
     url: https://services.arcgis.com/Fv0Tvc98QEDvQyjL/arcgis/rest/services/PARKS/FeatureServer/9
+    title: "Rivers"
     fields: [NAME]
     kind: water

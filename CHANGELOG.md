@@ -9,6 +9,8 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 ### Added
 
 - Fix a badly georeferenced old map: the "Fix an old map" tab in `mapgen pick`, or `mapgen georef <old map>`. It fits an OCAD or Mapper map to LINZ, OpenStreetMap and council data, or to a map you built of the same area (`--area`), then saves a corrected copy and a report (web page and markdown). Symbols, curves and text are kept, and the old file is not changed.
+- Department of Conservation tracks as a source. Great Walks, walking and tramping tracks become paths, and routes become less distinct paths (forest maps) or are left off (sprint maps). Closed and removed tracks are dropped. Where OpenStreetMap has the same track, its line is kept. DOC lines replace Topo50 tracks.
+- Council layers now carry the portal's own layer name (`title`). A layer the council renumbered is found by name, and report.md says which URL to update. A layer that has gone skips the config with a reason, instead of quietly fetching the wrong layer or nothing.
 
 ## [0.4.0] - 2026-12-17
 

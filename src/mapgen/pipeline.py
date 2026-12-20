@@ -47,6 +47,9 @@ from mapgen.features.rules import Rule, RuleReport, classify, load_rules
 from mapgen.features.symbols import StageCodes, stage_codes
 from mapgen.fetch.basemaps import aerial_resolution, capped_resolution, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
+from mapgen.fetch.doc import CREDIT as DOC_CREDIT
+from mapgen.fetch.doc import TRACKS as DOC_TRACKS
+from mapgen.fetch.doc import fetch_doc
 from mapgen.fetch.elevation import fetch_dem
 from mapgen.fetch.lds import fetch_lds
 from mapgen.fetch.lidar import METADATA_FILE, TILES_DIR, fetch_lidar
@@ -122,6 +125,7 @@ class Sources:
     vege_bitmap: Path | None = None  # pullauta vegetation_bit.png (lidar runs)
     vege_pgw: Path | None = None
     council: Path | None = None
+    doc: Path | None = None  # DOC visitor tracks
     landcover: list[MapFeature] = field(default_factory=list)
     landcover_tif: Path | None = None
     credits: list[str] = field(default_factory=list)
@@ -345,6 +349,18 @@ def fetch_all(
     src.lds = lds.gpkg
     src.skipped += lds.skipped
 
+    log.info("fetch: DOC tracks")
+    ws.cache_for("doc", {**base, "url": DOC_TRACKS.url}, refresh=refresh)
+    try:
+        src.doc, notes = fetch_doc(darea, ws)
+        if src.doc is not None:
+            src.credits.append(DOC_CREDIT)
+        src.skipped += notes
+    except Exception as err:  # the DOC server can be down; the map still builds
+        reason = f"DOC tracks skipped: {err}"
+        log.warning("%s", reason)
+        src.skipped.append(reason)
+
     if area.councils:  # council open data: one or more configs into one council.gpkg
         log.info("fetch: council data (%s)", ", ".join(area.councils))
         ws.cache_for("council", {**base, "council": list(area.councils)}, refresh=refresh)
@@ -526,6 +542,7 @@ def classify_sources(
         ("lds", src.lds),
         ("osm", src.osm),
         ("council", src.council),
+        ("doc", src.doc),
         ("terrain", src.terrain),
     ]
     for source, path in inputs:
@@ -607,7 +624,7 @@ def write_report(
     """A Markdown summary of what was mapped, dropped and needs checking."""
     lines = [f"# mapgen build report: {area.name}", ""]
     if skipped:
-        lines += ["## Skipped sources (the map is missing this data)", ""]
+        lines += ["## Skipped sources and config fixes (check these)", ""]
         lines += [f"- {reason}" for reason in skipped]
         lines += [""]
     if notes:

@@ -16,6 +16,7 @@ layers:
   # trees, no heights. The 100 marked for removal (one is a stump) are dropped.
   - name: trees
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Stage_4_Notable_Trees_Peace_Avenue/FeatureServer/35
+    title: "Notable Tree - Peace Avenue"
     fields: [age_class, remove_tre]
     kind: tree
     maturity_field: age_class
@@ -24,27 +25,32 @@ layers:
     exclude_values: ["Yes"]
   - name: notable_trees
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Notable_Tree_Decisions/FeatureServer/0
+    title: "Notable Tree"
     fields: [species, treeGrouping]
     kind: notable_tree
   # Gardens are mapped out of bounds (520), so the 1.3 ha tussock stormwater
   # basin at Lochinver, Tekapo ("Lochinver SW detenti") is left out.
   - name: gardens
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Garden_Areas_view/FeatureServer/0
+    title: "GardenAreas"
     fields: [Name, Plantings]
     where: "Name IS NULL OR Name NOT LIKE '%SW detenti%'"
     kind: garden
   # Category A (best kept) to D; D is rough grass mown about once a year.
   - name: mowing
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Mowing_Areas_Public_Tender_View/FeatureServer/0
+    title: "MowingAreas"
     fields: [Category]
     class_field: Category
     classes: {turf: [A, B, C]}
   - name: playgrounds
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Playgrounds_Public_Tender_View/FeatureServer/0
+    title: "Playgrounds"
     fields: [Name]
     kind: playground
   - name: fences
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Facilities_Public_Tender_View/FeatureServer/7
+    title: "Fences"
     fields: [Type]
     class_field: Type
     classes:
@@ -52,18 +58,22 @@ layers:
       fence: [wooden, wire, mesh, wood & rope, wire & gate, "block,& gate"]
   - name: tree_areas
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Facilities_Public_Tender_View/FeatureServer/8
+    title: "Tree Areas"
     fields: [tree_areas]
     kind: tree_group
   - name: footpaths
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Facilities_Public_Tender_View/FeatureServer/11
+    title: "Footpaths - Parks"
     fields: [footpaths]
     kind: paved
   - name: carparks
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/MDC_Facilities_Public_Tender_View/FeatureServer/13
+    title: "Carparks"
     fields: [carpark]
     kind: paved
   - name: open_drains
     url: https://services3.arcgis.com/LNMktt4H8vwve1Eu/arcgis/rest/services/Storm_Water_view/FeatureServer/2
+    title: "Storm Water Line"
     fields: [ASSET_TYPE]
     where: "ASSET_TYPE = 'Open Drain'"
     kind: drain

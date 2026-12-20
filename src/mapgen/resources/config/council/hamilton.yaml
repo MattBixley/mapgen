@@ -19,23 +19,27 @@ districts: ["Hamilton City"]
 layers:
   - name: trees
     url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/DigitalTwin_Trees/FeatureServer/0
+    title: "SDEADMIN_DigitalTwin_Trees"
     fields: [Height]
     where: "Height >= 12"
     kind: tree
     height_field: Height
   - name: notable_trees
     url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/DP_Significant_Trees_Schedule_9D/FeatureServer/0
+    title: "DPSignificantTreesSchedule9D"
     fields: [CommonName, Status]
     kind: notable_tree
     status_field: Status
     exclude_values: [Removed]
   - name: playgrounds
     url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/ips_osa_areas/FeatureServer/15
+    title: "Playgrounds"
     fields: [AssetDecription]
     kind: playground
   # Points. Many are inside Hamilton Zoo enclosures.
   - name: gates_bollards
     url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/ips_osa_points/FeatureServer/2
+    title: "Gates Bollards"
     fields: [AssetSubTypeDesc]
     class_field: AssetSubTypeDesc
     classes:
@@ -61,22 +65,26 @@ layers:
   # and planting are left out.
   - name: channels
     url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/StormwaterChannel/FeatureServer/0
+    title: "Stormwater Channel"
     fields: [UNITTYPE]
     where: "UNITTYPE IS NULL OR UNITTYPE NOT IN ('STREAM', 'SWALER', 'SWALELRGE', 'SWOFP', 'PLANTS')"
     kind: drain
   - name: streams
     url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/StormwaterChannel/FeatureServer/0
+    title: "Stormwater Channel"
     fields: [UNITTYPE]
     where: "UNITTYPE = 'STREAM'"
     kind: watercourse
   # 74 polygons: Function_ Stream (Waikato River, gully streams) or Lake.
   - name: rivers_lakes
     url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/Rivers_and_Lakes/FeatureServer/0
+    title: "Rivers and Lakes"
     fields: [NAME, Function_]
     kind: water
   # Permanent and wet ponds only; dry, detention, wetland and rain gardens left out.
   - name: ponds
     url: https://services1.arcgis.com/R6s0QqCMQdwKY6yp/arcgis/rest/services/StormwaterDetentionPond/FeatureServer/0
+    title: "Stormwater Detention Pond"
     fields: [UNITTYPE]
     where: "UNITTYPE IN ('POND', 'WETP')"
     kind: water

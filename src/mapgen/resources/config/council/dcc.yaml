@@ -18,6 +18,7 @@ districts: ["Dunedin City"]  # OSM admin_level 6 name, for `mapgen pick`
 layers:
   - name: street_trees
     url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/0
+    title: "Street Trees"
     fields: [HEIGHT, MATURITY, COMMONNAME]
     kind: tree
     height_field: HEIGHT
@@ -25,6 +26,7 @@ layers:
     mature_values: [Mature, Old Mature]
   - name: park_areas
     url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/19
+    title: "Parks Asset (areas)"
     fields: [Asset_Type, Asset_Name]
     class_field: Asset_Type
     classes:
@@ -38,12 +40,14 @@ layers:
       tree_group: [Native Bush, Plantation]
   - name: park_steps
     url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/19
+    title: "Parks Asset (areas)"
     fields: [Asset_Type, Asset_Name]
     where: "Asset_Type = 'Steps'"
     kind: steps
     as_lines: true               # steps are drawn as polygons
   - name: park_lines
     url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/18
+    title: "Parks Asset (linear)"
     fields: [Asset_Type, Asset_Name]
     class_field: Asset_Type
     classes:
@@ -58,6 +62,7 @@ layers:
       drain: [Field Drains and Ditches - Living Assets]
   - name: park_points
     url: https://apps.dunedin.govt.nz/arcgis/rest/services/Public/Recreation/FeatureServer/17
+    title: "Park Asset (point)"
     fields: [Asset_Type, Asset_Name]
     where: "Asset_Type = 'Barriers & Bollards'"
     kind: bollard

@@ -15,9 +15,10 @@ import json
 import logging
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 import geopandas as gpd
 import numpy as np
@@ -75,6 +76,7 @@ LAYER_KEYS = frozenset(
     {
         "name",
         "url",
+        "title",
         "fields",
         "where",
         "typename",
@@ -117,6 +119,9 @@ class CouncilLayer:
     maturity_field + mature_values: tree maturity, copied to column mature.
     status_field + exclude_values: rows to drop (removed, out of service).
     as_lines: polygons become centrelines (walls, steps drawn as polygons).
+    title: the layer's name as the portal publishes it. Checked against the
+    service's layer list before a download, so a renumbered layer is found
+    again by name instead of silently fetching some other layer (or nothing).
     """
 
     name: str
@@ -136,6 +141,7 @@ class CouncilLayer:
     exclude_values: tuple[str, ...] = ()
     as_lines: bool = False
     max_width_m: float = MAX_LINE_WIDTH_M
+    title: str | None = None  # portal's own layer name (see resolve_layer)
 
     def class_of(self, props: dict[str, Any]) -> str | None:
         if self.kind:
@@ -178,6 +184,7 @@ def _layer(item: dict[str, Any]) -> CouncilLayer:
     return CouncilLayer(
         name=str(item["name"]),
         url=str(item["url"]).rstrip("/"),
+        title=str(item["title"]) if item.get("title") else None,
         fields=tuple(str(f) for f in item.get("fields") or ()),
         where=str(item.get("where", "1=1")),
         typename=item.get("typename"),
@@ -434,6 +441,144 @@ def _query(
     return fetch_pages(page, f"council {layer.name}", MAX_PAGES)
 
 
+# ------------------------------------------------------- layer-list checks
+
+# Service URL -> its layer list (ArcGIS id -> name, WFS typename -> title), or
+# None when the list could not be read. One request per service per run.
+Catalogues = dict[str, dict[Any, str] | None]
+
+
+def _norm(text: str) -> str:
+    """Layer names compared ignoring case, underscores and spacing."""
+    return " ".join(text.replace("_", " ").lower().split())
+
+
+def _arcgis_layers(service: str, http: requests.Session, sleep: Sleep) -> dict[Any, str]:
+    resp = request_with_retry(
+        http, "GET", service, what=f"layer list {service}", sleep=sleep,
+        params={"f": "json"}, timeout=60,
+    )  # fmt: skip
+    data = resp.json()
+    if "error" in data:
+        raise RuntimeError(f"layer list {service}: {data['error']}")
+    entries = [*data.get("layers", []), *data.get("tables", [])]
+    return {int(e["id"]): str(e.get("name", "")) for e in entries if "id" in e}
+
+
+def _wfs_layers(url: str, http: requests.Session, sleep: Sleep) -> dict[Any, str]:
+    resp = request_with_retry(
+        http, "GET", url, what=f"layer list {url}", sleep=sleep,
+        params={"service": "WFS", "version": "1.0.0", "request": "GetCapabilities"},
+        timeout=60,
+    )  # fmt: skip
+    root = ElementTree.fromstring(resp.content)
+    out: dict[Any, str] = {}
+    for ft in root.iter():
+        if not str(ft.tag).endswith("FeatureType"):
+            continue
+        name = next((c.text for c in ft if str(c.tag).endswith("Name")), None)
+        title = next((c.text for c in ft if str(c.tag).endswith("Title")), None)
+        if name:
+            out[name.strip()] = (title or "").strip()
+    return out
+
+
+def _catalogue(
+    key: str,
+    read: Any,
+    http: requests.Session,
+    sleep: Sleep,
+    catalogues: Catalogues,
+) -> dict[Any, str] | None:
+    if key not in catalogues:
+        try:
+            catalogues[key] = read(key, http, sleep)
+        except Exception as err:  # the check is a safeguard; the fetch can still go ahead
+            log.warning(
+                "council: layer list of %s unavailable (%s); layer ids not checked", key, err
+            )
+            catalogues[key] = None
+    return catalogues[key]
+
+
+def resolve_layer(
+    layer: CouncilLayer,
+    http: requests.Session,
+    sleep: Sleep = time.sleep,
+    catalogues: Catalogues | None = None,
+    what: str = "council layer",
+    fix: str = "its config",
+) -> tuple[CouncilLayer, str | None]:
+    """Check a layer against its service's layer list before downloading it.
+
+    Returns the layer to query and, when it had moved, a note saying where to.
+    A layer whose title is found under another id (or WFS typename) is fetched
+    from there; one that cannot be found raises, rather than quietly fetching
+    another layer or an empty one. An unreadable layer list skips the check.
+    what and fix name the layer and where to correct it, in notes and errors.
+    """
+    catalogues = {} if catalogues is None else catalogues
+    if layer.typename:
+        return _resolve_wfs(layer, http, sleep, catalogues, what, fix)
+    service, _, tail = layer.url.rpartition("/")
+    if not tail.isdigit():
+        return layer, None
+    names = _catalogue(service, _arcgis_layers, http, sleep, catalogues)
+    if names is None:
+        return layer, None
+    lid = int(tail)
+    have = names.get(lid)
+    if layer.title is None:
+        if have is None:
+            raise RuntimeError(f"{what} {layer.name}: {service} has no layer {lid}")
+        return layer, None
+    if have is not None and _norm(have) == _norm(layer.title):
+        return layer, None
+    found = [i for i, n in names.items() if _norm(n) == _norm(layer.title)]
+    if len(found) == 1:
+        note = (
+            f"{what} {layer.name}: {layer.title!r} is now layer {found[0]}, not {lid}; "
+            f"fetched from there (update the url in {fix})"
+        )
+        return replace(layer, url=f"{service}/{found[0]}"), note
+    now = f" (layer {lid} is now {have!r})" if have is not None else f" (no layer {lid} either)"
+    if not found:
+        raise RuntimeError(f"{what} {layer.name}: no layer named {layer.title!r}{now}")
+    raise RuntimeError(
+        f"{what} {layer.name}: layers {found} are all named {layer.title!r}{now}; "
+        "set the right id in the url"
+    )
+
+
+def _resolve_wfs(
+    layer: CouncilLayer,
+    http: requests.Session,
+    sleep: Sleep,
+    catalogues: Catalogues,
+    what: str,
+    fix: str,
+) -> tuple[CouncilLayer, str | None]:
+    types = _catalogue(layer.url, _wfs_layers, http, sleep, catalogues)
+    if types is None:
+        return layer, None
+    typename = str(layer.typename)
+    bare = typename.split(":")[-1]
+    if typename in types or any(t.split(":")[-1] == bare for t in types):
+        return layer, None
+    found = [t for t, title in types.items() if layer.title and _norm(title) == _norm(layer.title)]
+    if len(found) == 1:
+        note = (
+            f"{what} {layer.name}: {layer.title!r} is now typename {found[0]}, "
+            f"not {typename}; fetched from there (update the typename in {fix})"
+        )
+        return replace(layer, typename=found[0]), note
+    raise RuntimeError(
+        f"{what} {layer.name}: {layer.url} has no feature type {typename}"
+        + (f" and none titled {layer.title!r}" if layer.title and not found else "")
+        + (f"; {found} are all titled {layer.title!r}" if len(found) > 1 else "")
+    )
+
+
 def _query_key(layer: CouncilLayer) -> str:
     """Short hash of a layer's query-side settings: the raw cache file is named
     after it, so editing url, where, fields or typename refetches the layer
@@ -450,16 +595,24 @@ def _fetch_one(
     client: requests.Session,
     force: bool,
     sleep: Sleep,
-) -> None:
+    catalogues: Catalogues,
+) -> list[str]:
     """Download every layer of one config (cached as GeoJSON), then write them
-    all to out; a failed download raises before anything is written."""
+    all to out; a failed download raises before anything is written. Each
+    layer is checked against its service's layer list first (resolve_layer);
+    returns a note per layer that had moved."""
     raws = []
+    notes = []
     for layer in council.layers:
         stem = f"{council.name}-{layer.name}"
         raw = folder / f"{stem}.{_query_key(layer)}.geojson"
         if force or not raw.exists():
-            query = _query_wfs if layer.typename else _query
-            feats = query(layer, area.buffered_bbox, client, sleep)
+            where, note = resolve_layer(layer, client, sleep, catalogues)
+            if note:
+                log.warning("%s", note)
+                notes.append(note)
+            query = _query_wfs if where.typename else _query
+            feats = query(where, area.buffered_bbox, client, sleep)
             # Files for older query settings (or the old unhashed name) go.
             for old in [folder / f"{stem}.geojson", *folder.glob(f"{stem}.*.geojson")]:
                 if old != raw:
@@ -477,6 +630,7 @@ def _fetch_one(
         frame = _annotate(frame, layer)
         frame.to_file(out, layer=f"{council.name}_{layer.name}", driver="GPKG")
         log.info("council %s/%s: %d features", council.name, layer.name, len(frame))
+    return notes
 
 
 def _start(ws: Workspace) -> tuple[Path, Path]:
@@ -502,8 +656,9 @@ def fetch_council(
     councils = [council] if isinstance(council, Council) else list(council)
     folder, out = _start(ws)
     client = http or session()
+    catalogues: Catalogues = {}
     for c in councils:
-        _fetch_one(area, folder, out, c, client, force, sleep)
+        _fetch_one(area, folder, out, c, client, force, sleep, catalogues)
     return out
 
 
@@ -519,15 +674,16 @@ def fetch_councils(
     """Like fetch_council, but a config whose server fails is skipped with a
     warning (council servers come and go; the map still builds). Returns
     council.gpkg (None if no config was fetched), the fetched credits and one
-    "council data (<name>) skipped: <reason>" line per failed config, for
-    report.md."""
+    "council data (<name>) skipped: <reason>" line per failed config, plus one
+    line per layer found under a new id, for report.md."""
     folder, out = _start(ws)
     client = http or session()
+    catalogues: Catalogues = {}
     credits = []
     skipped = []
     for c in councils:
         try:
-            _fetch_one(area, folder, out, c, client, force, sleep)
+            skipped += _fetch_one(area, folder, out, c, client, force, sleep, catalogues)
             credits.append(c.credit)
         except Exception as err:
             reason = f"council data ({c.name}) skipped: {err}"

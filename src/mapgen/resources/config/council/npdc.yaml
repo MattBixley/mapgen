@@ -24,6 +24,7 @@ districts: ["New Plymouth District"]
 layers:
   - name: trees
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/12
+    title: "NPDC_Infrastructure_Parks_TreesPoint"
     fields: [AssetStage, BotanicalName]
     where: "AssetStage <> 'Removed and Expired'"
     status_field: AssetStage
@@ -32,6 +33,7 @@ layers:
   # Tree polygons: AssetGroup Reserve 1740, Plantation 5, Orchard 5.
   - name: tree_groups
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/13
+    title: "NPDC_Infrastructure_Parks_TreesPolygon"
     fields: [AssetStage, AssetGroup]
     where: "AssetStage <> 'Removed and Expired'"
     status_field: AssetStage
@@ -39,6 +41,7 @@ layers:
     kind: tree_group
   - name: natural_areas
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/5
+    title: "NPDC_Infrastructure_Parks_NaturalArea"
     fields: [AssetStage, AssetGroup]
     where: "AssetStage <> 'Removed and Expired'"
     status_field: AssetStage
@@ -49,6 +52,7 @@ layers:
       water: [Water Body]
   - name: turf
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/2
+    title: "NPDC_Infrastructure_Parks_Turf"
     fields: [AssetStage, AssetGroup]
     where: "AssetStage <> 'Removed and Expired'"
     status_field: AssetStage
@@ -59,6 +63,7 @@ layers:
       sport: [Sportsfield]
   - name: gardens
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/11
+    title: "NPDC_Infrastructure_Parks_Garden"
     fields: [AssetStage, Type]
     where: "AssetStage <> 'Removed and Expired'"
     status_field: AssetStage
@@ -69,6 +74,7 @@ layers:
       hedge: [Hedge]
   - name: hard_surface
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/4
+    title: "NPDC_Infrastructure_Parks_HardSurfacePolygon"
     fields: [AssetStage, Type, Material]
     where: "AssetStage <> 'Removed and Expired'"
     status_field: AssetStage
@@ -80,6 +86,7 @@ layers:
   # Playspace sites (OpenSpaceCategory Neighbourhood, Sports & Recreation, ...).
   - name: playspaces
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/9
+    title: "NPDC_Infrastructure_Parks_Playspace"
     fields: [AssetStage, OpenSpaceCategory]
     where: "AssetStage = 'In Service'"
     status_field: AssetStage
@@ -89,6 +96,7 @@ layers:
   # Gabion Basket 10 (in service). Height in metres (0 = unknown).
   - name: park_walls
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/15
+    title: "NPDC_Infrastructure_Parks_StructureLine"
     fields: [AssetStage, AssetGroup, Type, Height]
     where: "AssetStage <> 'Removed and Expired' AND AssetGroup = 'Wall'"
     status_field: AssetStage
@@ -104,6 +112,7 @@ layers:
   # the single Step line.
   - name: park_fences
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/15
+    title: "NPDC_Infrastructure_Parks_StructureLine"
     fields: [AssetStage, AssetGroup, Type]
     where: "AssetStage <> 'Removed and Expired' AND AssetGroup IN ('Fence', 'Barrier', 'Step') AND (Type IS NULL OR Type NOT IN ('Hand Rail', 'Stringline'))"
     status_field: AssetStage
@@ -116,6 +125,7 @@ layers:
   # StructurePoint: Bollard (Post, Sentry, Coastal, ...) and Gate points.
   - name: park_points
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Parks/FeatureServer/14
+    title: "NPDC_Infrastructure_Parks_StructurePoint"
     fields: [AssetStage, AssetGroup, Type]
     where: "AssetStage = 'In Service' AND AssetGroup IN ('Bollard', 'Gate')"
     status_field: AssetStage
@@ -127,18 +137,21 @@ layers:
   # Road-reserve retaining walls, drawn as polygons; HeightMax in metres.
   - name: road_retaining_walls
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Transport/FeatureServer/11
+    title: "NPDC_Infrastructure_Transport_RetainingWall "
     fields: [RetainingWallType, Material, HeightMax]
     kind: retaining_wall
     height_field: HeightMax
     as_lines: true
   - name: footbridges
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Transport/FeatureServer/0
+    title: "NPDC_Infrastructure_Transport_Bridge"
     fields: [BridgeTypeDescription]
     where: "BridgeTypeDescription IN ('Pedestrian Bridge', 'Suspension')"
     kind: bridge
   # Stormwater channels: Open Drain 327, Stream 217, Natural 24, Lined Channel 1.
   - name: stormwater_channels
     url: https://services2.arcgis.com/JthOmqz8HxPqljUO/arcgis/rest/services/OpenData_Infrastructure_Stormwater/FeatureServer/4
+    title: "NPDC_Infrastructure_StormwaterChannel"
     fields: [AssetStage, Type]
     where: "AssetStage = 'In Service'"
     status_field: AssetStage

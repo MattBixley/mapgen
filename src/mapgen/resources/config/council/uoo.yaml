@@ -19,6 +19,7 @@ districts: ["Dunedin City"]
 layers:
   - name: campus_features
     url: https://services9.arcgis.com/hk9d84MV0V0EixVy/arcgis/rest/services/Scheduled___Commemorative/FeatureServer/1
+    title: "Scheduled & Commemorative"
     fields: [Type, Height, AgeClass, Removed]
     where: "Type IN ('Tree', 'Bridge', 'Garden') AND (Special IS NULL OR Special NOT IN ('DCC Schedule', 'Both'))"
     class_field: Type
@@ -30,6 +31,7 @@ layers:
     exclude_values: [Removed]
   - name: scheduled_trees
     url: https://services9.arcgis.com/hk9d84MV0V0EixVy/arcgis/rest/services/Scheduled___Commemorative/FeatureServer/1
+    title: "Scheduled & Commemorative"
     fields: [Type, Height, AgeClass, Removed]
     where: "Type = 'Tree' AND Special IN ('DCC Schedule', 'Both')"
     kind: notable_tree

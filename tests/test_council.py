@@ -20,6 +20,7 @@ from mapgen.fetch.council import (
     fetch_council,
     fetch_councils,
     load_council,
+    resolve_layer,
 )
 from mapgen.resources import COUNCIL_DIR, RULES_DIR
 from mapgen.web.picker import council_at, councils
@@ -38,8 +39,9 @@ def _feature(i: int) -> dict[str, Any]:
 class _Resp:
     status_code = 200
 
-    def __init__(self, data: dict[str, Any]) -> None:
+    def __init__(self, data: dict[str, Any], content: bytes = b"") -> None:
         self.data = data
+        self.content = content
 
     def json(self) -> dict[str, Any]:
         return self.data
@@ -48,15 +50,52 @@ class _Resp:
         return None
 
 
-class _Http:
-    """Serves 2 pages, then an empty layer; records query params."""
+def _wfs_caps(types: dict[str, str]) -> bytes:
+    body = "".join(
+        f"<FeatureType><Name>{n}</Name><Title>{t}</Title></FeatureType>" for n, t in types.items()
+    )
+    return f'<WFS_Capabilities xmlns="http://www.opengis.net/wfs"><FeatureTypeList>{body}</FeatureTypeList></WFS_Capabilities>'.encode()
 
-    def __init__(self, pages: list[dict[str, Any]]) -> None:
+
+def _layer_list(
+    params: dict[str, str], layers: dict[int, str], types: dict[str, str]
+) -> _Resp | None:
+    """A layer-list reply (ArcGIS ?f=json, WFS GetCapabilities), or None for a data query."""
+    if params.get("f") == "json":
+        return _Resp({"layers": [{"id": i, "name": n} for i, n in layers.items()]})
+    if params.get("request") == "GetCapabilities":
+        return _Resp({}, _wfs_caps(types))
+    return None
+
+
+class _Http:
+    """Serves 2 pages, then an empty layer; records query params. Layer-list
+    requests are answered from layers/types and not recorded; without them the
+    list is unavailable, so the layer check is skipped."""
+
+    def __init__(
+        self,
+        pages: list[dict[str, Any]],
+        layers: dict[int, str] | None = None,
+        types: dict[str, str] | None = None,
+    ) -> None:
         self.pages = pages
         self.params: list[dict[str, str]] = []
+        self.layers = layers
+        self.types = types
+        self.urls: list[str] = []
 
     def request(self, method: str, url: str, **kw: Any) -> _Resp:
-        self.params.append(kw.get("params") or kw.get("data") or {})
+        params = kw.get("params") or kw.get("data") or {}
+        if params.get("f") == "json" and self.layers is None:
+            return _Resp({"error": {"code": 499, "message": "Token Required"}})
+        if params.get("request") == "GetCapabilities" and self.types is None:
+            raise RuntimeError("no capabilities here")
+        listed = _layer_list(params, self.layers or {}, self.types or {})
+        if listed is not None:
+            return listed
+        self.params.append(params)
+        self.urls.append(url)
         return _Resp(self.pages.pop(0))
 
 
@@ -401,6 +440,9 @@ def test_paging_stops_when_server_ignores_the_offset(tmp_path: Path) -> None:
 
     class _Stuck(_Http):
         def request(self, method: str, url: str, **kw: Any) -> _Resp:
+            listed = _layer_list(kw.get("params") or {}, {0: "trees"}, {})
+            if listed is not None:
+                return listed
             self.params.append(kw.get("params") or {})
             assert len(self.params) < 10, "paging did not stop"
             return _Resp(page)
@@ -489,6 +531,7 @@ def test_every_repo_config_loads(path: Path) -> None:
     assert council.layers and council.districts and council.credit
     for layer in council.layers:
         assert layer.url.startswith("https://")
+        assert layer.title, f"{path.stem}/{layer.name}: title (the portal's layer name) is needed"
         assert layer.kind or (layer.class_field and layer.classes), layer.name
         used = {layer.kind} if layer.kind else {c for _, c in layer.classes}
         assert used <= CLASSES
@@ -546,3 +589,120 @@ def test_duplicates_scaled_heights_and_area_points(tmp_path: Path) -> None:
     df, got = _run(layer, rows, tmp_path)
     assert len(df) == 3 and list(df["height_m"][:2]) == [1.94, 1.12]
     assert [s for s, _ in got] == ["515", "513.2"]
+
+
+# ------------------------------------------------------- layer-list checks
+
+
+def _one_page() -> list[dict[str, Any]]:
+    return [{"features": [_feature(0)]}]
+
+
+def test_layer_with_matching_title_is_fetched_as_configured() -> None:
+    layer = CouncilLayer("trees", "https://h/rest/MapServer/3", title="Street Trees")
+    http = _Http([], layers={3: "Street_Trees", 4: "Benches"})
+    got, note = resolve_layer(layer, http, lambda s: None)  # type: ignore[arg-type]
+    assert got == layer and note is None
+
+
+def test_renumbered_layer_is_found_by_title(tmp_path: Path) -> None:
+    """The council moved Street Trees from 3 to 7: fetch 7 and say so in the report."""
+    layer = CouncilLayer("trees", "https://h/rest/MapServer/3", title="Street Trees", kind="tree")
+    http = _Http(_one_page(), layers={3: "Benches", 7: "Street Trees"})
+    ws = Workspace("t", tmp_path / "c", tmp_path / "o")
+    councils = [Council("x", "c", (layer,))]
+    out, credits, notes = fetch_councils(AREA, ws, councils, http=http, sleep=lambda s: None)  # type: ignore[arg-type]
+    assert http.urls == ["https://h/rest/MapServer/7/query"]
+    assert credits == ["c"]
+    assert len(notes) == 1 and "now layer 7, not 3" in notes[0]
+    assert out is not None and len(gpd.read_file(out, layer="x_trees")) == 1
+
+
+def test_missing_title_raises_instead_of_fetching_another_layer() -> None:
+    layer = CouncilLayer("trees", "https://h/rest/MapServer/3", title="Street Trees")
+    http = _Http([], layers={3: "Benches"})
+    with pytest.raises(
+        RuntimeError, match=r"no layer named 'Street Trees' \(layer 3 is now 'Benches'\)"
+    ):
+        resolve_layer(layer, http, lambda s: None)  # type: ignore[arg-type]
+    assert http.params == []
+
+
+def test_two_layers_with_the_title_is_ambiguous() -> None:
+    layer = CouncilLayer("trees", "https://h/rest/MapServer/3", title="Trees")
+    http = _Http([], layers={3: "Benches", 5: "Trees", 6: "trees"})
+    with pytest.raises(RuntimeError, match=r"layers \[5, 6\] are all named"):
+        resolve_layer(layer, http, lambda s: None)  # type: ignore[arg-type]
+
+
+def test_untitled_layer_must_still_exist() -> None:
+    layer = CouncilLayer("trees", "https://h/rest/MapServer/12")
+    with pytest.raises(RuntimeError, match="has no layer 12"):
+        resolve_layer(layer, _Http([], layers={0: "a"}), lambda s: None)  # type: ignore[arg-type]
+
+
+def test_unreadable_layer_list_skips_the_check() -> None:
+    class _Down(_Http):
+        def request(self, method: str, url: str, **kw: Any) -> _Resp:
+            if (kw.get("params") or {}).get("f") == "json":
+                return _Resp({"error": {"code": 499, "message": "Token Required"}})
+            return super().request(method, url, **kw)
+
+    layer = CouncilLayer("trees", "https://h/rest/MapServer/3", title="Street Trees")
+    got, note = resolve_layer(layer, _Down([]), lambda s: None)  # type: ignore[arg-type]
+    assert got == layer and note is None
+
+
+def test_layer_list_is_read_once_per_service() -> None:
+    calls = []
+
+    class _Count(_Http):
+        def request(self, method: str, url: str, **kw: Any) -> _Resp:
+            calls.append(url)
+            return super().request(method, url, **kw)
+
+    http = _Count([])
+    catalogues: dict[str, Any] = {}
+    for i in (0, 1, 2):
+        layer = CouncilLayer("a", f"https://h/rest/MapServer/{i}")
+        resolve_layer(layer, http, lambda s: None, catalogues)  # type: ignore[arg-type]
+    assert calls == ["https://h/rest/MapServer"]
+
+
+def test_url_without_layer_id_is_not_checked() -> None:
+    layer = CouncilLayer("a", "u")
+    assert resolve_layer(layer, _Http([], layers={}), lambda s: None) == (layer, None)  # type: ignore[arg-type]
+
+
+def test_wfs_typename_found_with_or_without_workspace_prefix() -> None:
+    http = _Http([], types={"geonode:notable_trees": "Notable Trees"})
+    for typename in ("geonode:notable_trees", "notable_trees"):
+        layer = CouncilLayer("t", "https://h/ows", typename=typename)
+        assert resolve_layer(layer, http, lambda s: None)[1] is None  # type: ignore[arg-type]
+
+
+def test_wfs_renamed_typename_found_by_title() -> None:
+    http = _Http([], types={"geonode:notable_trees_2026": "Notable Trees"})
+    layer = CouncilLayer(
+        "t", "https://h/ows", title="Notable trees", typename="geonode:notable_trees"
+    )
+    got, note = resolve_layer(layer, http, lambda s: None)  # type: ignore[arg-type]
+    assert got.typename == "geonode:notable_trees_2026"
+    assert note and "update the typename" in note
+
+
+def test_wfs_missing_typename_raises() -> None:
+    http = _Http([], types={"geonode:parks": "Parks"})
+    layer = CouncilLayer(
+        "t", "https://h/ows", title="Notable Trees", typename="geonode:notable_trees"
+    )
+    with pytest.raises(RuntimeError, match="no feature type geonode:notable_trees and none titled"):
+        resolve_layer(layer, http, lambda s: None)  # type: ignore[arg-type]
+
+
+def test_title_option_loads(tmp_path: Path) -> None:
+    (tmp_path / "c.yaml").write_text(
+        "layers:\n  - {name: a, url: 'https://h/0', title: Street Trees, kind: tree}\n",
+        encoding="utf-8",
+    )
+    assert load_council("c", tmp_path).layers[0].title == "Street Trees"

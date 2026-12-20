@@ -26,6 +26,7 @@ layers:
   # 186k trees; 129k Current. Drop Removed and Stump.
   - name: trees
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Tree/FeatureServer/0
+    title: "Tree"
     fields: [ServiceStatus, Height, CrownSpread, AgeClass, CommonName]
     where: "ServiceStatus IN ('Current', 'Defects Liability', 'Special tree')"
     status_field: ServiceStatus
@@ -36,6 +37,7 @@ layers:
     mature_values: [Mature, Veteran]
   - name: stands_of_trees
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/GreenAsset/FeatureServer/10
+    title: "StandOfTrees"
     fields: [ServiceStatus, Type]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -43,6 +45,7 @@ layers:
     kind: tree_group
   - name: gardens
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/GreenAsset/FeatureServer/6
+    title: "Garden"
     fields: [ServiceStatus, Type]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -54,6 +57,7 @@ layers:
       tree_group: [Woodland]
   - name: turf
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/GreenAsset/FeatureServer/11
+    title: "Turf"
     fields: [ServiceStatus, Purpose]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -61,6 +65,7 @@ layers:
     kind: turf
   - name: hedges
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/GreenAsset/FeatureServer/7
+    title: "Hedge"
     fields: [ServiceStatus, Height]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -70,6 +75,7 @@ layers:
     height_values: {"Less than 1m": 0.8, "Between 1m and 2.5m": 1.8, "More than 2.5m": 3}
   - name: fences
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Structure/FeatureServer/2
+    title: "Fence"
     fields: [ServiceStatus, Type, Height]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -86,6 +92,7 @@ layers:
   # DesignPurpose Seawall goes to its own layer below.
   - name: retaining_walls
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Structure/FeatureServer/4
+    title: "RetainingWall"
     fields: [ServiceStatus, Height, DesignPurpose, ConstructionType]
     where: "ServiceStatus = 'In Service' AND (DesignPurpose IS NULL OR DesignPurpose <> 'Seawall')"
     status_field: ServiceStatus
@@ -94,6 +101,7 @@ layers:
     height_field: Height
   - name: seawalls
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Structure/FeatureServer/4
+    title: "RetainingWall"
     fields: [ServiceStatus, Height]
     where: "ServiceStatus = 'In Service' AND DesignPurpose = 'Seawall'"
     status_field: ServiceStatus
@@ -103,6 +111,7 @@ layers:
   # Stairs are polygons (Type Constructed / Inground / Unknown).
   - name: stairs
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Structure/FeatureServer/14
+    title: "Stairs"
     fields: [ServiceStatus, Type, NumberOfSteps]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -111,6 +120,7 @@ layers:
     as_lines: true
   - name: bollards
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Structure/FeatureServer/10
+    title: "Bollard"
     fields: [ServiceStatus, Height]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -119,6 +129,7 @@ layers:
   # Bridges are polygons; TrafficType Foot 426, Vehicular 58.
   - name: footbridges
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Structure/FeatureServer/1
+    title: "Bridge"
     fields: [ServiceStatus, TrafficType]
     where: "ServiceStatus = 'In Service' AND TrafficType = 'Foot'"
     status_field: ServiceStatus
@@ -127,6 +138,7 @@ layers:
   # Boardwalk polygons: Type Elevated, Sand Ladder (beach access), null.
   - name: boardwalks
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Structure/FeatureServer/12
+    title: "Boardwalk"
     fields: [ServiceStatus, Type]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -135,6 +147,7 @@ layers:
   # Gate lines: Type Vehicular, Pedestrian, Stock, ...
   - name: gates
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Furniture/FeatureServer/13
+    title: "Gate"
     fields: [ServiceStatus, Type]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -142,6 +155,7 @@ layers:
     kind: gate
   - name: safety_barriers
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Furniture/FeatureServer/18
+    title: "SafetyBarrier"
     fields: [ServiceStatus, Type]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -152,6 +166,7 @@ layers:
   # Park track polygons.
   - name: tracks
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/HardSurface/FeatureServer/4
+    title: "Track"
     fields: [ServiceStatus, SurfaceMaterial]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -164,6 +179,7 @@ layers:
       turf: [Grass]
   - name: carparks
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/HardSurface/FeatureServer/0
+    title: "CarPark"
     fields: [ServiceStatus, SurfaceMaterial]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -177,6 +193,7 @@ layers:
   # SportArea surfaces (note the council spelling "Ashphalt").
   - name: sport_areas
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Recreation/FeatureServer/2
+    title: "SportArea"
     fields: [ServiceStatus, SportCode, SportSurface]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -186,6 +203,7 @@ layers:
       sport: [Ashphalt, Concrete, Astroturf - Sand Based, Astroturf - Water Based, Rubber, Grass]
   - name: sport_fields
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Recreation/FeatureServer/3
+    title: "SportField"
     fields: [ServiceStatus, SportCode]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -194,10 +212,12 @@ layers:
   # Playground outlines (no ServiceStatus field on this layer).
   - name: playgrounds
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/HardSurface/FeatureServer/3
+    title: "Playground"
     fields: [AgeGroup]
     kind: playground
   - name: playground_surfaces
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/Furniture/FeatureServer/26
+    title: "PlaygroundSurface"
     fields: [ServiceStatus, Type]
     where: "ServiceStatus = 'In Service'"
     status_field: ServiceStatus
@@ -212,13 +232,16 @@ layers:
   # the StormWater service, not here).
   - name: watercourses
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/WaterCourse/FeatureServer/29
+    title: "WcWaterCourse"
     fields: [Name, RiverSystem]
     kind: watercourse
   - name: ponds
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/WaterCourse/FeatureServer/26
+    title: "WcSurfaceWater"
     fields: [SurfaceWaterType]
     kind: water
   - name: lakes
     url: https://gis.ccc.govt.nz/server/rest/services/OpenData/WaterCharacteristic/FeatureServer/13
+    title: "BaseLake"
     fields: []
     kind: water

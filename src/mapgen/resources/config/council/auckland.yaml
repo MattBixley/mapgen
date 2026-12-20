@@ -20,6 +20,7 @@ districts: ["Auckland"]
 layers:
   - name: sport
     url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Park_Sport_Extent/FeatureServer/0
+    title: "Park Sport Extent"
     fields: [AssetGroup]
     class_field: AssetGroup
     classes:
@@ -27,17 +28,20 @@ layers:
       turf: [Sports Field Soil, Sports Field Sand]
   - name: carparks
     url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Park_Structure_Hard_Surface/FeatureServer/0
+    title: "Park Structure Hard Surface"
     fields: [AssetGroup]
     kind: paved
   # TYPE "1" = verified position of tree ("2" = unverified, 655 of 3,600).
   - name: notable_trees
     url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Notable_Trees_Overlay/FeatureServer/0
+    title: "Notable Trees Overlay"
     fields: [TYPE, NAME]
     where: "TYPE = '1'"
     kind: notable_tree
   # Coded values: UNLI unlined, LINE lined, FLUM flume channel.
   - name: channels
     url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Stormwater_Channel/FeatureServer/0
+    title: "Stormwater Channel"
     fields: [SW_ASSET_TYPE, SW_STATUS]
     where: "SW_ASSET_TYPE IN ('UNLI', 'LINE', 'FLUM')"
     kind: drain
@@ -45,6 +49,7 @@ layers:
   # LINE lined modified watercourse. 13.5k lines, 8.9k of them status UNVF.
   - name: watercourses
     url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Stormwater_Watercourse/FeatureServer/0
+    title: "Stormwater Watercourse"
     fields: [SW_ASSET_TYPE]
     class_field: SW_ASSET_TYPE
     classes:
@@ -52,5 +57,6 @@ layers:
       drain: [LINE]
   - name: stormwater_fences
     url: https://services1.arcgis.com/n4yPwebTjJCmXB6W/arcgis/rest/services/Stormwater_Fence/FeatureServer/0
+    title: "Stormwater Fence"
     fields: [SW_MATERIAL, SW_HEIGHT_M]
     kind: fence

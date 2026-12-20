@@ -11,7 +11,7 @@
 # 1:50k (position about ±22 m) and mostly empty in towns:
 # - forest maps draw them, each with a "Topo50 1:50k position ±22 m: check"
 #   flag; Topo50 lines lying along an OSM or council line of the same kind
-#   are dropped as duplicates (clean.drop_topo50_duplicates);
+#   are dropped as duplicates (clean.drop_duplicate_lines);
 # - sprint maps (1:4000) never draw them: mapping aids only.
 # Property, facilities, reserves and crown_land are mapping aids (template +
 # report) on every map type, never drawn.

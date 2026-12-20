@@ -13,6 +13,7 @@ layers:
   # 43.5k trees. Bbox count 292.
   - name: trees
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/49
+    title: "Tree 2.5k-10"
     fields: [TreeHeight, TreeType]
     where: "TreeIsRemoved <> 'Yes' AND AssetStatus = 'In Service'"
     class_field: TreeType
@@ -25,21 +26,25 @@ layers:
   # Bbox count 50.
   - name: gardens
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/52
+    title: "Garden 2.5k-10"
     fields: [Classification]
     kind: garden
   # Bbox count 17.
   - name: grass
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/53
+    title: "Grass 2.5k-10"
     fields: [Classification]
     kind: turf
   # 36 features city-wide; bbox count 0 (6 in a 4 x 5 km central box).
   - name: sports_grass
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/54
+    title: "Sports Grass 2.5k-10"
     fields: [AssetName]
     kind: sport
   # Bbox count 27.
   - name: surfaces
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/46
+    title: "Surface"
     fields: [SurfaceType, SportsCode]
     where: "AssetStatus <> 'Removed'"
     class_field: SurfaceType
@@ -50,11 +55,13 @@ layers:
   # Playground safety surface. Bbox count 5.
   - name: safety_surface
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/20
+    title: "Safety Surface"
     fields: [SafetySurfaceType]
     kind: softfall
   # Lines: Fence 2142, Bollard 784, Wall 83. Height in metres. Bbox count 39.
   - name: fences_walls_bollards
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/13
+    title: "Fence Wall Bollard 2.5k-10"
     fields: [Category, FWBType, Height]
     where: "AssetStatus <> 'Removed'"
     class_field: Category
@@ -66,6 +73,7 @@ layers:
   # 385 lines; Height (m) filled on 368. Anchors and rock bolts are not walls. Bbox count 11.
   - name: retaining_walls
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/15
+    title: "Retaining Wall 2.5k-10"
     fields: [RetainingWallType, Height]
     where: "RetainingWallType NOT IN ('Anchor Tether Point', 'Rock Bolt/Soil Nail')"
     kind: retaining_wall
@@ -73,21 +81,25 @@ layers:
   # 367 lines (incl. beach sand ladders). Bbox count 7.
   - name: steps
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/43
+    title: "Steps"
     fields: [StepsType]
     kind: steps
   # Lines. Bbox count 1.
   - name: hedges
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/50
+    title: "Hedge 2.5k-10"
     fields: [Classification]
     kind: hedge
   # Bbox count 3.
   - name: water_features
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/34
+    title: "Water Feature"
     fields: [WaterFeatureType]
     kind: water
   # Stormwater channels: Open Drain 713, Open Concrete 16, Stream 174. Bbox count 1.
   - name: drains
     url: https://gis.tauranga.govt.nz/server/rest/services/Parks_Asset_map_view/MapServer/41
+    title: "SWDrain 10k-10"
     fields: [Type]
     where: "Type IN ('Open Drain', 'Open Concrete', 'Stream')"
     class_field: Type
