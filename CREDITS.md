@@ -39,6 +39,7 @@ Maps made with mapgen must credit their sources. The README's [Data credits](REA
 - Lidar from [OpenTopography](https://opentopography.org/), licensed by the regional or district council that commissioned it, via LINZ (CC BY 4.0). Cite each dataset's DOI.
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 - Council open data, credited on the map from each council config in `src/mapgen/resources/config/council/`.
+- Department of Conservation: [DOC Tracks](https://doc-deptconservation.opendata.arcgis.com/) open data, © Crown copyright, CC BY 4.0.
 
 ## Methods and references
 

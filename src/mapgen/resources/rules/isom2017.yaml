@@ -35,7 +35,7 @@ rules:
   - {source: lds, layer: crown_land, symbol: null}
   # Topo50 (1:50k): drawn, every feature flagged for its ±22 m position.
   # Lines along an OSM or council line of the same kind are dropped as
-  # duplicates after classification (clean.drop_topo50_duplicates).
+  # duplicates after classification (clean.drop_duplicate_lines).
   - {source: lds, layer: streams, symbol: "305", flags: ["Topo50 1:50k position ±22 m: check", "watercourse: width? crossable (305/304) or uncrossable (301)?"]}
   - {source: lds, layer: river_areas, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "river: crossable shallow water (302)?"]}
   - {source: lds, layer: lakes, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check"]}
@@ -58,6 +58,12 @@ rules:
   - {source: lds, layer: tracks, when: {track_type: route}, symbol: "507", flags: ["Topo50 1:50k position ±22 m: check", "route: no formed track; less distinct path (507) or drop?"]}
   - {source: lds, layer: tracks, when: {track_use: vehicle}, symbol: "504", flags: ["Topo50 1:50k position ±22 m: check", "vehicle track: still open? road (503) if formed?"]}
   - {source: lds, layer: tracks, symbol: "505", flags: ["Topo50 1:50k position ±22 m: check", "footpath: distinct (505) or small (506)?"]}
+  # DOC visitor tracks (fetch/doc.py), by DOC category. Closer than Topo50 but
+  # often traced by script; where OSM has the same track, OSM's line is kept
+  # (features/clean.py drop_duplicate_lines).
+  - {source: doc, layer: tracks, when: {category: route}, symbol: "507", flags: ["DOC track: position may be approximate (often traced by script): check", "DOC route: marked, often no formed track; less distinct path (507) or drop?"]}
+  - {source: doc, layer: tracks, when: {category: tramping_track}, symbol: "506", flags: ["DOC track: position may be approximate (often traced by script): check", "tramping track: distinct (505) or small (506)?"]}
+  - {source: doc, layer: tracks, symbol: "505", flags: ["DOC track: position may be approximate (often traced by script): check"]}
   - {source: lds, layer: fences, symbol: "516", flags: ["Topo50 1:50k position ±22 m: check", "fence here? crossable (516) or impassable (518)?"]}
   - {source: lds, layer: powerlines, when: {support_ty: pylon}, symbol: "511", flags: ["Topo50 1:50k position ±22 m: check", "power line on pylons: major (511)?"]}
   - {source: lds, layer: powerlines, symbol: "510", flags: ["Topo50 1:50k position ±22 m: check", "power line: major (511) if on large masts?"]}

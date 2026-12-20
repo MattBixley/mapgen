@@ -23,7 +23,7 @@ from mapgen.calibrate.score import read_map
 from mapgen.features.clean import (
     BUILDING,
     clip_to_extent,
-    drop_topo50_duplicates,
+    drop_duplicate_lines,
     prefer_lds_buildings,
 )
 from mapgen.features.model import MapFeature
@@ -133,7 +133,7 @@ def precise_lines(features: list[MapFeature]) -> tuple[list[MapFeature], bool]:
     precise = [f for f in features if f.tags.get("source") != "lds" or f.symbol == BUILDING]
     if sum(o.geometry.length for o in as_map_data(precise).objects) >= ENOUGH_M:
         return precise, False
-    full = drop_topo50_duplicates(features)
+    full = drop_duplicate_lines(features)
     return full, len(full) > len(precise)
 
 

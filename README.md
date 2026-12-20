@@ -50,7 +50,8 @@ You also need:
    - OpenStreetMap;
    - LINZ buildings, property, facilities and reserves;
    - LINZ aerial and near-infrared imagery;
-   - district council open data (parks, trees, walls, fences, steps).
+   - district council open data (parks, trees, walls, fences, steps);
+   - Department of Conservation (DOC) tracks, routes and Great Walks.
 2. **Terrain:**
    - clean the lidar with LAStools;
    - run [karttapullautin](https://github.com/karttapullautin/karttapullautin) for contours, cliffs and knolls;
@@ -186,8 +187,8 @@ Council open data is configured in `src/mapgen/resources/config/council/<name>.y
 - **Councils:** Dunedin, Queenstown Lakes, Central Otago, Christchurch, Wellington, Hutt, New Plymouth, Tauranga, Hamilton, Palmerston North, Nelson, Tasman, Waitaki, Mackenzie, Selwyn, Waimakariri and Auckland.
 - **Also:** University of Otago campus trees.
 - **Adding a council:** write a config with its `districts:` name, its layers, and a `classes:` mapping. See [docs/research/linz_vector_layers.md](docs/research/linz_vector_layers.md) §6. No rule changes are needed.
-
 - **Layer `title`:** give each layer the name the portal publishes for it. Before downloading, mapgen checks the layer ID against the service's layer list. If the council has renumbered its layers, mapgen fetches the layer that carries the title, and report.md says which URL to update. If no layer carries the title, the config is skipped and report.md says why, rather than quietly fetching the wrong layer or nothing.
+
 ## Development
 
 ```bash
@@ -211,6 +212,7 @@ Generated maps must credit their sources:
 - Lidar: the regional or district council that licensed it, via OpenTopography (cite the dataset DOI)
 - OpenStreetMap contributors: ODbL
 - Council data: the council named in its config (credits are added to the map automatically)
+- DOC tracks: Department of Conservation, © Crown copyright, CC BY 4.0 (added to the map automatically)
 
 ## Licence
 

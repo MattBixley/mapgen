@@ -98,6 +98,7 @@ def _fake_fetchers(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str,
 
     monkeypatch.setattr(pl, "fetch_osm", rec("osm", tmp_path / "osm.gpkg"))
     monkeypatch.setattr(pl, "fetch_lds", rec("lds", LdsFetch(tmp_path / "lds.gpkg", [])))
+    monkeypatch.setattr(pl, "fetch_doc", rec("doc", (None, [])))
     monkeypatch.setattr(pl, "fetch_aerial", rec("aerial", tmp_path / "aerial.tif"))
     monkeypatch.setattr(pl, "load_lds_layers", lambda: [])
 

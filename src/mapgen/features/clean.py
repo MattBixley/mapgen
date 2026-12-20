@@ -121,34 +121,57 @@ def _line_group(symbol: str) -> str | None:
     return None
 
 
-def drop_topo50_duplicates(
+# Lines from a less precise source give way to the same line from a better one:
+# Topo50 (lds, 1:50k) < DOC tracks (often traced by script) < OSM and council.
+LINE_RANK = {"lds": 0, "doc": 1}
+TOP_RANK = 2
+DOC_PATH_M = 25.0  # DOC track vs the same track in OSM
+
+
+def _dedupe_spec(f: MapFeature) -> tuple[str, float] | None:
+    """(group, distance m) for a line that may be dropped as a duplicate."""
+    source = f.tags.get("source")
+    if source == "lds":
+        return TOPO50_LINES.get(f.symbol)
+    if source == "doc" and _line_group(f.symbol) == "path":
+        return ("path", DOC_PATH_M)
+    return None
+
+
+def drop_duplicate_lines(
     features: list[MapFeature], near_fraction: float = 0.5
 ) -> list[MapFeature]:
-    """Drop Topo50 (LINZ 1:50k) lines that repeat a line mapped from another source.
+    """Drop lines that repeat a line mapped from a more precise source.
 
-    A LINZ line (tracks, streams, drains, races, fences, power lines) goes when
-    at least `near_fraction` of its length lies within its group's distance
-    (TOPO50_LINES) of an OSM or council line of the same group: the other
-    source is more precise than Topo50's ±22 m. Each line is compared only
-    with the lines an STRtree finds near it.
+    A Topo50 (LINZ 1:50k) line (tracks, streams, drains, races, fences, power
+    lines) goes when at least `near_fraction` of its length lies within its
+    group's distance (TOPO50_LINES) of a DOC, OSM or council line of the same
+    group: those are more precise than Topo50's ±22 m. A DOC track goes the
+    same way when OSM or council has it (DOC_PATH_M). Each line is compared
+    only with the lines an STRtree finds near it.
     """
-    refs: dict[str, list[BaseGeometry]] = {}
+    # refs[(group, rank)]: lines of that group from sources of that rank or better.
+    refs: dict[tuple[str, int], list[BaseGeometry]] = {}
     for f in features:
         group = _line_group(f.symbol)
-        if group and f.tags.get("source") != "lds" and f.geometry.geom_type in LINE_TYPES:
-            refs.setdefault(group, []).append(f.geometry)
-    trees = {group: STRtree(lines) for group, lines in refs.items()}
+        if group and f.geometry.geom_type in LINE_TYPES:
+            rank = LINE_RANK.get(str(f.tags.get("source")), TOP_RANK)
+            for above in range(1, rank + 1):
+                refs.setdefault((group, above), []).append(f.geometry)
+    trees: dict[tuple[str, int], STRtree] = {}
     out = []
     for f in features:
-        spec = TOPO50_LINES.get(f.symbol)
-        if spec and f.tags.get("source") == "lds" and f.geometry.geom_type in LINE_TYPES:
+        spec = _dedupe_spec(f)
+        if spec and f.geometry.geom_type in LINE_TYPES:
             group, distance = spec
-            tree = trees.get(group)
+            key = (group, LINE_RANK[str(f.tags.get("source"))] + 1)
+            lines = refs.get(key)
             length = f.geometry.length
-            if tree is not None and length > 0:
+            if lines and length > 0:
+                tree = trees.get(key) or trees.setdefault(key, STRtree(lines))
                 hits = tree.query(f.geometry, predicate="dwithin", distance=distance)
                 if len(hits):
-                    zone = unary_union([refs[group][i] for i in hits]).buffer(distance)
+                    zone = unary_union([lines[i] for i in hits]).buffer(distance)
                     if f.geometry.intersection(zone).length >= near_fraction * length:
                         continue
         out.append(f)
@@ -447,7 +470,7 @@ def clean(
     """
     if building_merge_m is None:
         building_merge_m = ground_m(MIN_SAME_COLOUR_GAP_MM, scale)
-    out = drop_topo50_duplicates(prefer_lds_buildings(repair_areas(features)))
+    out = drop_duplicate_lines(prefer_lds_buildings(repair_areas(features)))
     out = merge_touching(out, BUILDING, building_merge_m)
     out = repair_areas(clip_to_extent(out, extent))
     out = remove_terrain_on_structures(out)

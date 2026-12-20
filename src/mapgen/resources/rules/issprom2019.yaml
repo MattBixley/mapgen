@@ -34,6 +34,12 @@ rules:
   - {source: lds, layer: weirs, symbol: null}
   - {source: lds, layer: fords, symbol: null}
   - {source: lds, layer: tracks, symbol: null}
+  # DOC visitor tracks (fetch/doc.py): unmarked routes are not paths at sprint
+  # scale; the rest are unpaved paths unless DOC says paved. OSM wins where
+  # both have the track (features/clean.py drop_duplicate_lines).
+  - {source: doc, layer: tracks, when: {category: route}, symbol: null}
+  - {source: doc, layer: tracks, when: {category: pavement}, symbol: "501.6", flags: ["DOC track: position may be approximate (often traced by script): check"]}
+  - {source: doc, layer: tracks, symbol: "505.1", flags: ["DOC track: position may be approximate (often traced by script): check"]}
   - {source: lds, layer: fences, symbol: null}
   - {source: lds, layer: powerlines, symbol: null}
   - {source: lds, layer: pylons, symbol: null}
