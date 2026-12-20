@@ -125,9 +125,12 @@ def _options(req: dict[str, Any], offset: XY) -> Options:
 def preview(req: dict[str, Any], output: Path = Path("output")) -> dict[str, Any]:
     """The old map and what it will be fitted to, for the overlay."""
     area, at = _area_name(req.get("area")), _place(req)
-    old = open_drawing(_save_upload(req, _upload_folder(req, area, output)))
+    folder = _upload_folder(req, area, output)
     try:
-        with _busy:  # the download cache is shared with fits
+        # The upload path and the download cache are shared with fits: a fit reads
+        # its upload again when it writes the result, so it must not change under it.
+        with _busy:
+            old = open_drawing(_save_upload(req, folder))
             new, notes = _reference_data(old, area, at, output)
     except public.NoPlaceError:
         return {"before": [], "reference": [], "notes": [], "needs_place": True}
