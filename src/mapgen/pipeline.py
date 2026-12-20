@@ -607,7 +607,7 @@ def write_report(
     """A Markdown summary of what was mapped, dropped and needs checking."""
     lines = [f"# mapgen build report: {area.name}", ""]
     if skipped:
-        lines += ["## Skipped sources (the map is missing this data)", ""]
+        lines += ["## Skipped sources and config fixes (check these)", ""]
         lines += [f"- {reason}" for reason in skipped]
         lines += [""]
     if notes:

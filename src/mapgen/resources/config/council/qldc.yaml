@@ -9,6 +9,7 @@ layers:
   # 32k trees; only fetch large ones (map prominent trees only).
   - name: trees
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/25
+    title: "Trees"
     fields: [SIZECLASS, AGECLASS, TREENME]
     where: "SIZECLASS IN ('Large Tree 12-20m', 'Very Large Tree >20m')"
     kind: tree
@@ -16,30 +17,37 @@ layers:
     height_values: {"Large Tree 12-20m": 15, "Very Large Tree >20m": 20}
   - name: gardens
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/19
+    title: "Gardens"
     fields: [GRDN_DESC]
     kind: garden
   - name: community_planting
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/17
+    title: "Community_Planting"
     fields: [SUBTYPE]
     kind: garden
   - name: grass
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/18
+    title: "Grass"
     fields: [SRVLEV_DESC]
     kind: turf
   - name: carparks
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/21
+    title: "Reserve_Carparks_and_Accessways"
     fields: [SURFACE]
     kind: paved
   - name: water
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/22
+    title: "Water_Body"
     fields: [SUBTYPE]
     kind: water
   - name: playgrounds
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/8
+    title: "Playground_Area"
     fields: [ASSETNM]
     kind: playground
   - name: sports
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/10
+    title: "Sports_Areas"
     fields: [SUBTYPE, SURFACE]
     class_field: SURFACE
     classes:
@@ -47,6 +55,7 @@ layers:
       paved: [Asphaltic Concrete, Concrete, Artificial, Artificial Turf, Metalled]
   - name: structures
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/5
+    title: "Structures_Ln"
     fields: [SUBTYPE, STLNTYPE, PURPOSE, HEIGHTM]
     class_field: SUBTYPE
     classes:
@@ -54,5 +63,6 @@ layers:
       wall: ["5"]
   - name: hedges
     url: https://services1.arcgis.com/9YyqaQtDdDR8tupG/arcgis/rest/services/QLDC_Parks_Assets/FeatureServer/16
+    title: "Hedges"
     fields: [HIGHCAT]
     kind: hedge

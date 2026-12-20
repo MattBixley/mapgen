@@ -10,6 +10,7 @@ districts: ["Central Otago District"]
 layers:
   - name: notable_trees
     url: https://data.codc.govt.nz/geoserver/ows
+    title: "Notable Trees"
     typename: "geonode:notable_trees"
     fields: [no, item]
     kind: notable_tree

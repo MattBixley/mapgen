@@ -23,9 +23,11 @@ districts: ["Waimakariri District"]
 layers:
   - name: water_races
     url: https://services1.arcgis.com/9XkyXrI4Gfu05Eoe/arcgis/rest/services/Drainage_Areas_and_Water_Races/FeatureServer/0
+    title: "Water Race"
     fields: [RACE_NUMBER]
     kind: drain
   - name: drain_channels
     url: https://services1.arcgis.com/9XkyXrI4Gfu05Eoe/arcgis/rest/services/Drainage_Areas_and_Water_Races/FeatureServer/1
+    title: "Drain channel"
     fields: [drainname, type]
     kind: drain

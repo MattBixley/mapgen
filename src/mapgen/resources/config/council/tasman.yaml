@@ -17,10 +17,12 @@ districts: ["Tasman District"]
 layers:
   - name: protected_trees
     url: https://gispublic.tasman.govt.nz/server/rest/services/OpenData/OpenData_Planning_TRMPLand_Areas2/MapServer/1
+    title: "TDC_Planning_TRMPLandArea_ProtectedTrees"
     fields: [COMMONNAME]
     kind: notable_tree
   - name: drains
     url: https://topofthesouthmaps.co.nz/arcgis/rest/services/OpenData/OpenData1/MapServer/8
+    title: "Stormwater Drains"
     fields: [Type, Material]
     where: "Council = 'Tasman District Council'"
     kind: drain

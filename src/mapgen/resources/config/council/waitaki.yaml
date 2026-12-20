@@ -15,6 +15,7 @@ districts: ["Waitaki District"]
 layers:
   - name: trees
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/7
+    title: "Landscape - Point"
     fields: [ASSET_TYPE, HEIGHT_M]
     where: "ASSET_TYPE IN ('Tree', 'War Memorial Tree')"
     class_field: ASSET_TYPE
@@ -22,6 +23,7 @@ layers:
     height_field: HEIGHT_M      # > 0 on about 318 trees; 0/null = unknown
   - name: landscape_areas
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/17
+    title: "Landscape - Area"
     fields: [ASSET_TYPE]
     class_field: ASSET_TYPE
     classes:
@@ -31,6 +33,7 @@ layers:
       tree_group: [GROVE, Native Ecosystem, Exotic / Production Forest]
   - name: surfaces
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/16
+    title: "Surface - Area"
     fields: [ASSET_TYPE]
     class_field: ASSET_TYPE
     classes:
@@ -40,6 +43,7 @@ layers:
       softfall: [Softfall Surface]
   - name: barriers
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/8
+    title: "Barrier - Line"
     fields: [ASSET_TYPE, HEIGHT_M]
     class_field: ASSET_TYPE
     classes:
@@ -48,11 +52,13 @@ layers:
     height_field: HEIGHT_M
   - name: gates
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/3
+    title: "Barrier - Point"
     fields: [ASSET_TYPE]
     where: "ASSET_TYPE IN ('Gate (Pedestrian / Horse)', 'Security Gate', 'Vehicle Gate')"
     kind: gate
   - name: walls
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/9
+    title: "Structure - Line"
     fields: [ASSET_TYPE, HEIGHT_M]
     where: "ASSET_TYPE IN ('Retaining Wall', 'Gabions')"
     class_field: ASSET_TYPE
@@ -60,23 +66,27 @@ layers:
     height_field: HEIGHT_M      # > 0 on 105 of 117 retaining walls
   - name: steps
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/14
+    title: "Structure - Area"
     fields: [ASSET_TYPE]
     where: "ASSET_TYPE = 'Steps / Stairs'"
     kind: steps
     as_lines: true              # stairs are drawn as polygons
   - name: bridges_boardwalks
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/14
+    title: "Structure - Area"
     fields: [ASSET_TYPE]
     where: "ASSET_TYPE IN ('Footbridge', 'Boardwalks')"
     class_field: ASSET_TYPE
     classes: {bridge: [Footbridge], boardwalk: [Boardwalks]}
   - name: hedges
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/12
+    title: "Landscape - Line"
     fields: [ASSET_TYPE]
     where: "ASSET_TYPE IN ('Hedge Formal', 'Hedge Informal')"
     kind: hedge
   - name: open_drains
     url: https://services6.arcgis.com/18uRagbQ26OU6noY/arcgis/rest/services/All_Park_Assets/FeatureServer/10
+    title: "Utility - Line"
     fields: [ASSET_TYPE]
     where: "ASSET_TYPE = 'Open Drain'"
     kind: drain

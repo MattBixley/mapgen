@@ -19,19 +19,23 @@ districts: ["Nelson City"]
 layers:
   - name: heritage_trees
     url: https://topofthesouthmaps.co.nz/arcgis/rest/services/ArcGISOnline_NCC/NRMPHeritage/MapServer/4
+    title: "Heritage and Landscape Trees"
     fields: [COMMONNAME, Status]
     where: "Status = 'OPER'"
     kind: notable_tree
   - name: heritage_woodlands
     url: https://topofthesouthmaps.co.nz/arcgis/rest/services/ArcGISOnline_NCC/NRMPHeritage/MapServer/5
+    title: "Heritage Woodlands"
     fields: [Location]
     kind: tree_group
   - name: sports_pitches
     url: https://services1.arcgis.com/Y4k7lyf2XTGeQC6V/arcgis/rest/services/SportsgroundPitches/FeatureServer/1
+    title: "SportsgroundPitches - Winter"
     fields: [WinterUse, ParkName]
     kind: sport
   - name: drains
     url: https://topofthesouthmaps.co.nz/arcgis/rest/services/OpenData/OpenData1/MapServer/8
+    title: "Stormwater Drains"
     fields: [Type, Material]
     where: "Council = 'Nelson City Council'"
     kind: drain

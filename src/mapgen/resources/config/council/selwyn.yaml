@@ -16,11 +16,13 @@ districts: ["Selwyn District"]
 layers:
   - name: trees
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/42
+    title: "Horticultural Feature Points"
     fields: [AMS_CLASSCOMBO, SERVICESTATUS]
     where: "AMS_CLASSCOMBO = 'OS_Horticultural Feature-Tree*' AND (SERVICESTATUS IS NULL OR SERVICESTATUS <> 'Expired')"
     kind: tree
   - name: hort_areas
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/59
+    title: "Horticultural Feature Areas"
     fields: [Class2, SERVICESTATUS]
     where: "SERVICESTATUS IS NULL OR SERVICESTATUS NOT IN ('Removed', 'Decommissioned Perm', 'X Captured in Error')"
     class_field: Class2
@@ -31,11 +33,13 @@ layers:
       tree_group: ["Stand*", "Tree*"]
   - name: hedge_lines
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/49
+    title: "Horticultural Feature Lines"
     fields: [AMS_CLASSCOMBO]
     where: "AMS_CLASSCOMBO = 'OS_Horticultural Feature-Hedge*'"
     kind: hedge
   - name: hard_surfaces
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/57
+    title: "Hard Surface Areas"
     fields: [AMS_CLASSCOMBO, SERVICESTATUS]
     where: "SERVICESTATUS IS NULL OR SERVICESTATUS NOT IN ('Decommissioned Perm', 'X Captured in Error')"
     class_field: AMS_CLASSCOMBO
@@ -46,6 +50,7 @@ layers:
       playground: ["OS_Hard Surface-Play*"]
   - name: speciality_surfaces
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/60
+    title: "Speciality Surface Areas"
     fields: [AMS_CLASSCOMBO]
     class_field: AMS_CLASSCOMBO
     classes:
@@ -54,6 +59,7 @@ layers:
   # Fence lines: AMS_SUBTYPE carries the type; 253 rows have no subtype (next layer).
   - name: fences
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/45
+    title: "Access Control Lines"
     fields: [AMS_SUBTYPE, SERVICESTATUS]
     where: "SERVICESTATUS IS NULL OR SERVICESTATUS <> 'Decommissioned Perm'"
     class_field: AMS_SUBTYPE
@@ -65,12 +71,14 @@ layers:
       wall: [Gabion Basket]
   - name: fences_untyped
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/45
+    title: "Access Control Lines"
     fields: [AMS_CLASSCOMBO]
     where: "AMS_SUBTYPE IS NULL AND AMS_CLASSCOMBO = 'OS_Access Control-Fence*' AND (SERVICESTATUS IS NULL OR SERVICESTATUS <> 'Decommissioned Perm')"
     kind: fence
   # Civil Structure Lines are all "Wall*"; subtype says what kind.
   - name: walls
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/46
+    title: "Civil Structure Lines"
     fields: [AMS_SUBTYPE]
     class_field: AMS_SUBTYPE
     classes:
@@ -80,29 +88,34 @@ layers:
       bollard: [Bollard and Cable, Bollard and Chain]
   - name: walls_untyped
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/46
+    title: "Civil Structure Lines"
     fields: [AMS_CLASSCOMBO]
     where: "AMS_SUBTYPE IS NULL"
     kind: wall
   - name: access_points
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/36
+    title: "Access Control Points"
     fields: [Class2, SERVICESTATUS]
     where: "Class2 IN ('Bollard*', 'Gate*') AND (SERVICESTATUS IS NULL OR SERVICESTATUS <> 'Decommissioned Perm')"
     class_field: Class2
     classes: {bollard: ["Bollard*"], gate: ["Gate*"]}
   - name: steps
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/58
+    title: "Hardscapes Areas"
     fields: [AMS_CLASSCOMBO]
     where: "AMS_CLASSCOMBO = 'OS_Hardscapes-Steps*'"
     kind: steps
     as_lines: true
   - name: bridge_areas
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/55
+    title: "Civil Structure Areas"
     fields: [AMS_CLASSCOMBO]
     where: "AMS_CLASSCOMBO = 'OS_Civil Structure-Bridge*'"
     kind: bridge
   # Bridges and boardwalks as points (122): position only, no outline.
   - name: bridge_points
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/AGOL_INF_Openspace/FeatureServer/37
+    title: "Civil Structure Points"
     fields: [AMS_SUBTYPE]
     where: "AMS_CLASSCOMBO = 'OS_Civil Structure-Bridge*'"
     class_field: AMS_SUBTYPE
@@ -110,6 +123,7 @@ layers:
   # Stock water races: MAIN channels -> watercourse (305), LOCAL/LATERAL -> drain (306).
   - name: water_races
     url: https://services6.arcgis.com/Aa15joGcFNhhKYEJ/arcgis/rest/services/Water_Race_Network/FeatureServer/0
+    title: "Water Races"
     fields: [TYPE, STATUS]
     where: "STATUS = 'In Service' AND TYPE IN ('MAIN', 'LOCAL', 'LATERAL')"
     class_field: TYPE
