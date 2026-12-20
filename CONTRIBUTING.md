@@ -32,6 +32,12 @@ Tests that need Mapper's symbol sets skip themselves unless `MAPGEN_OOM_SYMBOLS`
 
 CI runs on Ubuntu and Windows. macOS is supported but not tested in CI (GitHub's macOS machines were too often unavailable); say so in the pull request if you tested on one.
 
+## Branches
+
+- `dev` is where work happens. Commit to it directly, or open a pull request against `dev` for anything you want reviewed first. CI runs on every push to `dev`.
+- `main` holds released code only and is what visitors see first. It takes changes only through a reviewed pull request from `dev` (see Releasing). Every tag and GitHub Release is made from `main`.
+- Neither branch can be force-pushed or deleted.
+
 ## Commits and changelog
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `feat(council): ...`, `fix(gaps): ...`, `docs: ...`, `test: ...`, `chore: ...`. One logical change per commit.
@@ -49,7 +55,7 @@ See `docs/research/linz_vector_layers.md` section 6.
 ## Releasing (maintainers)
 
 1. Move the `Unreleased` notes in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` heading and update the links at the bottom.
-2. Commit that as `chore: release X.Y.Z` in a pull request (`main` takes changes only that way). After the merge: `git switch main && git pull && git tag vX.Y.Z`. Do not push the tag yet.
+2. Commit that to `dev` as `chore: release X.Y.Z`, then open a pull request from `dev` to `main`. Once it is reviewed and CI passes, merge it with **Create a merge commit**, not squash or rebase, so `dev` and `main` keep the same history. After the merge: `git switch main && git pull && git tag vX.Y.Z`. Do not push the tag yet.
 3. Install the tagged checkout as your own `mapgen` command and check the version:
 
    ```sh
@@ -58,7 +64,8 @@ See `docs/research/linz_vector_layers.md` section 6.
 
    Use the path of your own checkout. It must print `mapgen X.Y.Z`. A `.dev` version means the tag is not on the current commit or there are uncommitted changes: fix that and re-tag before pushing.
 4. `git push origin vX.Y.Z`.
-5. The release workflow builds the wheel and sdist, repeats the checkout install, smoke-installs the wheel on Ubuntu and Windows and publishes the GitHub Release with the install scripts. A plain `vX.Y.Z` tag becomes the Latest release, which the install line uses. Tags such as `vX.Y.Z-rc1`, `-beta1` or `-alpha1` are marked pre-release and are installed only when asked for with `MAPGEN_VERSION`. Their changelog heading uses the Python form, e.g. `## [X.Y.Zrc1]`.
+5. Bring `dev` up to date with the merge commit: `git switch dev && git merge --ff-only main && git push`.
+6. The release workflow builds the wheel and sdist, repeats the checkout install, smoke-installs the wheel on Ubuntu and Windows and publishes the GitHub Release with the install scripts. A plain `vX.Y.Z` tag becomes the Latest release, which the install line uses. Tags such as `vX.Y.Z-rc1`, `-beta1` or `-alpha1` are marked pre-release and are installed only when asked for with `MAPGEN_VERSION`. Their changelog heading uses the Python form, e.g. `## [X.Y.Zrc1]`.
 
 ## Licence
 

@@ -203,7 +203,7 @@ uv run ruff check . && uv run mypy
 
 In a development checkout, keys and tool paths can also go in a `.env` file in the repository folder (copy `.env.example`). Environment variables win, then `config.toml` from `mapgen keys set`, then `.env`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To install an unreleased version for testing (needs git): `uv tool install --python 3.14 git+https://github.com/MattBixley/mapgen@main`.
+To install the latest unreleased work for testing (needs git): `uv tool install --python 3.14 git+https://github.com/MattBixley/mapgen@dev`. `main` holds the latest release.
 
 ## Data credits
 
