@@ -610,9 +610,8 @@ def test_renumbered_layer_is_found_by_title(tmp_path: Path) -> None:
     layer = CouncilLayer("trees", "https://h/rest/MapServer/3", title="Street Trees", kind="tree")
     http = _Http(_one_page(), layers={3: "Benches", 7: "Street Trees"})
     ws = Workspace("t", tmp_path / "c", tmp_path / "o")
-    out, credits, notes = fetch_councils(
-        AREA, ws, [Council("x", "c", (layer,))], http=http, sleep=lambda s: None
-    )  # type: ignore[arg-type]
+    councils = [Council("x", "c", (layer,))]
+    out, credits, notes = fetch_councils(AREA, ws, councils, http=http, sleep=lambda s: None)  # type: ignore[arg-type]
     assert http.urls == ["https://h/rest/MapServer/7/query"]
     assert credits == ["c"]
     assert len(notes) == 1 and "now layer 7, not 3" in notes[0]
@@ -665,9 +664,8 @@ def test_layer_list_is_read_once_per_service() -> None:
     http = _Count([])
     catalogues: dict[str, Any] = {}
     for i in (0, 1, 2):
-        resolve_layer(
-            CouncilLayer("a", f"https://h/rest/MapServer/{i}"), http, lambda s: None, catalogues
-        )  # type: ignore[arg-type]
+        layer = CouncilLayer("a", f"https://h/rest/MapServer/{i}")
+        resolve_layer(layer, http, lambda s: None, catalogues)  # type: ignore[arg-type]
     assert calls == ["https://h/rest/MapServer"]
 
 
