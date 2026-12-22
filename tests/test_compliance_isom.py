@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from itertools import pairwise
 
 import pytest
 from shapely.geometry import LineString, box
@@ -66,6 +67,39 @@ def test_isom_paths_and_fences() -> None:
         map_type="forest",
     )
     assert [x.symbol for x in out] == ["516", "515"]
+
+
+def _chain(symbol: str, lengths: list[float]) -> list[MapFeature]:
+    ends = [sum(lengths[:i]) for i in range(len(lengths) + 1)]
+    return [f(symbol, LineString([(a, 0), (b, 0)])) for a, b in pairwise(ends)]
+
+
+@pytest.mark.parametrize(
+    ("symbol", "lengths"),
+    [("505", [60, 60, 60]), ("504", [90, 5, 90]), ("305", [14] * 10), ("509", [50, 50])],
+)
+def test_split_lines_are_measured_as_one(symbol: str, lengths: list[float]) -> None:
+    """OSM splits ways at junctions; each piece alone is under the minimum."""
+    out, report = check_compliance(_chain(symbol, lengths), 10000, map_type="forest")
+    assert len(out) == len(lengths) and not report.dropped
+
+
+def test_short_networks_and_unrelated_neighbours_are_still_isolated() -> None:
+    out, _ = check_compliance(_chain("505", [20, 20]), 10000, map_type="forest")
+    assert out == []  # 40 m in all: under the 64 m minimum
+    # A stream crossing a path does not join it.
+    stream = f("305", LineString([(10, -100), (10, 100)]))
+    out, _ = check_compliance([*_chain("505", [20]), stream], 10000, map_type="forest")
+    assert [x.symbol for x in out] == ["305"]
+
+
+def test_short_path_joining_mid_line_or_paved_area_is_kept() -> None:
+    spur = f("505", LineString([(50, 0), (50, 20)]))
+    track = f("504", LineString([(0, 0), (200, 0)]))
+    paved = f("501.1", box(0, -50, 200, 0))
+    for other in (track, paved):
+        out, _ = check_compliance([spur, other], 10000, map_type="forest")
+        assert [x.symbol for x in out] == ["505", other.symbol]
 
 
 def test_isom_short_cliff_becomes_point() -> None:

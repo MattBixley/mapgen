@@ -147,8 +147,10 @@ def test_select_tiles_reprojects(tmp_path: Path) -> None:
     gdf = gpd.GeoDataFrame(
         {"URL": ["u1"]}, geometry=[box(1406080, 4917840, 1406560, 4918560)], crs="EPSG:2193"
     ).to_crs("EPSG:4326")
-    assert select_tiles(gdf, (1406400, 4917900, 1406500, 4918000)) == ["u1"]
-    assert select_tiles(gdf, (0, 0, 1, 1)) == []
+    urls, outline = select_tiles(gdf, (1406400, 4917900, 1406500, 4918000))
+    assert urls == ["u1"] and outline.area == pytest.approx(480 * 720, rel=1e-3)
+    urls, outline = select_tiles(gdf, (0, 0, 1, 1))
+    assert urls == [] and outline.is_empty
 
 
 def test_fetch_lidar_downloads_intersecting_tiles(tmp_path: Path) -> None:
@@ -168,6 +170,8 @@ def test_fetch_lidar_downloads_intersecting_tiles(tmp_path: Path) -> None:
     assert result.dataset == name
     assert [p.name for p in result.tiles] == ["a.laz", "b.laz"]
     assert result.tiles[0].read_bytes() == b"A"
+    assert result.footprint is not None
+    assert result.footprint.area == pytest.approx(2 * 480 * 720)  # not the far tile
     meta = json.loads(result.metadata.read_text(encoding="utf-8"))
     assert meta["dataset"] == name and meta["tiles"] == ["a.laz", "b.laz"]
     assert f"{base}/far.laz" not in http.calls

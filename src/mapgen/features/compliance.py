@@ -20,7 +20,7 @@ Actions per symbol:
 from __future__ import annotations
 
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -112,6 +112,16 @@ LENGTH_RULES: dict[str, LengthRule] = {
 CONNECTORS = frozenset(
     {"513.1", "513.2", "515", "516", "518", "528", "529", "521", "522", "714"}
     | {"201", "202", "301", "302", "307", "410", "410.1"}
+)
+
+# Lines that form one network with their neighbours. OSM and LINZ split a path or
+# stream at every junction and tag change, so its length is the whole network's.
+# Numbers are symbol groups: "505" also stands for 505.1.
+NETWORKS: tuple[frozenset[str], ...] = (
+    frozenset({"501", "502", "503", "504", "505", "506", "507", "508", "512", "532"}),
+    frozenset({"301", "302", "304", "305", "306", "307", "308", "309"}),
+    frozenset({"509"}),
+    frozenset({"510", "511"}),
 )
 
 # --- ISOM 2017-2 (forest maps) -------------------------------------------------------------
@@ -308,6 +318,40 @@ class _Joins:
         return True
 
 
+class _Networks:
+    """Total length of the path, water, rail or power network each line belongs to."""
+
+    def __init__(self, features: list[MapFeature], tolerance_m: float) -> None:
+        self.length: dict[tuple[int, int], float] = {}  # (feature, part) -> metres
+        for symbols in NETWORKS:
+            keys, geoms = [], []
+            for i, f in enumerate(features):
+                if f.symbol.split(".")[0] not in symbols:
+                    continue
+                for j, part in enumerate(_parts(f.geometry)):
+                    if part.geom_type != "Point":
+                        keys.append((i, j))
+                        geoms.append(part)
+            if not geoms:
+                continue
+            root = list(range(len(geoms)))
+
+            def find(k: int, root: list[int] = root) -> int:
+                while root[k] != k:
+                    root[k] = root[root[k]]
+                    k = root[k]
+                return k
+
+            pairs = STRtree(geoms).query(geoms, predicate="dwithin", distance=tolerance_m)
+            for a, b in pairs.T.tolist():
+                root[find(a)] = find(b)
+            total: defaultdict[int, float] = defaultdict(float)
+            for k, g in enumerate(geoms):
+                # A line that meets a lake or a paved area is joined, whatever its length.
+                total[find(k)] += math.inf if g.geom_type == "Polygon" else g.length
+            self.length |= {key: total[find(k)] for k, key in enumerate(keys)}
+
+
 def _check_area(
     f: MapFeature, part: Polygon, rule: AreaRule, m_per_mm: float, report: ComplianceReport
 ) -> MapFeature | None:
@@ -374,6 +418,7 @@ def check_compliance(
     report = ComplianceReport(scale, features_in=len(features))
     edge = frame.boundary.buffer(0.01) if frame is not None else None
     joins = _Joins(features, JOIN_GAP_MM * m_per_mm, tables.connectors)
+    networks = _Networks(features, JOIN_GAP_MM * m_per_mm)
     out: list[MapFeature] = []
     for i, f in enumerate(features):
         area_rule, length_rule = tables.area.get(f.symbol), tables.length.get(f.symbol)
@@ -382,12 +427,16 @@ def check_compliance(
         ):
             out.append(f)
             continue
-        for part in _parts(f.geometry):
+        for j, part in enumerate(_parts(f.geometry)):
             checked: MapFeature | None
             if area_rule is not None and isinstance(part, Polygon):
                 checked = _check_area(f, part, area_rule, m_per_mm, report)
             elif length_rule is not None and isinstance(part, LineString):
-                lonely = length_rule.isolated and joins.isolated(part, i)
+                lonely = (
+                    length_rule.isolated
+                    and joins.isolated(part, i)
+                    and networks.length.get((i, j), 0.0) < length_rule.min_length_mm * m_per_mm
+                )
                 checked = _check_line(f, part, length_rule, m_per_mm, lonely, report)
             else:
                 checked = MapFeature(f.symbol, part, dict(f.tags), list(f.flags), f.rotation_deg)

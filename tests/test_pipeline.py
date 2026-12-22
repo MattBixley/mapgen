@@ -158,6 +158,8 @@ def test_fetch_all_needs_declination(tmp_path: Path) -> None:
 
 
 def test_lidar_area_builds_without_dem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from shapely.geometry import box
+
     import mapgen.pipeline as pl
     from mapgen.area import area_from_dict
     from mapgen.cache import Workspace
@@ -173,7 +175,9 @@ def test_lidar_area_builds_without_dem(tmp_path: Path, monkeypatch: pytest.Monke
     )
     monkeypatch.setattr(pl, "_tool", lambda name: tmp_path / name)
     monkeypatch.setattr(
-        pl, "fetch_lidar", lambda a, w: LidarFetch([tmp_path / "t.laz"], "NZ21_Dunedin", meta)
+        pl,
+        "fetch_lidar",
+        lambda a, w: LidarFetch([tmp_path / "t.laz"], "NZ21_Dunedin", meta, box(0, 0, 1, 1)),
     )
 
     class Points:
@@ -193,7 +197,8 @@ def test_lidar_area_builds_without_dem(tmp_path: Path, monkeypatch: pytest.Monke
     src = pl.fetch_all(area, ws)
     assert src.terrain == tmp_path / "terrain.gpkg"  # contours from the point cloud
     assert src.hillshade is None and "dem" in seen
-    assert src.skipped == ["LINZ 1 m DEM skipped: no nz-elevation dem covers area c"]
+    assert src.skipped[0] == "LINZ 1 m DEM skipped: no nz-elevation dem covers area c"
+    assert src.skipped[1].startswith("lidar NZ21_Dunedin covers at most 0% of the map")
     assert src.credits[0].startswith("Lidar 2021: LINZ")
     assert ran and "contour_interval=2.5" in ran[0].read_text(encoding="utf-8")
     assert gridded == [tmp_path / "points.laz"]  # one lidar grid feeds water, greens and rock
@@ -247,7 +252,7 @@ def test_report_lists_skipped_sources(tmp_path: Path) -> None:
         skipped=["landcover skipped: RuntimeError: no DSM"],
     )
     text = path.read_text(encoding="utf-8")
-    assert "## Skipped sources" in text
+    assert "## Skipped or incomplete sources" in text
     assert "- landcover skipped: RuntimeError: no DSM" in text
 
 

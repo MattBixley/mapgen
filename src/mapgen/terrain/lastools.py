@@ -140,6 +140,11 @@ def parse_lasinfo(text: str) -> LasReport:
     return LasReport(points, classes, density, xyz("min"), xyz("max"))
 
 
+def _file_stamp(path: Path) -> tuple[int, int]:
+    st = path.stat()
+    return st.st_size, st.st_mtime_ns
+
+
 def prepare_points(
     tiles: list[Path],
     area: Area,
@@ -156,7 +161,8 @@ def prepare_points(
     out = folder / MERGED_NAME
     stamp = folder / "points.json"
     recipe = {
-        "tiles": sorted(t.name for t in tiles),
+        # Surveys share tile names, and --refresh rewrites the same files.
+        "tiles": [[t.parent.name, t.name, *_file_stamp(t)] for t in sorted(tiles)],
         "bbox": list(area.buffered_bbox),
         "drop_classes": list(DROP_CLASSES),
     }

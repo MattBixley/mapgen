@@ -36,6 +36,7 @@ from shapely.geometry.base import BaseGeometry
 from mapgen.aids import AccessNote, access_notes, property_template
 from mapgen.area import Area, BBox, rules_path_for
 from mapgen.cache import Workspace, atomic_write_text
+from mapgen.coverage import coverage_notes, dem_share, lidar_share
 from mapgen.extent import data_area
 from mapgen.features.clean import MIN_PASSAGE_MM, NarrowPassage, clean
 from mapgen.features.compliance import ComplianceReport, check_compliance
@@ -137,6 +138,12 @@ class Sources:
     intensity: Path | None = None  # lidar intensity template
     roughness: Path | None = None  # lidar ground roughness template (rock hints)
     skipped: list[str] = field(default_factory=list)  # "<stage> skipped: <reason>", for report.md
+
+    def add_notes(self, notes: list[str]) -> None:
+        """Log notes and list them in report.md."""
+        for note in notes:
+            log.warning("%s", note)
+        self.skipped += notes
 
 
 @dataclass
@@ -400,6 +407,10 @@ def fetch_all(
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
         src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
         src.relief = local_relief(dem, ws.cache("terrain") / "local-relief.tif")
+    frame = frame_polygon(area, g)
+    dem_cover = dem_share(dem, frame) if dem is not None else None
+    if not lidar_terrain:
+        src.add_notes(coverage_notes(None, dem_cover))
     if lidar_terrain:
         pullauta = _tool("karttapullautin")
         ini = pullauta_ini(area, ws)
@@ -416,6 +427,8 @@ def fetch_all(
         )
         got = fetch_lidar(darea, ws)
         src.credits.insert(0, _lidar_credit(got.metadata))
+        lidar_cover = lidar_share(got.footprint, frame) if got.footprint is not None else None
+        src.add_notes(coverage_notes(lidar_cover, dem_cover, got.dataset, area.name))
         log.info("terrain: LAStools clip and clean (%d tiles)", len(got.tiles))
         points = prepare_points(got.tiles, darea, ws, _tool("las2las"), _tool("lasinfo"))
         log.info("terrain: karttapullautin (lidar)")
@@ -624,7 +637,7 @@ def write_report(
     """A Markdown summary of what was mapped, dropped and needs checking."""
     lines = [f"# mapgen build report: {area.name}", ""]
     if skipped:
-        lines += ["## Skipped sources and config fixes (check these)", ""]
+        lines += ["## Skipped or incomplete sources and config fixes (check these)", ""]
         lines += [f"- {reason}" for reason in skipped]
         lines += [""]
     if notes:
