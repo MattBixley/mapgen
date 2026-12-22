@@ -62,7 +62,12 @@ def test_detect_barriers(tmp_path: Path) -> None:
     symbols = sorted(f.symbol for f in found)
     assert symbols == ["410.1", "515"]  # hedge (green) and wall (1.8 m); stub dropped
     wall = next(f for f in found if f.symbol == "515")
-    assert wall.tags["source"] == "lidar" and wall.flags and wall.geometry.length > 35
+    assert (
+        wall.tags["source"] == "lidar"
+        and wall.tags["top_m"] == "1.8"
+        and wall.flags
+        and wall.geometry.length > 35
+    )
     road = MapFeature("501.9", LineString([(0, 49.5), (60, 49.5)]))  # along the wall
     assert [f.symbol for f in detect_barriers(ndsm, land, [road])] == ["410.1"]
 

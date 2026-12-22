@@ -20,6 +20,7 @@ from shapely.geometry import LineString, box
 from shapely.ops import unary_union
 
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import FOREST_CODES
 from mapgen.terrain import generalise as gen
 from mapgen.terrain import lastools
 from mapgen.terrain import lidar_grid as lg
@@ -413,6 +414,10 @@ def test_steep_rock_boulder_outcrop_and_face() -> None:
         and by["205"][0].geometry.distance(box(X0 + 5, Y0 - 7, X0 + 7, Y0 - 5)) < 1.0
     )
     assert by["206"] and by["206"][0].geometry.area > 30
+    dem[10:14, 10:14] = 11.9  # 1.9 m high: 204.5 on forest maps, 204 on sprint maps
+    small = _dem_rasters(dem)
+    assert "204.5" in {f.symbol for f in steep_rock(small, codes=FOREST_CODES)}
+    assert "204" in {f.symbol for f in steep_rock(small)}
     assert any(f.geometry.length > 30 for f in by["202"])
     # ... unless pullauta already drew it, or it is a building edge.
     pullauta = MapFeature("202", LineString([(X0 + 20, Y0 - 30), (X0 + 60, Y0 - 30)]))

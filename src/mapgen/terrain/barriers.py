@@ -10,7 +10,8 @@ walls/fences per km²; bayfield from OSM: ~0). Two sources:
    traced to lines and kept when long enough. Green underneath (landcover
    canopy/shrub) makes a hedge (410.1); otherwise a wall, impassable (515)
    from 1.5 m, passable (513.1) below. Walls and fences can't be told apart
-   at 1 m, so every line is flagged.
+   at 1 m, so every line is flagged. Rocks look the same too: the small ones
+   away from houses become boulders later (boulders.walls_to_boulders).
 2. Retaining walls: pullauta's lidar cliffs near buildings are mostly garden
    and street retaining walls, so small ones become 513.2 (unless they run
    along a mapped wall or a building outline: then they are duplicates).
@@ -183,7 +184,9 @@ def _read_on(path: Path, shape: tuple[int, int], transform: Affine) -> npt.NDArr
     return out
 
 
-def _mean_along(line: BaseGeometry, grid: npt.NDArray[np.float32], transform: Affine) -> float:
+def _values_along(
+    line: BaseGeometry, grid: npt.NDArray[np.float32], transform: Affine
+) -> list[float]:
     inv = ~transform
     vals = []
     n = max(2, int(line.length))
@@ -193,6 +196,11 @@ def _mean_along(line: BaseGeometry, grid: npt.NDArray[np.float32], transform: Af
         ri, ci = math.floor(r), math.floor(c)  # int() would truncate -0.5 to 0
         if 0 <= ri < grid.shape[0] and 0 <= ci < grid.shape[1]:
             vals.append(float(grid[ri, ci]))
+    return vals
+
+
+def _mean_along(line: BaseGeometry, grid: npt.NDArray[np.float32], transform: Affine) -> float:
+    vals = _values_along(line, grid, transform)
     return float(np.mean(vals)) if vals else 0.0
 
 
@@ -226,6 +234,7 @@ def detect_barriers(
             if _mean_along(line, green, transform) > 0.5:
                 out.append(MapFeature("410.1", line, tags, [HEDGE_FLAG]))
             else:
+                tags["top_m"] = f"{max(_values_along(line, height, transform), default=h):.1f}"
                 symbol = "515" if h >= IMPASSABLE_M else "513.1"
                 out.append(MapFeature(symbol, line, tags, [FLAG]))
     log.info("lidar barriers: %d lines from %d traced", len(out), len(lines))
