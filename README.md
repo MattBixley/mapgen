@@ -115,6 +115,7 @@ contour_interval_m: 2.5
 council: [dcc, uoo]        # one or more configs in src/mapgen/resources/config/council/
 private_land: true         # private residential sections as 520 (default: on for sprint, off for forest)
 vegetation: auto           # auto, pullauta or lidar
+contours: dem              # contours and cliffs from the LINZ 1 m DEM, when lidar covers only part of the map (greens and walls still come from lidar)
 lidar:
   source: opentopography
   dataset: NZ21_OtagoCC
@@ -201,7 +202,7 @@ uv run pytest
 uv run ruff check . && uv run mypy
 ```
 
-In a development checkout, keys and tool paths can also go in a `.env` file in the repository folder (copy `.env.example`). Environment variables win, then `config.toml` from `mapgen keys set`, then `.env`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+In a development checkout, keys and tool paths can also go in a `.env` file in the repository folder (copy `.env.example`). Tool paths in any other folder's `.env` are ignored, because maps folders get shared; only the LINZ keys are read there. Environment variables win, then `config.toml` from `mapgen keys set`, then `.env`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 To install the latest unreleased work for testing (needs git): `uv tool install --python 3.14 git+https://github.com/MattBixley/mapgen@dev`. `main` holds the latest release.
 

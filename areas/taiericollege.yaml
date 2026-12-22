@@ -1,0 +1,17 @@
+# taiericollege: made with `mapgen pick`.
+# Map frame: drawn rectangle 571 x 620 m, magnetic north up (143 x 155 mm at 1:4000).
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-21.
+name: "taiericollege"
+title: "taiericollege"
+map: "sprint"
+scale: 4000
+crs: "EPSG:2193"
+bbox: [1394143, 4916100, 1394921, 4916902]
+buffer_m: 100.0
+contour_interval_m: 2.5
+declination_deg: 26.39
+private_land: true
+frame_m: [571, 620]
+lidar:
+  source: "opentopography"
+  dataset: "NZ21_OtagoCC"

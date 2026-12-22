@@ -11,7 +11,8 @@ import typer
 
 from mapgen import __version__, settings
 from mapgen.resources import COUNCIL_DIR, RESOURCES, RULES_DIR
-from mapgen.tools import check_build, checkout_dir, locate_all
+from mapgen.settings import checkout_dir
+from mapgen.tools import check_build, locate_all
 
 AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
 REFRESH_HELP = (
@@ -41,8 +42,14 @@ def main(
         help="Print the mapgen version and exit.",
     ),
 ) -> None:
-    """Load tool paths from a .env file in the current folder, if there is one."""
-    settings.load_dev_env()
+    """Load tool paths from .env when run from the source checkout."""
+    ignored = settings.load_dev_env()
+    if ignored:
+        typer.echo(
+            f"warning: ignored {', '.join(ignored)} in {Path.cwd() / '.env'}: only LINZ keys are "
+            "read from a maps folder. Set tool paths as environment variables.",
+            err=True,
+        )
     logging.basicConfig(
         level=logging.INFO if verbose else logging.WARNING,
         format="%(asctime)s %(levelname)s %(message)s",

@@ -80,6 +80,7 @@ class StageCodes:
     edges: frozenset[str]
     rock_edges: frozenset[str]
     keep_in_no_entry: frozenset[str]
+    forest: bool = False  # ISOM 2017-2; has symbols ISSprOM lacks, such as 204.5
 
 
 SPRINT_CODES = StageCodes(
@@ -105,6 +106,7 @@ FOREST_CODES = StageCodes(
     edges=EDGE_SYMBOLS | {"513", "532"},
     rock_edges=ROCK_EDGES | {"513"},
     keep_in_no_entry=KEEP_IN_NO_ENTRY | {"509", "103"},
+    forest=True,
 )
 
 STAGE_CODES: dict[str, StageCodes] = {"sprint": SPRINT_CODES, "forest": FOREST_CODES}

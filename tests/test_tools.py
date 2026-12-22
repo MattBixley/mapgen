@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import errno
+import os
 import sys
 from pathlib import Path
 
@@ -51,6 +52,20 @@ def test_path_lookup_tries_names_in_order(tmp_path: Path) -> None:
     status = locate(EXE, {"PATH": str(tmp_path)})
     assert status.path == first
     assert status.source == "PATH"
+
+
+def test_tools_in_the_current_folder_are_not_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Windows looks there before PATH; an empty or "." PATH entry does it anywhere."""
+    maps, real = tmp_path / "maps", tmp_path / "bin"
+    maps.mkdir()
+    real.mkdir()
+    _make_exe(maps / "demo64")
+    monkeypatch.chdir(maps)
+    assert not locate(EXE, {"PATH": os.pathsep.join(["", "."])}).found
+    wanted = _make_exe(real / "demo")
+    assert locate(EXE, {"PATH": os.pathsep.join(["", ".", str(real)])}).path == wanted
 
 
 def test_directory_tool_needs_a_directory(tmp_path: Path) -> None:

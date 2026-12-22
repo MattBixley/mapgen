@@ -15,7 +15,7 @@ uv run mapgen setup --non-interactive   # downloads karttapullautin into your us
 uv run mapgen keys set lds              # and basemaps; or put them in .env in the checkout
 ```
 
-Run commands as `mapgen ...`, or as `uv run mapgen ...` from the checkout if you skip the `uv tool install` line. Code changes take effect at once; re-run that line after dependencies change, or to refresh the number `mapgen --version` prints. It replaces a release install of mapgen. Keys are read from environment variables, then `config.toml` (`mapgen keys path`), then `.env` in the current folder. Never commit `.env` or a key.
+Run commands as `mapgen ...`, or as `uv run mapgen ...` from the checkout if you skip the `uv tool install` line. Code changes take effect at once; re-run that line after dependencies change, or to refresh the number `mapgen --version` prints. It replaces a release install of mapgen. Keys are read from environment variables, then `config.toml` (`mapgen keys path`), then `.env` in the current folder. Tool paths (`MAPGEN_PULLAUTA` and so on) are read from `.env` only in the checkout mapgen is installed from. Never commit `.env` or a key.
 
 ## Checks
 

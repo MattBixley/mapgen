@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ import requests
 
 USER_AGENT = "mapgen/0.1 (+https://github.com/MattBixley/mapgen)"
 TIMEOUT_S = 60
+FOLDER_NAME_RE = re.compile(r"[^\W_](?:[\w .-]*[^\W_])?")  # any script, e.g. "Ōtepoti 2"
 MANIFEST = "manifest.json"
 MAX_PAGES = 200  # paged downloads: far more than any area needs; stops a runaway loop
 
@@ -65,6 +67,21 @@ def _normalise(stamp: dict[str, Any]) -> Any:
     return json.loads(json.dumps(stamp, sort_keys=True))
 
 
+def folder_name(value: object, what: str = "name") -> str:
+    """``value`` if it is safe as one folder name; ValueError if it could leave its parent.
+
+    Area files are shared between people, and their names become folders that are
+    emptied and written to: no separators, drive letters, ``..`` or absolute paths.
+    """
+    text = str(value)
+    if not FOLDER_NAME_RE.fullmatch(text):
+        raise ValueError(
+            f"{what} {text!r} can't be used as a folder name: use letters, digits, "
+            "spaces, dots, dashes and underscores, starting and ending with a letter or digit"
+        )
+    return text
+
+
 @dataclass(frozen=True)
 class Workspace:
     """Where one area's cached downloads, intermediates and outputs live."""
@@ -72,6 +89,9 @@ class Workspace:
     area_name: str
     cache_root: Path = Path("data/cache")
     output_root: Path = Path("output")
+
+    def __post_init__(self) -> None:
+        folder_name(self.area_name, "area name")
 
     def cache(self, kind: str) -> Path:
         """Cache folder for one kind of data (lidar, osm, lds, basemaps, terrain)."""
