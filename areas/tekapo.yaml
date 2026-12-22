@@ -9,6 +9,7 @@ crs: "EPSG:2193"
 bbox: [1398748, 5123293, 1400990, 5125847]
 buffer_m: 100.0
 contour_interval_m: 5.0
+contours: dem  # the lidar covers only 56 % of the map
 declination_deg: 24.76
 private_land: true
 frame_m: [1532, 2122]
