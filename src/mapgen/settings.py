@@ -161,17 +161,27 @@ def mask(value: str) -> str:
     return "*" * 8 + value[-4:] if len(value) > 8 else "*" * 8
 
 
-def load_dev_env() -> None:
-    """Load ``.env`` from the current folder for settings other than the keys.
+def checkout_dir() -> Path | None:
+    """The source checkout mapgen runs from (an editable install), if its .env holds settings."""
+    root = Path(__file__).resolve().parents[2]
+    return root if (root / ".env").is_file() else None
+
+
+def load_dev_env() -> list[str]:
+    """Load settings other than the keys from the checkout's own ``.env``.
 
     Tool paths such as MAPGEN_PULLAUTA stay overridable from a dev checkout's
-    .env. Keys are skipped here so that config.toml still beats .env for them.
+    .env. Any other folder's .env is not trusted: it could name a program to run
+    or set LD_PRELOAD, and maps folders are shared. Returns the names ignored
+    there. Keys are skipped here so that config.toml still beats .env for them.
     """
     path = Path.cwd() / ".env"
     if not path.is_file():
-        return
+        return []
     key_vars = set(KEYS.values())
-    for name, value in dotenv_values(path).items():
-        if name in key_vars or value is None:
-            continue
+    found = {k: v for k, v in dotenv_values(path).items() if v and k not in key_vars}
+    if Path.cwd().resolve() != checkout_dir():
+        return sorted(k for k in found if k not in os.environ)
+    for name, value in found.items():
         os.environ.setdefault(name, value)
+    return []

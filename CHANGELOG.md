@@ -4,10 +4,6 @@ All notable changes to mapgen are listed here. The format follows [Keep a Change
 
 Add a line under `## [Unreleased]` in every pull request that changes what users see.
 
-### Fixed
-
-- "Fix an old map": previewing a map while another one is being fitted no longer changes the file the fit is working on, which could build the corrected map from the wrong file when both had the same name.
-
 ## [Unreleased]
 
 ### Added
@@ -15,6 +11,18 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 - Fix a badly georeferenced old map: the "Fix an old map" tab in `mapgen pick`, or `mapgen georef <old map>`. It fits an OCAD or Mapper map to LINZ, OpenStreetMap and council data, or to a map you built of the same area (`--area`), then saves a corrected copy and a report (web page and markdown). Symbols, curves and text are kept, and the old file is not changed.
 - Department of Conservation tracks as a source. Great Walks, walking and tramping tracks become paths, and routes become less distinct paths (forest maps) or are left off (sprint maps). Closed and removed tracks are dropped. Where OpenStreetMap has the same track, its line is kept. DOC lines replace Topo50 tracks.
 - Council layers now carry the portal's own layer name (`title`). A layer the council renumbered is found by name, and report.md says which URL to update. A layer that has gone skips the config with a reason, instead of quietly fetching the wrong layer or nothing.
+
+### Fixed
+
+- "Fix an old map": previewing a map while another one is being fitted no longer changes the file the fit is working on, which could build the corrected map from the wrong file when both had the same name.
+- The Windows installer no longer stops before it adds mapgen to PATH and runs `mapgen setup`.
+
+### Security
+
+- An area file can no longer read, write or delete files outside `data/cache/` and `output/`. Its `name`, `council` and lidar `dataset` must be plain names; before, building a shared area file with a crafted `name` could delete files in other folders.
+- A `.env` file in a maps folder can only supply LINZ keys. Tool paths and other variables in it are ignored with a warning, because they could make mapgen run a program from a shared folder. If you kept `MAPGEN_*` paths there, set them as environment variables. A source checkout's own `.env` still works.
+- Programs and Python files lying in the maps folder are no longer picked up in place of the installed ones.
+- `mapgen pick`: an area's title is shown as text, so a shared area file can't run a script in the page.
 
 ## [0.4.0] - 2026-12-17
 

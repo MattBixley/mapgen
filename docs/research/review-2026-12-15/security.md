@@ -8,6 +8,8 @@ or shared machines, who exchange area files, club maps and project folders.
 The previous fixes S1 to S4 (docs/research/review-2026-12/README.md) still hold;
 see section 3. Every finding below is new.
 
+> Update 2026-12-23: S5, S6, S7 and S11 are fixed on `dev` and will ship in the release after 0.4.0.
+
 ## 1. Findings
 
 | id | severity | file:line | issue | fix |

@@ -80,6 +80,20 @@ TOOLS: tuple[ToolSpec, ...] = (
 )
 
 
+def _on_path(name: str, path: str) -> Path | None:
+    """Find a program in PATH's absolute folders, never in the current folder.
+
+    ``shutil.which(name)`` looks in the current folder first on Windows, so a
+    las2las.exe inside a shared maps folder would run.
+    """
+    for folder in path.split(os.pathsep):
+        if Path(folder).is_absolute():
+            found = shutil.which(str(Path(folder) / name))
+            if found:
+                return Path(found)
+    return None
+
+
 def locate(spec: ToolSpec, env: dict[str, str] | None = None) -> ToolStatus:
     """Find one tool: environment variable, then `mapgen setup`'s copy, then PATH."""
     environ = os.environ if env is None else env
@@ -94,9 +108,9 @@ def locate(spec: ToolSpec, env: dict[str, str] | None = None) -> ToolStatus:
     if managed is not None:
         return ToolStatus(spec, managed, "managed")
     for name in spec.path_names:
-        found = shutil.which(name, path=environ.get("PATH"))
+        found = _on_path(name, environ.get("PATH", os.environ.get("PATH", "")))
         if found:
-            return ToolStatus(spec, Path(found), "PATH")
+            return ToolStatus(spec, found, "PATH")
     return ToolStatus(spec, None, "missing")
 
 
@@ -125,9 +139,3 @@ def check_build(env: dict[str, str] | None = None) -> BuildCheck:
             why = f"{status.spec.env_var} is not set"
         (blocking if status.spec.is_dir else lidar_only).append(f"{status.spec.name} ({why})")
     return BuildCheck(blocking, lidar_only)
-
-
-def checkout_dir() -> Path | None:
-    """The source checkout mapgen runs from (an editable install), if its .env holds settings."""
-    root = Path(__file__).resolve().parents[2]
-    return root if (root / ".env").is_file() else None

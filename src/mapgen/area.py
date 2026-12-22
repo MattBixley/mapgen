@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -10,10 +11,12 @@ from typing import Any
 import yaml
 from pyproj import Transformer
 
+from mapgen.cache import folder_name
 from mapgen.resources import RULES_DIR
 
 NZTM = "EPSG:2193"
 WGS84 = "EPSG:4326"
+DATASET_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")  # e.g. "NZ21_OtagoCC"
 
 BBox = tuple[float, float, float, float]  # minx, miny, maxx, maxy
 
@@ -125,6 +128,15 @@ class Area:
     title: str = ""
 
     def __post_init__(self) -> None:
+        # These become file and folder names, and area files come from other people.
+        folder_name(self.name, "area name")
+        for council in self.councils:
+            folder_name(council, f"area {self.name}: council")
+        dataset = self.lidar.dataset
+        if dataset is not None and not DATASET_RE.fullmatch(dataset):
+            raise ValueError(
+                f"area {self.name}: lidar dataset {dataset!r} is not an OpenTopography dataset name"
+            )
         minx, miny, maxx, maxy = self.bbox
         if minx >= maxx or miny >= maxy:
             raise ValueError(f"area {self.name}: bbox must be minx<maxx, miny<maxy")
@@ -242,7 +254,7 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         vegetation=str(data.get("vegetation", "auto")),
         lidar=LidarSpec(
             source=str(lidar.get("source", "opentopography")),
-            dataset=lidar.get("dataset"),
+            dataset=str(lidar["dataset"]) if lidar.get("dataset") else None,
         ),
     )
 
