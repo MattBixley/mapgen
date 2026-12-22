@@ -6,6 +6,8 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 ### Added
 
 - Fix a badly georeferenced old map: the "Fix an old map" tab in `mapgen pick`, or `mapgen georef <old map>`. It fits an OCAD or Mapper map to LINZ, OpenStreetMap and council data, or to a map you built of the same area (`--area`), then saves a corrected copy and a report (web page and markdown). Symbols, curves and text are kept, and the old file is not changed.
@@ -95,7 +97,8 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/MattBixley/mapgen/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MattBixley/mapgen/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MattBixley/mapgen/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/MattBixley/mapgen/compare/v0.2.1...v0.2.2
