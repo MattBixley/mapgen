@@ -61,6 +61,7 @@ from mapgen.omap.symbols import load_symbol_set, symbol_set_for
 from mapgen.omap.writer import Template, WriteReport, write_omap
 from mapgen.resources import CONFIG_DIR
 from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, detect_shelterbelts
+from mapgen.terrain.boulders import walls_to_boulders
 from mapgen.terrain.cliff_side import orient_cliffs
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
@@ -756,6 +757,7 @@ def build(
     features, _gaps = fill_gaps(
         features, frame, src.landcover_tif, scale=size_scale, pullauta_greens=bool(greens)
     )
+    features = walls_to_boulders(features, scale=size_scale, forest=codes.forest)
     if area.map == "forest":
         features = isom_lines(features)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)

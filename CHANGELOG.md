@@ -15,6 +15,7 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ### Fixed
 
+- Rocks in open ground are drawn as boulders, not as short walls (513, 515). A lidar "wall" becomes a boulder when it and the pieces it touches fit within 21 m and no house is within 30 m. Boulders are now 204, 204.5 (forest maps only) or 205 by height; before, every lidar boulder was a 205. Lidar can't tell a rock from a dense bush, so each one is flagged for checking.
 - "Fix an old map": previewing a map while another one is being fitted no longer changes the file the fit is working on, which could build the corrected map from the wrong file when both had the same name.
 - Forest maps: short pieces of path, track, stream, railway and power line that join others are kept. They were dropped as "isolated", which left gaps wherever OpenStreetMap splits a line. Isolated lines under the minimum length are still dropped.
 - report.md says when the lidar or the LINZ DEM covers only part of the map. Before, the uncovered ground was left blank without a word.

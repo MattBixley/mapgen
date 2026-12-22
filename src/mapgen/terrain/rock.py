@@ -2,7 +2,7 @@
 
 Cells steeper than 60 degrees are grouped (8-connected) and each group becomes:
 
-- **205 large boulder** (point): a compact group, at most ``boulder_max_m``
+- **204, 204.5 or 205 boulder** by height (point): a compact group, at most ``boulder_max_m``
   across, whose top stands ``boulder_min_height_m`` above the 75th
   percentile of the ring around it (schist tors, rock-garden boulders);
 - **206 gigantic boulder or rock pillar** (area): the parts of a group that
@@ -16,7 +16,7 @@ or retaining wall (pullauta's or the lidar barriers') are dropped, so the
 pullauta cliffs stay the primary source.
 
 Symbol codes and types are from the ISSprOM 2019 1:4000 OOM set:
-202 line, 205 point, 206 area.
+202 line, 204 and 205 points, 206 area. 204.5 is in the ISOM 2017-2 sets only.
 """
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ from mapgen.features.model import MapFeature
 from mapgen.features.symbols import SPRINT_CODES, StageCodes
 from mapgen.terrain.barriers import along_edges as _along_edges
 from mapgen.terrain.barriers import trace, zhang_suen
+from mapgen.terrain.boulders import BOULDER_SYMBOLS, boulder_symbol
 from mapgen.terrain.lidar_grid import LidarRasters, box_sum, closing, dilate, opening
 from mapgen.terrain.water import label_components
 
@@ -45,7 +46,7 @@ log = logging.getLogger(__name__)
 
 Bool2D = npt.NDArray[np.bool_]
 SOURCE = "lidar-rock"
-BOULDER_FLAG = "steep rock from lidar: boulder (205)? height in height_m"
+BOULDER_FLAG = "steep rock from lidar: boulder (204/205)? height in height_m"
 OUTCROP_FLAG = "steep rock from lidar: rock pillar / outcrop (206)?"
 FACE_FLAG = "steep rock from lidar: rock face (202), bank or wall?"
 
@@ -101,7 +102,7 @@ def steep_rock(
     *,
     codes: StageCodes = SPRINT_CODES,
 ) -> list[MapFeature]:
-    """205 points, 206 areas and 202 lines from steep cells (module docstring)."""
+    """Boulder points, 206 areas and 202 lines from steep cells (module docstring)."""
     p = params
     t = r.fine_transform
     cell = float(abs(t.a))
@@ -139,8 +140,9 @@ def steep_rock(
                     i = int(np.argmax(np.where(win, z, -np.inf)))
                     pr, pc = divmod(i, win.shape[1])
                     x, y = t @ (c0 + pc + 0.5, r0 + pr + 0.5)
+                    symbol = boulder_symbol(height, forest=codes.forest)
                     tags = {"source": SOURCE, "height_m": f"{height:.1f}"}
-                    out.append(MapFeature("205", Point(x, y), tags, [BOULDER_FLAG]))
+                    out.append(MapFeature(symbol, Point(x, y), tags, [BOULDER_FLAG]))
                     used[k] = True
     keep = steep & ~used[labels]
     # Broken rock is steep in patches: close small gaps before the width test.
@@ -162,7 +164,7 @@ def steep_rock(
         out.append(MapFeature("202", line, {"source": SOURCE}, [FACE_FLAG]))
     log.info(
         "steep rock: %d boulders, %d outcrops, %d faces",
-        *(sum(1 for f in out if f.symbol == s) for s in ("205", "206", "202")),
+        *(sum(f.symbol in s for f in out) for s in (BOULDER_SYMBOLS, {"206"}, {"202"})),
     )
     return _away_from_buildings(out, mapped or [], p.building_clear_m)
 
