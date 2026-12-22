@@ -5,6 +5,8 @@ import io
 import platform
 import sys
 import tarfile
+import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -16,7 +18,9 @@ from mapgen.setup_tools import (
     PULLAUTA_SHA256,
     PULLAUTA_VERSION,
     exe_name,
+    install_lastools,
     install_pullauta,
+    managed_lastools,
     managed_pullauta,
     platform_tag,
 )
@@ -24,6 +28,14 @@ from mapgen.tools import TOOLS, locate
 
 runner = CliRunner()
 PULLAUTA = next(spec for spec in TOOLS if spec.env_var == "MAPGEN_PULLAUTA")
+
+
+@pytest.fixture(autouse=True)
+def no_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
+    def offline(url: str) -> bytes:
+        raise OSError("offline")
+
+    monkeypatch.setattr(setup_tools, "_http_get", offline)
 
 
 def _archive(members: dict[str, bytes]) -> bytes:
@@ -165,7 +177,6 @@ def test_setup_command(
     tag, data = pinned
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(setup_tools, "platform_tag", lambda: tag)
-    monkeypatch.setattr(setup_tools, "_http_get", FakeFetch(data))
     monkeypatch.setattr(
         setup_tools.install_pullauta, "__defaults__", (None, FakeFetch(data), False)
     )
@@ -193,3 +204,84 @@ def test_setup_reports_download_failure(monkeypatch: pytest.MonkeyPatch, tmp_pat
     result = runner.invoke(app, ["setup", "--non-interactive"])
     assert result.exit_code == 0
     assert "pullauta not installed: offline" in result.output
+
+
+# --- LAStools -------------------------------------------------------------------
+
+
+def _zip(members: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in members.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def _pin(monkeypatch: pytest.MonkeyPatch, tag: str, name: str, data: bytes) -> FakeFetch:
+    pin = (name, hashlib.sha256(data).hexdigest())
+    monkeypatch.setitem(setup_tools.LASTOOLS_ARCHIVES, tag, pin)
+    return FakeFetch(data)
+
+
+@pytest.mark.parametrize(
+    ("tag", "suffix", "archive", "name"),
+    [
+        ("x86_64-win", ".exe", _zip, "LAStools.zip"),
+        ("x86_64-linux", "", _archive, "LAStools.tar.gz"),
+    ],
+)
+def test_lastools_keeps_only_the_open_source_tools(
+    monkeypatch: pytest.MonkeyPatch,
+    tag: str,
+    suffix: str,
+    archive: Callable[[dict[str, bytes]], bytes],
+    name: str,
+) -> None:
+    members = [f"bin/las2las64{suffix}", f"bin/lasinfo64{suffix}", f"bin/lasground64{suffix}"]
+    data = archive({**dict.fromkeys(members, b"program"), "LICENSE.txt": b"LGPL", "../evil": b"x"})
+    fetch = _pin(monkeypatch, tag, name, data)
+    got = install_lastools(tag, fetch=fetch)
+    assert got.downloaded and fetch.urls[0].endswith(f"/v{setup_tools.LASTOOLS_VERSION}/{name}")
+    kept = {p.name for p in got.path.iterdir()}
+    assert kept == {f"las2las64{suffix}", f"lasinfo64{suffix}", "LICENSE.txt"}
+    las2las = managed_lastools("las2las", tag)
+    assert las2las == got.path / f"las2las64{suffix}"
+    if sys.platform != "win32":
+        assert las2las.stat().st_mode & 0o111
+    assert not install_lastools(tag, fetch=fetch).downloaded
+    assert install_lastools(tag, fetch=fetch, force=True).downloaded
+
+
+def test_lastools_bad_downloads_install_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    tag = "x86_64-win"
+    fetch = _pin(monkeypatch, tag, "LAStools.zip", _zip({"bin/las2las64.exe": b"x"}))
+    with pytest.raises(RuntimeError, match=r"has no lasinfo64\.exe"):
+        install_lastools(tag, fetch=fetch)
+    with pytest.raises(RuntimeError, match="checksum mismatch"):
+        install_lastools(tag, fetch=FakeFetch(b"tampered"))
+    with pytest.raises(RuntimeError, match="MAPGEN_LAS2LAS"):
+        install_lastools("arm64-macos", fetch=fetch)
+    assert not setup_tools.lastools_dir().exists()
+
+
+def test_setup_downloads_lastools_unless_the_user_has_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pinned: tuple[str, bytes]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(setup_tools, "platform_tag", lambda: pinned[0])
+    monkeypatch.setattr(
+        setup_tools.install_pullauta, "__defaults__", (None, FakeFetch(pinned[1]), False)
+    )
+    for var in ("MAPGEN_LAS2LAS", "MAPGEN_LASINFO"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    data = _archive({"bin/las2las64": b"x", "bin/lasinfo64": b"x"})
+    fetch = _pin(monkeypatch, pinned[0], "LAStools.tar.gz", data)
+    monkeypatch.setattr(setup_tools, "_http_get", fetch)
+    result = runner.invoke(app, ["setup", "--non-interactive"])
+    assert result.exit_code == 0, result.output
+    assert len(fetch.urls) == 1 and result.output.count("(managed)") == 3
+    for var in ("MAPGEN_LAS2LAS", "MAPGEN_LASINFO"):
+        monkeypatch.setenv(var, str(_exe(tmp_path / "own" / var)))
+    result = runner.invoke(app, ["setup", "--non-interactive", "--force"])
+    assert "using your own" in result.output and len(fetch.urls) == 1

@@ -253,12 +253,14 @@ def _add_mapgen_symbols(sset: SymbolSet) -> None:
 
 
 def symbols_dir_from_env() -> Path | None:
-    """MAPGEN_OOM_SYMBOLS from the environment or the source checkout's .env."""
+    """MAPGEN_OOM_SYMBOLS from the environment or the source checkout's .env, or
+    else the symbol sets of the installed OpenOrienteering Mapper."""
     from mapgen.settings import load_dev_env
+    from mapgen.tools import mapper_symbol_sets
 
     load_dev_env()
     value = os.environ.get("MAPGEN_OOM_SYMBOLS")
-    return Path(value) if value else None
+    return Path(value) if value else mapper_symbol_sets()
 
 
 def find_symbol_set(
@@ -271,7 +273,9 @@ def find_symbol_set(
     """
     root = symbols_dir if symbols_dir is not None else symbols_dir_from_env()
     if root is None:
-        raise FileNotFoundError("no symbol set directory: set MAPGEN_OOM_SYMBOLS")
+        raise FileNotFoundError(
+            "no symbol sets: install OpenOrienteering Mapper 0.9.6, or set MAPGEN_OOM_SYMBOLS"
+        )
     pattern = f"{prefix}*_{scale}.omap"
     candidates = sorted((root / str(scale)).glob(pattern)) or sorted(root.rglob(pattern))
     if not candidates:

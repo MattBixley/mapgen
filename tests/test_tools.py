@@ -8,18 +8,19 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from mapgen import __version__
+from mapgen import __version__, tools
 from mapgen.area import STANDARDS
 from mapgen.cli import app
 from mapgen.fetch.topo50 import load_topo50_layers
 from mapgen.pipeline import DEFAULT_PULLAUTA_INI, load_lds_layers
 from mapgen.resources import RULES_DIR
-from mapgen.tools import TOOLS, ToolSpec, locate, locate_all
+from mapgen.tools import TOOLS, ToolSpec, locate, locate_all, mapper_symbol_sets
 from mapgen.web.picker import councils
 
 runner = CliRunner()
 
 EXE = ToolSpec(name="demo", env_var="DEMO_BIN", path_names=("demo64", "demo"), purpose="test")
+SYMBOLS = next(spec for spec in TOOLS if spec.env_var == "MAPGEN_OOM_SYMBOLS")
 DIR = ToolSpec(name="dir", env_var="DEMO_DIR", path_names=(), purpose="test", is_dir=True)
 
 
@@ -220,3 +221,26 @@ def test_pick_explains_a_port_in_use(pick_folder: Path, monkeypatch: pytest.Monk
     result = runner.invoke(app, ["pick", "--no-browser"])
     assert result.exit_code == 1
     assert "port 8765 is in use" in result.output and "--port 8766" in result.output
+
+
+# --- symbol sets of an installed Mapper ------------------------------------------
+
+
+def test_newest_mapper_symbol_sets_are_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for var in ("ProgramFiles", "LOCALAPPDATA", "MAPGEN_OOM_SYMBOLS"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("ProgramFiles(x86)", str(tmp_path))
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(tools, "mapper_symbol_sets", mapper_symbol_sets)  # conftest hides it
+    assert tools.mapper_symbol_sets() is None
+    for version in ("0.9.6", "0.10.0"):
+        (tmp_path / f"OpenOrienteering Mapper {version}/symbol sets/4000").mkdir(parents=True)
+    (tmp_path / "OpenOrienteering Mapper 1.0/symbol sets").mkdir(parents=True)  # no sets in it
+    newest = tmp_path / "OpenOrienteering Mapper 0.10.0/symbol sets"
+    status = locate(SYMBOLS, {})
+    assert (status.path, status.source) == (newest, "Mapper")
+    own = tmp_path / "own"
+    own.mkdir()
+    assert locate(SYMBOLS, {"MAPGEN_OOM_SYMBOLS": str(own)}).path == own
