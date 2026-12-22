@@ -116,6 +116,7 @@ class Sources:
     lds: Path | None = None
     terrain: Path | None = None
     dem: Path | None = None  # LINZ 1 m DEM
+    dem_contours: bool = False  # contours and cliffs drawn from the DEM, not the lidar
     aerial: Path | None = None
     hillshade: Path | None = None
     steepness: Path | None = None
@@ -409,11 +410,14 @@ def fetch_all(
         src.relief = local_relief(dem, ws.cache("terrain") / "local-relief.tif")
     frame = frame_polygon(area, g)
     dem_cover = dem_share(dem, frame) if dem is not None else None
+    # With both, `contours: dem` runs pullauta twice: lidar for greens, DEM for the ground.
+    src.dem_contours = dem is not None and (area.contours == "dem" or not lidar_terrain)
     if not lidar_terrain:
-        src.add_notes(coverage_notes(None, dem_cover))
-    if lidar_terrain:
+        src.add_notes(coverage_notes(None, dem_cover, dem_contours=True))
+    if lidar_terrain or src.dem_contours:
         pullauta = _tool("karttapullautin")
         ini = pullauta_ini(area, ws)
+    if lidar_terrain:
         log.info("fetch: lidar point cloud")
         lidar_stamp = {**base, "source": area.lidar.source, "dataset": area.lidar.dataset}
         ws.cache_for(
@@ -428,7 +432,9 @@ def fetch_all(
         got = fetch_lidar(darea, ws)
         src.credits.insert(0, _lidar_credit(got.metadata))
         lidar_cover = lidar_share(got.footprint, frame) if got.footprint is not None else None
-        src.add_notes(coverage_notes(lidar_cover, dem_cover, got.dataset, area.name))
+        src.add_notes(
+            coverage_notes(lidar_cover, dem_cover, got.dataset, dem_contours=src.dem_contours)
+        )
         log.info("terrain: LAStools clip and clean (%d tiles)", len(got.tiles))
         points = prepare_points(got.tiles, darea, ws, _tool("las2las"), _tool("lasinfo"))
         log.info("terrain: karttapullautin (lidar)")
@@ -438,14 +444,14 @@ def fetch_all(
         src.vege_bitmap = outputs.png.get("vegetation_bit")
         src.vege_pgw = outputs.pgw.get("vegetation")
         _lidar_grid(points.laz, ws, src)
-    elif dem is not None:
-        pullauta = _tool("karttapullautin")
-        ini = pullauta_ini(area, ws)
+    if src.dem_contours and dem is not None:
         src.credits.insert(0, _dem_credit(dem))
-        log.info("terrain: DEM to ground points (no lidar point cloud)")
+        log.info("terrain: DEM to ground points for the contours")
         xyz = dem_to_xyz(dem, ws.cache("terrain") / "dem.xyz")
         log.info("terrain: karttapullautin (DEM)")
-        outputs = run_pullauta(xyz, ws, pullauta, ini)
+        # Beside the lidar run, whose greens this build also uses.
+        folder = "pullauta-dem" if lidar_terrain else "pullauta"
+        outputs = run_pullauta(xyz, ws, pullauta, ini, folder=folder)
         # No vegetation template: a bare DEM has no canopy returns.
     if dem is not None:  # after lidar, so landcover can use the lidar water mask
         _landcover(darea, ws, dem, src)
@@ -505,8 +511,8 @@ def _greens_and_belts(
 
 
 def _cliffs_downhill(features: list[MapFeature], src: Sources) -> list[MapFeature]:
-    """Cliff tags to the low side, from the lidar ground model or else the LINZ DEM."""
-    if src.grid is not None:
+    """Cliff tags to the low side, from the ground model the cliffs were drawn from."""
+    if src.grid is not None and not src.dem_contours:
         return orient_cliffs(features, src.grid.dem, src.grid.fine_transform)
     if src.dem is not None and src.dem.exists():
         with rasterio.open(src.dem) as dem:

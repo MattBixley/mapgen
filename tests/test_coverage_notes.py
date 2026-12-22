@@ -45,9 +45,12 @@ def test_dem_share_counts_the_frame_only(tmp_path: Path, res: float) -> None:
 
 def test_notes() -> None:
     assert coverage_notes(1.0, 1.0) == [] == coverage_notes(None, None)
-    (note,) = coverage_notes(0.56, 1.0, "NZ20_Cant2", "tekapo")
+    (note,) = coverage_notes(0.56, 1.0, "NZ20_Cant2")
     assert "NZ20_Cant2 covers at most 56%" in note
-    assert "DEM covers 100%: `mapgen build tekapo --no-lidar`" in note
-    lidar, dem = coverage_notes(0.8, 0.8, "X", "a")  # sea: the DEM is no better
-    assert "--no-lidar" not in lidar and "no hillshade" in dem
-    assert "no contours" in coverage_notes(None, 0.5)[0]
+    assert "no contours" in note and "can be false" in note
+    assert "DEM covers 100%: put `contours: dem`" in note
+    (note,) = coverage_notes(0.56, 1.0, "NZ20_Cant2", dem_contours=True)
+    assert "contours" not in note and "no lidar greens" in note
+    lidar, dem = coverage_notes(0.8, 0.8, "X")  # sea: the DEM is no better
+    assert "contours: dem" not in lidar and "no hillshade" in dem
+    assert "no contours" in coverage_notes(None, 0.5, dem_contours=True)[0]

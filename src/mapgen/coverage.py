@@ -37,23 +37,29 @@ def dem_share(dem: Path, frame: Polygon) -> float:
 
 
 def coverage_notes(
-    lidar: float | None, dem: float | None, dataset: str = "", area: str = ""
+    lidar: float | None, dem: float | None, dataset: str = "", *, dem_contours: bool = False
 ) -> list[str]:
-    """Report lines for sources that leave part of the frame empty."""
+    """Report lines for sources that leave part of the frame empty.
+
+    ``dem_contours``: the contours come from the DEM (or there is no lidar).
+    """
     notes = []
     if lidar is not None and lidar < FULL_SHARE:
+        lost = "" if dem_contours else "contours, cliffs or "
         text = (
-            f"lidar {dataset} covers at most {lidar:.0%} of the map: the rest has no contours, "
-            "cliffs or lidar greens (normal over water)"
+            f"lidar {dataset} covers at most {lidar:.0%} of the map: the rest has no {lost}"
+            "lidar greens, walls or rock (normal over water)"
         )
-        if dem is not None and dem > lidar + 1 - FULL_SHARE:
+        if not dem_contours:  # pullauta joins the last points across the gap
+            text += ". Contours and cliffs along the edge of the lidar can be false"
+        if not dem_contours and dem is not None and dem > lidar + 1 - FULL_SHARE:
             text += (
-                f". The LINZ 1 m DEM covers {dem:.0%}: `mapgen build {area} --no-lidar` draws "
-                "contours from it, or choose another lidar dataset"
+                f". The LINZ 1 m DEM covers {dem:.0%}: put `contours: dem` in the area file to "
+                "draw the contours from it, or choose another lidar dataset"
             )
         notes.append(text)
     if dem is not None and dem < FULL_SHARE:
-        lost = "hillshade or landcover" if lidar is not None else "contours or cliffs"
+        lost = "contours or cliffs" if dem_contours else "hillshade or landcover"
         notes.append(
             f"LINZ 1 m DEM covers {dem:.0%} of the map: the rest has no {lost} (normal over water)"
         )

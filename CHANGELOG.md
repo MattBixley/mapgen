@@ -11,12 +11,13 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 - Fix a badly georeferenced old map: the "Fix an old map" tab in `mapgen pick`, or `mapgen georef <old map>`. It fits an OCAD or Mapper map to LINZ, OpenStreetMap and council data, or to a map you built of the same area (`--area`), then saves a corrected copy and a report (web page and markdown). Symbols, curves and text are kept, and the old file is not changed.
 - Department of Conservation tracks as a source. Great Walks, walking and tramping tracks become paths, and routes become less distinct paths (forest maps) or are left off (sprint maps). Closed and removed tracks are dropped. Where OpenStreetMap has the same track, its line is kept. DOC lines replace Topo50 tracks.
 - Council layers now carry the portal's own layer name (`title`). A layer the council renumbered is found by name, and report.md says which URL to update. A layer that has gone skips the config with a reason, instead of quietly fetching the wrong layer or nothing.
+- `contours: dem` in an area file draws contours, form lines, cliffs and knolls from the LINZ 1 m DEM and keeps the lidar for greens, walls, rock and water. Use it when the lidar covers only part of the map; report.md suggests it.
 
 ### Fixed
 
 - "Fix an old map": previewing a map while another one is being fitted no longer changes the file the fit is working on, which could build the corrected map from the wrong file when both had the same name.
 - Forest maps: short pieces of path, track, stream, railway and power line that join others are kept. They were dropped as "isolated", which left gaps wherever OpenStreetMap splits a line. Isolated lines under the minimum length are still dropped.
-- report.md says when the lidar or the LINZ DEM covers only part of the map, and when `--no-lidar` would cover more. Before, the uncovered ground was left blank without a word.
+- report.md says when the lidar or the LINZ DEM covers only part of the map. Before, the uncovered ground was left blank without a word.
 - `mapgen build --refresh` and a change of lidar dataset now rebuild the terrain. The old point cloud was reused. The first build of each lidar area after this update runs the terrain stage again.
 - The Windows installer no longer stops before it adds mapgen to PATH and runs `mapgen setup`.
 

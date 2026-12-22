@@ -64,6 +64,7 @@ class MapStandard:
 # ISOM 2017-2: 1:15000; a 1:10000 map enlarges every symbol to 150 %, which is
 # what OOM's "ISOM 2017-2_10000" set holds.
 VEGETATION_SOURCES = ("auto", "pullauta", "lidar")
+CONTOUR_SOURCES = ("auto", "dem")
 
 STANDARDS: dict[str, MapStandard] = {
     "sprint": MapStandard(
@@ -125,6 +126,9 @@ class Area:
     frame_m: tuple[float, float] | None = None
     # Green source: "pullauta", "lidar" or "auto" (the map type's default).
     vegetation: str = "auto"
+    # Contours, form lines, cliffs and knolls: "auto" (lidar when the build has it)
+    # or "dem": the LINZ 1 m DEM, for lidar that covers only part of the map.
+    contours: str = "auto"
     title: str = ""
 
     def __post_init__(self) -> None:
@@ -167,6 +171,11 @@ class Area:
             raise ValueError(
                 f"area {self.name}: vegetation must be one of {', '.join(VEGETATION_SOURCES)}, "
                 f"got {self.vegetation!r}"
+            )
+        if self.contours not in CONTOUR_SOURCES:
+            raise ValueError(
+                f"area {self.name}: contours must be one of {', '.join(CONTOUR_SOURCES)}, "
+                f"got {self.contours!r}"
             )
         if self.contour_interval_m not in std.contour_intervals:
             allowed = " or ".join(f"{c:g} m" for c in std.contour_intervals)
@@ -252,6 +261,7 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         frame_mm=_frame_size(data.get("frame_mm"), "frame_mm", "mm"),
         frame_m=_frame_size(data.get("frame_m"), "frame_m", "metres"),
         vegetation=str(data.get("vegetation", "auto")),
+        contours=str(data.get("contours", "auto")),
         lidar=LidarSpec(
             source=str(lidar.get("source", "opentopography")),
             dataset=str(lidar["dataset"]) if lidar.get("dataset") else None,

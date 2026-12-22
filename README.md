@@ -115,6 +115,7 @@ contour_interval_m: 2.5
 council: [dcc, uoo]        # one or more configs in src/mapgen/resources/config/council/
 private_land: true         # private residential sections as 520 (default: on for sprint, off for forest)
 vegetation: auto           # auto, pullauta or lidar
+contours: dem              # contours and cliffs from the LINZ 1 m DEM, when lidar covers only part of the map (greens and walls still come from lidar)
 lidar:
   source: opentopography
   dataset: NZ21_OtagoCC
