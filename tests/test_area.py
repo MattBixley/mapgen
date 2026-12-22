@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from mapgen.area import area_from_dict
+from mapgen.area import area_from_dict, load_area
 
 
 def test_frame_m_parsed_and_validated() -> None:
@@ -56,3 +58,45 @@ def test_green_smoothing_scales_forest_only() -> None:
     assert scaled_cleanup(1.0) is DEFAULT_CLEANUP
     big = scaled_cleanup(4.0)
     assert big.kernels_m[0] == (4.0, 4.0) and big.min_area_m2[0] == 16.0 * 16
+
+
+BASE = {"name": "x", "bbox": [0, 0, 10, 10]}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "../../victim",
+        "..",
+        ".",
+        "",
+        "/abs/path",
+        "a/b",
+        "a\\b",
+        "C:\\maps",
+        "C:maps",
+        "a\n",
+        ".git",
+        "x.",
+    ],
+)
+def test_names_that_leave_their_folder_are_rejected(name: str) -> None:
+    with pytest.raises(ValueError, match="area name"):
+        area_from_dict({**BASE, "name": name})
+    for council in ([name], ["dcc", name]):
+        if name:
+            with pytest.raises(ValueError, match="council"):
+                area_from_dict({**BASE, "council": council})
+    if name:
+        with pytest.raises(ValueError, match="lidar dataset"):
+            area_from_dict({**BASE, "lidar": {"dataset": "../" + name}})
+
+
+@pytest.mark.parametrize("name", ["otago-campus", "Ōtepoti 2", "Map_v1.2", "7"])
+def test_ordinary_names_are_kept(name: str) -> None:
+    assert area_from_dict({**BASE, "name": name}).name == name
+
+
+def test_every_shipped_area_still_loads() -> None:
+    files = sorted((Path(__file__).parents[1] / "areas").glob("*.yaml"))
+    assert files and all(load_area(str(f)).name == f.stem for f in files)

@@ -91,3 +91,14 @@ def test_unreadable_manifest_counts_as_stale(tmp_path: Path) -> None:
     (ws.cache("osm") / cache.MANIFEST).write_text("{trunc", encoding="utf-8")
     assert read_manifest(ws.cache("osm")) is None
     assert ws.cache_for("osm", {"extent": [1, 2, 3, 4]})
+
+
+def test_workspace_cannot_empty_folders_outside_the_cache(tmp_path: Path) -> None:
+    """An area file named after another folder had that folder's files deleted."""
+    victim = tmp_path / "victim" / "osm" / "keep.txt"
+    victim.parent.mkdir(parents=True)
+    victim.write_text("x", encoding="utf-8")
+    for name in ("../victim", str(tmp_path / "victim")):
+        with pytest.raises(ValueError, match="area name"):
+            Workspace(name, tmp_path / "c", tmp_path / "o").cache_for("osm", {"a": 1})
+    assert victim.exists()

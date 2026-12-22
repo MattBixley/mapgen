@@ -25,7 +25,15 @@ from urllib.parse import parse_qs, quote
 import requests
 from pyproj import Transformer
 
-from mapgen.area import NZTM, STANDARDS, Area, MapStandard, area_from_dict, load_area
+from mapgen.area import (
+    DATASET_RE,
+    NZTM,
+    STANDARDS,
+    Area,
+    MapStandard,
+    area_from_dict,
+    load_area,
+)
 from mapgen.cache import session
 from mapgen.fetch.council import council_for_district, district_at, load_council
 from mapgen.fetch.declination import declination
@@ -52,7 +60,6 @@ STATIC = {  # address -> (file beside this one, content type)
     "/common.js": ("common.js", "text/javascript; charset=utf-8"),
 }
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
-DATASET_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")  # e.g. "NZ21_OtagoCC"
 BASEMAPS_URL = "https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/{z}/{x}/{y}.webp"
 TILE_RE = re.compile(r"^/tiles/aerial/(\d{1,2})/(\d{1,7})/(\d{1,7})$")
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
@@ -331,7 +338,8 @@ class BuildJob:
             out = Path("output") / area
             out.mkdir(parents=True, exist_ok=True)
             self.log_path, self.area = out / "build.log", area
-            cmd = [sys.executable, "-m", "mapgen", "-v", "build", area]
+            # -P: a yaml.py in the maps folder must not be imported instead of the library.
+            cmd = [sys.executable, "-P", "-m", "mapgen", "-v", "build", area]
             if not lidar:
                 cmd.append("--no-lidar")
             with self.log_path.open("wb") as fh:

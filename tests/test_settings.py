@@ -91,12 +91,30 @@ def test_mask() -> None:
 
 
 def test_load_dev_env_skips_keys(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(settings, "checkout_dir", tmp_path.resolve)
     monkeypatch.delenv("DEMO_TOOL", raising=False)
     (tmp_path / ".env").write_text(f"{LDS}=dotenv\nDEMO_TOOL=/x\nEMPTY\n", encoding="utf-8")
-    settings.load_dev_env()
+    assert settings.load_dev_env() == []
     assert os.environ["DEMO_TOOL"] == "/x"
     assert LDS not in os.environ
     monkeypatch.delenv("DEMO_TOOL")
+
+
+def test_env_file_in_a_maps_folder_sets_nothing_but_keys(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A shared folder's .env could name a program to run, or set LD_PRELOAD."""
+    for var in ("MAPGEN_PULLAUTA", "LD_PRELOAD"):
+        monkeypatch.delenv(var, raising=False)
+    (tmp_path / ".env").write_text(
+        f"MAPGEN_PULLAUTA=./evil\nLD_PRELOAD=./evil.so\n{LDS}=from-dotenv\n", encoding="utf-8"
+    )
+    result = runner.invoke(app, ["keys", "path"])
+    assert result.exit_code == 0
+    assert "ignored LD_PRELOAD, MAPGEN_PULLAUTA" in result.stderr
+    assert result.stdout.strip() == str(settings.config_path())
+    assert "MAPGEN_PULLAUTA" not in os.environ and "LD_PRELOAD" not in os.environ
+    assert settings.resolve_key(LDS).value == "from-dotenv"
 
 
 def test_keys_set_and_show() -> None:

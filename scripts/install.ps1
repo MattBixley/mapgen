@@ -59,7 +59,9 @@ Say "installing $wheel"
 # 3. Install (or replace) the tool, and put its folder on PATH for new windows.
 uv tool install --force --python $Python $wheel
 if ($LASTEXITCODE -ne 0) { throw "uv tool install failed" }
-uv tool update-shell 2>$null | Out-Null
+# uv reports on stderr. Windows PowerShell 5.1 makes redirected stderr an error,
+# which "Stop" would turn into the end of the install.
+& { $ErrorActionPreference = "Continue"; uv tool update-shell 2>$null | Out-Null }
 Add-UserPath ((uv tool dir --bin) | Out-String).Trim()
 
 # 4. Download karttapullautin and ask for the LINZ keys.

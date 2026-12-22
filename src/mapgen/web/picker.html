@@ -386,7 +386,7 @@ async function loadAreas() {
   $("areas").innerHTML = "";
   for (const a of d.areas) {
     const poly = L.polygon(a.ring, { color: "#64748b", weight: 1, dashArray: "4 4", fillOpacity: 0, interactive: true })
-      .bindTooltip(a.title || a.name).addTo(areaLayers);
+      .bindTooltip(esc(a.title || a.name)).addTo(areaLayers);
     const link = document.createElement("a");
     link.textContent = a.name;
     link.onclick = () => map.fitBounds(poly.getBounds(), { padding: [40, 40] });

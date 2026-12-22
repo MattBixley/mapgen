@@ -253,7 +253,7 @@ def _add_mapgen_symbols(sset: SymbolSet) -> None:
 
 
 def symbols_dir_from_env() -> Path | None:
-    """MAPGEN_OOM_SYMBOLS from the environment or ./.env."""
+    """MAPGEN_OOM_SYMBOLS from the environment or the source checkout's .env."""
     from mapgen.settings import load_dev_env
 
     load_dev_env()

@@ -163,6 +163,8 @@ def test_build_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "areas" / "nowhere.yaml").write_text(
         "name: nowhere\n", encoding="utf-8"
     )  # invalid area
+    # Python must not import a library from the maps folder.
+    (tmp_path / "yaml.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
     job.start("nowhere", lidar=False)  # a build of a bad area fails quickly
     assert job.proc is not None
     job.proc.wait(timeout=120)
@@ -313,5 +315,6 @@ def test_page_escapes_remote_text_and_waits_for_lidar() -> None:
     page = picker.PAGE.read_text(encoding="utf-8")
     assert "new Option(`${r.dataset} ${r.dates}`, r.dataset)" in page
     assert 'new Option("checking OpenTopography…", "")' in page
+    assert ".bindTooltip(esc(a.title || a.name))" in page  # Leaflet takes HTML
     assert "lidarBusy > 0" in page and "declFor = null" in page
     assert 'map: $("maptype").value' in page
