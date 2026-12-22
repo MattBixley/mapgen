@@ -15,6 +15,9 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 ### Fixed
 
 - "Fix an old map": previewing a map while another one is being fitted no longer changes the file the fit is working on, which could build the corrected map from the wrong file when both had the same name.
+- Forest maps: short pieces of path, track, stream, railway and power line that join others are kept. They were dropped as "isolated", which left gaps wherever OpenStreetMap splits a line. Isolated lines under the minimum length are still dropped.
+- report.md says when the lidar or the LINZ DEM covers only part of the map, and when `--no-lidar` would cover more. Before, the uncovered ground was left blank without a word.
+- `mapgen build --refresh` and a change of lidar dataset now rebuild the terrain. The old point cloud was reused. The first build of each lidar area after this update runs the terrain stage again.
 - The Windows installer no longer stops before it adds mapgen to PATH and runs `mapgen setup`.
 
 ### Security

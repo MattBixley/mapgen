@@ -29,7 +29,9 @@ from typing import Any
 
 import geopandas as gpd
 import requests
+import shapely
 from shapely.geometry import box
+from shapely.geometry.base import BaseGeometry
 
 from mapgen.area import NZTM, Area
 from mapgen.cache import TIMEOUT_S, Workspace, atomic_write_json, download, session
@@ -49,6 +51,7 @@ class LidarFetch:
     tiles: list[Path]
     dataset: str  # OpenTopography short name, e.g. NZ21_Dunedin
     metadata: Path  # JSON with name, DOI, temporal coverage, citation, licence
+    footprint: BaseGeometry | None = None  # NZTM outline of the tiles
 
 
 def query_catalog(
@@ -201,12 +204,15 @@ def resolve_dataset(
     return meta
 
 
-def select_tiles(index: gpd.GeoDataFrame, bbox: tuple[float, float, float, float]) -> list[str]:
-    """URLs of tiles whose footprint intersects the bbox (NZTM)."""
+def select_tiles(
+    index: gpd.GeoDataFrame, bbox: tuple[float, float, float, float]
+) -> tuple[list[str], BaseGeometry]:
+    """URLs of the tiles whose footprint intersects the bbox (NZTM), and their joint outline."""
     if index.crs is not None and index.crs.to_epsg() != 2193:
         index = index.to_crs(NZTM)
     hits = index[index.intersects(box(*bbox))]
-    return sorted(str(u) for u in hits["URL"])
+    outline = shapely.union_all(shapely.make_valid(shapely.force_2d(hits.geometry.to_numpy())))
+    return sorted(str(u) for u in hits["URL"]), outline
 
 
 def _migrate_flat_tiles(
@@ -276,7 +282,7 @@ def fetch_lidar(
         # The OpenTopography index is "Measured 3D Polygon"; GDAL drops the M.
         warnings.filterwarnings("ignore", message="Measured")
         index = gpd.read_file(f"zip://{index_zip.resolve()}")
-    urls = select_tiles(index, area.buffered_bbox)
+    urls, footprint = select_tiles(index, area.buffered_bbox)
     if not urls:
         raise LookupError(f"{name}: no tiles intersect the area bbox")
 
@@ -285,4 +291,4 @@ def fetch_lidar(
     tiles = [download(url, tile_dir / url.rsplit("/", 1)[-1], http=client) for url in urls]
     meta = {**meta, "tiles": [t.name for t in tiles]}
     atomic_write_json(meta_path, meta, indent=2)
-    return LidarFetch(tiles=tiles, dataset=name, metadata=meta_path)
+    return LidarFetch(tiles=tiles, dataset=name, metadata=meta_path, footprint=footprint)

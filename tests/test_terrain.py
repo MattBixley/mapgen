@@ -109,6 +109,26 @@ def test_prepare_points_runs_and_caches(tmp_path: Path, monkeypatch: pytest.Monk
     assert sum("las2las" in c[0] for c in fake.calls) == 2
 
 
+def test_prepare_points_reruns_for_new_tiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Refetched tiles, or another survey's tiles of the same name, make a new cloud."""
+    fake = FakeRun()
+    monkeypatch.setattr(subprocess, "run", fake)
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    old, new = tmp_path / "NZ20_A", tmp_path / "NZ21_B"
+    for folder in (old, new):
+        folder.mkdir()
+    prepare_points(_tiles(old), AREA, ws, Path("las2las64"), None)
+    tiles = _tiles(new)
+    prepare_points(tiles, AREA, ws, Path("las2las64"), None)
+    assert len(fake.calls) == 2
+    tiles[0].write_bytes(b"longer")  # --refresh
+    prepare_points(tiles, AREA, ws, Path("las2las64"), None)
+    prepare_points(tiles[::-1], AREA, ws, Path("las2las64"), None)  # order doesn't matter
+    assert len(fake.calls) == 3
+
+
 def test_prepare_points_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = Workspace("t", cache_root=tmp_path / "cache")
     with pytest.raises(ValueError):
