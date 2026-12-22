@@ -100,3 +100,10 @@ def test_ordinary_names_are_kept(name: str) -> None:
 def test_every_shipped_area_still_loads() -> None:
     files = sorted((Path(__file__).parents[1] / "areas").glob("*.yaml"))
     assert files and all(load_area(str(f)).name == f.stem for f in files)
+
+
+def test_contour_source() -> None:
+    assert area_from_dict(BASE).contours == "auto"
+    assert area_from_dict({**BASE, "contours": "dem"}).contours == "dem"
+    with pytest.raises(ValueError, match="contours must be"):
+        area_from_dict({**BASE, "contours": "dsm"})

@@ -545,3 +545,57 @@ def test_shelterbelts_never_hide_greens(monkeypatch: pytest.MonkeyPatch) -> None
     kept = next(f for f in out if f.symbol == "405")
     assert kept.geometry.equals(box(50, 0, 100, 10)) and kept.flags == ["belt"]
     assert any(f.symbol == "406" for f in out)
+
+
+@pytest.mark.parametrize("dem_ok", [True, False])
+def test_contours_from_the_dem_with_lidar_greens(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dem_ok: bool
+) -> None:
+    """`contours: dem` runs pullauta on both; without a DEM it falls back to the lidar."""
+    from shapely.geometry import box
+
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+    from mapgen.fetch.lidar import LidarFetch
+    from mapgen.terrain.pullauta import PullautaOutputs
+
+    area = area_from_dict({**DUNEDIN, "contours": "dem", "lidar": {"dataset": "NZ21_Dunedin"}})
+    ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
+    _fake_fetchers(monkeypatch, tmp_path)
+    if dem_ok:
+        monkeypatch.setattr(pl, "fetch_dem", lambda *a, **k: tmp_path / "dem.tif")
+    for name in ("hillshade", "steepness", "local_relief"):
+        monkeypatch.setattr(pl, name, lambda dem, out: out)
+    monkeypatch.setattr(pl, "dem_share", lambda *a: 1.0)
+    monkeypatch.setattr(pl, "dem_to_xyz", lambda dem, out: out)
+    monkeypatch.setattr(pl, "_landcover", lambda *a: None)
+    monkeypatch.setattr(pl, "_lidar_grid", lambda *a: None)
+    monkeypatch.setattr(pl, "_tool", lambda name: tmp_path / name)
+    meta = tmp_path / "dataset.json"
+    meta.write_text(json.dumps({"temporal_coverage": "2021"}), encoding="utf-8")
+    monkeypatch.setattr(
+        pl,
+        "fetch_lidar",
+        lambda a, w: LidarFetch([tmp_path / "t.laz"], "NZ21_Dunedin", meta, box(0, 0, 1, 1)),
+    )
+
+    class Points:
+        laz = tmp_path / "points.laz"
+
+    monkeypatch.setattr(pl, "prepare_points", lambda *a, **k: Points())
+
+    def fake_pullauta(
+        points: Path, w: object, exe: Path, ini: Path, folder: str = "pullauta"
+    ) -> PullautaOutputs:
+        run = tmp_path / folder
+        return PullautaOutputs(run, {}, {"vegetation": run / f"{points.stem}.png"}, {}, run)
+
+    monkeypatch.setattr(pl, "run_pullauta", fake_pullauta)
+    monkeypatch.setattr(pl, "read_terrain", lambda o, a, w: o.workdir)
+    src = pl.fetch_all(area, ws)
+    assert src.vegetation == tmp_path / "pullauta" / "points.png"  # greens: always the lidar
+    assert src.dem_contours is dem_ok
+    assert src.terrain == tmp_path / ("pullauta-dem" if dem_ok else "pullauta")
+    assert any(c.startswith("Elevation") for c in src.credits) is dem_ok
+    assert any(c.startswith("Lidar 2021") for c in src.credits)

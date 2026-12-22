@@ -82,14 +82,23 @@ def copy_products(run_dir: Path, workdir: Path) -> None:
 
 
 def run_pullauta(
-    laz: Path, ws: Workspace, pullauta: Path, ini: Path, *, force: bool = False
+    laz: Path,
+    ws: Workspace,
+    pullauta: Path,
+    ini: Path,
+    *,
+    force: bool = False,
+    folder: str = "pullauta",
 ) -> PullautaOutputs:
-    """Run pullauta in single-file mode on laz; cached by LAZ and ini contents."""
+    """Run pullauta in single-file mode on laz; cached by LAZ and ini contents.
+
+    ``folder`` (under the terrain cache) keeps a second run beside the first.
+    """
     if not laz.is_file():
         raise FileNotFoundError(f"no point cloud at {laz}")
     if not ini.is_file():
         raise FileNotFoundError(f"no pullauta ini at {ini}")
-    workdir = ws.cache("terrain") / "pullauta"
+    workdir = ws.cache("terrain") / folder
     stamp = workdir / "run.json"
     log = workdir / "pullauta.log"
     recipe = _recipe(laz, ini)
