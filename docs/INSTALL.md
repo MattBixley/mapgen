@@ -35,6 +35,7 @@ Tested in CI: Windows x64 and Ubuntu x64. Macs and arm64 Windows/Linux should wo
 2. Downloads the mapgen wheel from the latest [GitHub Release](https://github.com/MattBixley/mapgen/releases) and installs it with `uv tool install`.
 3. Runs `mapgen setup`, which:
    - downloads [karttapullautin](https://github.com/karttapullautin/karttapullautin) v2.16.1 (GPL-3.0) for your system from its official GitHub release and checks its SHA-256 checksum;
+   - downloads [LAStools](https://github.com/LAStools/LAStools) v2.0.5 the same way (about 60 MB) and keeps only the open-source `las2las` and `lasinfo` (LGPL-2.1); not on macOS, which has no LAStools build;
    - asks for your two LINZ keys (press Enter to skip and add them later);
    - runs `mapgen doctor`.
 
@@ -59,10 +60,10 @@ Both are free.
 
 ## 3. Other programs
 
-`mapgen doctor` lists what it found. Besides karttapullautin, which `mapgen setup` installs:
+`mapgen doctor` lists what it found. `mapgen setup` installs karttapullautin and LAStools. You install Mapper yourself:
 
-- **OpenOrienteering Mapper** 0.9.6, to open and edit the maps: download from <https://www.openorienteering.org/apps/mapper/>. mapgen also reads Mapper's ISSprOM and ISOM symbol sets. If `doctor` reports them missing, set `MAPGEN_OOM_SYMBOLS` to Mapper's `symbol sets` folder, e.g. `C:\Program Files\OpenOrienteering Mapper\symbol sets` on Windows.
-- **LAStools** `las2las` and `lasinfo`, for builds from lidar: the open-source tools from <https://github.com/LAStools/LAStools> (LGPL-2.1). Put them on PATH, or set `MAPGEN_LAS2LAS` and `MAPGEN_LASINFO` to their full paths. Builds with `--no-lidar` do not need them.
+- **OpenOrienteering Mapper** 0.9.6, to open and edit the maps: download from <https://www.openorienteering.org/apps/mapper/>. mapgen also reads Mapper's ISSprOM and ISOM symbol sets. It finds them in Mapper's usual install folder. If `doctor` reports them missing, set `MAPGEN_OOM_SYMBOLS` to Mapper's `symbol sets` folder, e.g. `C:\Program Files\OpenOrienteering Mapper\symbol sets` on Windows.
+- **LAStools** `las2las` and `lasinfo`, for builds from lidar. On macOS and on Linux arm64 there is nothing to download: build them from <https://github.com/LAStools/LAStools> (LGPL-2.1). To use your own copy on any system, put it on PATH, or set `MAPGEN_LAS2LAS` and `MAPGEN_LASINFO` to the full paths. Builds with `--no-lidar` do not need them.
 
 To set a variable permanently on Windows: Start, type `environment`, choose **Edit environment variables for your account**. On macOS/Linux, add `export NAME=value` to `~/.zshrc` or `~/.bashrc`.
 
@@ -71,7 +72,7 @@ To set a variable permanently on Windows: Start, type `environment`, choose **Ed
 | What | Where |
 |---|---|
 | Keys (`config.toml`) | Windows `%LOCALAPPDATA%\mapgen\config.toml`, macOS `~/Library/Application Support/mapgen/config.toml`, Linux `~/.config/mapgen/config.toml`. `mapgen keys path` prints it. Override the folder with `MAPGEN_CONFIG`. |
-| karttapullautin | `tools/pullauta/2.16.1/` in the user data folder (Windows `%LOCALAPPDATA%\mapgen`, macOS `~/Library/Application Support/mapgen`, Linux `~/.local/share/mapgen`). `mapgen doctor` prints it. Override with `MAPGEN_DATA`, or point `MAPGEN_PULLAUTA` at your own copy. |
+| karttapullautin, LAStools | `tools/pullauta/2.16.1/` and `tools/lastools/2.0.5/` in the user data folder (Windows `%LOCALAPPDATA%\mapgen`, macOS `~/Library/Application Support/mapgen`, Linux `~/.local/share/mapgen`). `mapgen doctor` prints it. Override with `MAPGEN_DATA`, or point `MAPGEN_PULLAUTA` at your own copy. |
 | mapgen itself | uv's tool folder (`uv tool dir`). |
 | Areas, maps, downloads | `areas/`, `output/` and `data/cache/` inside the folder you run mapgen from. Make a folder for your maps (e.g. `Documents\mapgen`), `cd` into it and run mapgen there. The download cache can grow to several GB. |
 

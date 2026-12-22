@@ -137,7 +137,7 @@ def _check_pick_folder(folder: Path) -> None:
         if checkout is not None and checkout != folder.resolve():
             typer.echo(f'Your settings are in {checkout / ".env"}: cd "{checkout}"', err=True)
         else:
-            typer.echo("Run `mapgen doctor` for how to fix this.", err=True)
+            typer.echo("`mapgen doctor` lists everything mapgen looks for.", err=True)
         raise typer.Exit(code=1)
     if check.lidar_only:
         typer.echo("warning: lidar builds will fail, missing:", err=True)
@@ -346,14 +346,36 @@ def keys_path() -> None:
     typer.echo(settings.config_path())
 
 
+def _setup_lastools(force: bool) -> None:
+    """Download las2las and lasinfo, unless the user has their own."""
+    from mapgen.setup_tools import LASTOOLS_REPO, LASTOOLS_VERSION, install_lastools
+
+    own = [s for s in locate_all() if s.spec.name in ("las2las", "lasinfo")]
+    if all(s.found and s.source != "managed" for s in own):
+        typer.echo(f"LAStools: using your own ({own[0].path})")
+        return
+    typer.echo(
+        f"LAStools {LASTOOLS_VERSION}, las2las and lasinfo only, LGPL-2.1, by rapidlasso GmbH: "
+        f"{LASTOOLS_REPO}"
+    )
+    typer.echo("  official release (about 60 MB), SHA-256 checked, run unmodified")
+    try:
+        got = install_lastools(force=force)
+    except (RuntimeError, OSError) as err:
+        typer.echo(f"LAStools not installed: {err}", err=True)
+        typer.echo("  without it, build with `--no-lidar`", err=True)
+    else:
+        typer.echo(f"  {'installed' if got.downloaded else 'already installed'}: {got.path}")
+
+
 @app.command()
 def setup(
     interactive: bool = typer.Option(
         True, "--interactive/--non-interactive", help="Ask for missing LINZ keys."
     ),
-    force: bool = typer.Option(False, "--force", help="Download pullauta again."),
+    force: bool = typer.Option(False, "--force", help="Download the tools again."),
 ) -> None:
-    """Download pullauta, ask for missing LINZ keys, then run `mapgen doctor`."""
+    """Download pullauta and LAStools, ask for missing LINZ keys, then run `mapgen doctor`."""
     from mapgen.setup_tools import PULLAUTA_REPO, PULLAUTA_VERSION, install_pullauta
 
     typer.echo(
@@ -368,6 +390,7 @@ def setup(
     else:
         verb = "installed" if got.downloaded else "already installed"
         typer.echo(f"  {verb}: {got.path}")
+    _setup_lastools(force)
     for short, var in settings.KEYS.items():
         if settings.get_key(var):
             continue
@@ -396,9 +419,7 @@ def doctor() -> None:
         elif status.configured:
             where = f"{status.spec.env_var} points to a missing path: {status.configured}"
         else:
-            where = f"set {status.spec.env_var}" + (
-                " or run `mapgen setup`" if status.spec.managed else ""
-            )
+            where = f"{status.spec.remedy}, or set {status.spec.env_var}"
         typer.echo(f"{mark} {status.spec.name:<16} {where}")
         typer.echo(f"        {status.spec.purpose}")
         if status.spec.source_url:

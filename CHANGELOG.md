@@ -6,6 +6,14 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+### Added
+
+- `mapgen setup` downloads LAStools (`las2las` and `lasinfo`) as well as karttapullautin, on Windows and Linux. Your own copy, on PATH or set with `MAPGEN_LAS2LAS` and `MAPGEN_LASINFO`, is used if you have one. If you installed an earlier version, run `mapgen setup` once.
+
+### Fixed
+
+- mapgen finds the symbol sets of an installed OpenOrienteering Mapper by itself. Before, `mapgen pick` stopped on every fresh install until `MAPGEN_OOM_SYMBOLS` was set by hand.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

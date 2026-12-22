@@ -35,13 +35,11 @@ macOS and Linux:
 curl -LsSf https://github.com/MattBixley/mapgen/releases/latest/download/install.sh | sh
 ```
 
-The script installs [uv](https://docs.astral.sh/uv/) and mapgen, then runs `mapgen setup` to download karttapullautin and ask for your two free LINZ keys. Re-run the same line to update. [docs/INSTALL.md](docs/INSTALL.md) has the details (LINZ keys, LAStools, Mapper, where files go, uninstalling), and [docs/FIRST-MAP.md](docs/FIRST-MAP.md) walks through a first map.
+The script installs [uv](https://docs.astral.sh/uv/) and mapgen, then runs `mapgen setup` to download karttapullautin and LAStools and ask for your two free LINZ keys. Re-run the same line to update. [docs/INSTALL.md](docs/INSTALL.md) has the details (LINZ keys, LAStools, Mapper, where files go, uninstalling), and [docs/FIRST-MAP.md](docs/FIRST-MAP.md) walks through a first map.
 
-You also need:
-- [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/) 0.9.6 to open the maps (mapgen reads its symbol sets; set `MAPGEN_OOM_SYMBOLS` if `mapgen doctor` cannot find them);
-- for lidar builds, the open-source [LAStools](https://github.com/LAStools/LAStools) `las2las` and `lasinfo` on PATH, or `MAPGEN_LAS2LAS` / `MAPGEN_LASINFO`.
+You also need [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/) 0.9.6 to open the maps. mapgen finds its symbol sets in the usual install folder; set `MAPGEN_OOM_SYMBOLS` if yours is elsewhere. On macOS, lidar builds also need your own copy of the open-source LAStools (`las2las` and `lasinfo`).
 
-`mapgen doctor` checks all of these.
+`mapgen doctor` checks everything.
 
 ## How it works
 
