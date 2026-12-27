@@ -41,6 +41,9 @@ class MapStandard:
     # at other scales (ISOM: 1:15000; 1:10000 prints every symbol at 150 %).
     # None: paper millimetres are map millimetres at every allowed scale.
     spec_scale: int | None = None
+    # Map scale -> symbol enlargement, where it is not spec_scale/scale (ISMTBOM:
+    # 150 % at 1:10000, 1:7500 and 1:5000).
+    enlargement: tuple[tuple[int, float], ...] = ()
 
     @property
     def default_contour_m(self) -> float:
@@ -52,7 +55,12 @@ class MapStandard:
         ISSprOM: scale/1000 (4 m at 1:4000). ISOM: 15 m at 1:15000 and at
         1:10000, whose symbols are enlarged to 150 %. Every legibility size
         (gaps, merges, slivers, minimum areas) converts through this.
+
+        ISMTBOM: scale/1000 times the enlargement, 7.5 m at 1:5000.
         """
+        factor = dict(self.enlargement).get(scale)
+        if factor is not None:
+            return scale * factor / 1000
         return (self.spec_scale or scale) / 1000
 
     def symbol_scale(self, scale: int) -> int:
@@ -95,6 +103,24 @@ STANDARDS: dict[str, MapStandard] = {
         green_smooth_scale=2500,  # 4x at 1:10000, 6x at 1:15000
         spec_scale=15000,
     ),
+    # ISMTBOM 2022: long 1:15000, middle and relay 1:10000 or 1:7500, sprint
+    # 1:7500 or 1:5000, all symbols at 150 % from 1:10000 up. (1:12500 needs 120 %
+    # symbols, which no installed set has.) Mapper has no 2022 symbol set: the
+    # ISOM 2017-2 one is adapted (omap/mtbo_symbols.py).
+    "mtbo": MapStandard(
+        map_type="mtbo",
+        standard="ISMTBOM 2022",
+        symbol_prefix="ISOM 2017-2",
+        rules_file="ismtbom2022.yaml",
+        scales=(15000, 10000, 7500, 5000),
+        contour_intervals=(5.0, 2.5, 10.0),  # 2.5 m flat, 10 m very hilly terrain
+        symbol_scales=((15000, 15000), (10000, 10000), (7500, 10000), (5000, 10000)),
+        vegetation="pullauta",
+        ndvd_thresholds=(-0.6, -0.1, 0.3),
+        green_smooth_scale=2500,
+        spec_scale=15000,
+        enlargement=((10000, 1.5), (7500, 1.5), (5000, 1.5)),
+    ),
 }
 
 
@@ -108,7 +134,7 @@ class LidarSpec:
 class Area:
     name: str
     bbox: BBox  # NZTM metres, the area to map (before buffer)
-    map: str = "sprint"  # a key of STANDARDS: "sprint" or "forest"
+    map: str = "sprint"  # a key of STANDARDS: "sprint", "forest" or "mtbo"
     scale: int = 4000
     paper: str = "A3"
     buffer_m: float = 100.0
@@ -255,9 +281,9 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         title=str(data.get("title", "")),
         contour_interval_m=float(contour),
         council=_council(data.get("council")),
-        # Off by default on forest maps: no OSM residential mask out there, so
+        # Off by default on forest and MTBO maps: no OSM residential mask out there, so
         # title type and size alone would decide (review B6).
-        private_land=bool(data.get("private_land", map_type != "forest")),
+        private_land=bool(data.get("private_land", map_type not in ("forest", "mtbo"))),
         frame_mm=_frame_size(data.get("frame_mm"), "frame_mm", "mm"),
         frame_m=_frame_size(data.get("frame_m"), "frame_m", "metres"),
         vegetation=str(data.get("vegetation", "auto")),

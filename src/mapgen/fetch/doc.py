@@ -4,7 +4,8 @@ DOC publishes every track it manages (Great Walks, tramping tracks, routes,
 short walks) as a public ArcGIS layer: keyless, NZTM, CC BY 4.0. It covers
 conservation land, where OpenStreetMap can be thin and Topo50 tracks are only
 ±22 m. Features go to data/cache/<area>/doc/doc.gpkg, layer "tracks", with
-columns name, category, status and accuracy; rules/*.yaml map category to a
+columns name, category, status, accuracy and mtb_grade ("Grade 2,Grade 3";
+empty where DOC gives no mountain bike grade); rules/*.yaml map category to a
 symbol (source "doc").
 
 The layer is a generic asset table: an attribute's name is in CharNameN and
@@ -70,12 +71,13 @@ def tracks_frame(features: list[dict[str, Any]]) -> gpd.GeoDataFrame:
                 "category": _category(props.get("SubObjectType")),
                 "status": status.lower(),
                 "accuracy": str(props.get("DataCaptureAccuracyStr") or "").strip(),
+                "mtb_grade": _attribute(props, "WEB_MTB_CATEGORY"),
             }
         )
         geoms.append(f["geometry"])
     if not rows:
         return gpd.GeoDataFrame(
-            {"name": [], "category": [], "status": [], "accuracy": []},
+            {"name": [], "category": [], "status": [], "accuracy": [], "mtb_grade": []},
             geometry=gpd.GeoSeries([], crs=NZTM),
         )
     shapes = gpd.GeoDataFrame.from_features(

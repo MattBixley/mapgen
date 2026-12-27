@@ -16,7 +16,7 @@ in ISOM (410 is passable "fight" there, 411 impassable). Pick them with
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 DEFAULT_SCALE = 4000
 
@@ -126,7 +126,22 @@ FOREST_CODES = StageCodes(
     passage_mm={"201": 0.25, "206": 0.15},
 )
 
-STAGE_CODES: dict[str, StageCodes] = {"sprint": SPRINT_CODES, "forest": FOREST_CODES}
+# ISMTBOM 2022: the ISOM groups, plus its track and path lines (815-822). Tracks
+# stay inside 520, which is cut along them instead (features/mtbo.py).
+MTBO_TRACKS = frozenset({"815", "816", "817", "818", "819", "820", "821", "822"})
+MTBO_CODES = replace(
+    FOREST_CODES,
+    road_lines=FOREST_CODES.road_lines | MTBO_TRACKS,
+    mapped_barriers=FOREST_CODES.mapped_barriers | {"410"},  # a hedge line in ISMTBOM
+    keep_in_no_entry=FOREST_CODES.keep_in_no_entry | MTBO_TRACKS | {"502"},
+    passage_mm={},  # the narrower ISOM passages beside 201 and 206 are ISOM's own
+)
+
+STAGE_CODES: dict[str, StageCodes] = {
+    "sprint": SPRINT_CODES,
+    "forest": FOREST_CODES,
+    "mtbo": MTBO_CODES,
+}
 
 
 def stage_codes(map_type: str) -> StageCodes:

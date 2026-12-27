@@ -196,7 +196,7 @@ def test_shipped_files_are_found_from_any_folder(pick_folder: Path) -> None:
         assert (RULES_DIR / std.rules_file).is_file()
     assert load_lds_layers() and load_topo50_layers() and DEFAULT_PULLAUTA_INI.is_file()
     assert "dcc" in councils()
-    assert "2 rule sets" in runner.invoke(app, ["doctor"]).output
+    assert "3 rule sets" in runner.invoke(app, ["doctor"]).output
 
 
 def test_pick_only_warns_about_lidar_tools(

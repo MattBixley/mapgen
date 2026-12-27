@@ -25,6 +25,7 @@ from mapgen.features.model import MapFeature
 from mapgen.features.symbols import (
     DEFAULT_SCALE,
     LIDAR_SOURCES,
+    MTBO_TRACKS,
     SPRINT_CODES,
     StageCodes,
     ground_m,
@@ -102,7 +103,7 @@ TOPO50_LINES: dict[str, tuple[str, float]] = {
     "516": ("fence", 15.0),
     "510": ("power", 15.0),
     "511": ("power", 15.0),
-}
+} | dict.fromkeys(MTBO_TRACKS, ("path", 25.0))
 FENCE_SYMBOLS = frozenset({"513", "513.1", "513.2", "515", "516", "518"})
 POWER_SYMBOLS = frozenset({"510", "511", "511.1", "511.2"})
 
@@ -111,6 +112,8 @@ def _line_group(symbol: str) -> str | None:
     """The group a mapped line belongs to: roads and paths (50x except railway
     509), water lines (30x), walls and fences, power lines."""
     if symbol.startswith("50") and not symbol.startswith("509"):
+        return "path"
+    if symbol in MTBO_TRACKS:  # ISMTBOM 815-822
         return "path"
     if symbol.startswith("30"):
         return "water"

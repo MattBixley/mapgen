@@ -24,7 +24,7 @@
   </div>
 
   <h2>Map</h2>
-  <label>Map type <select id="maptype"><option value="sprint">Sprint (ISSprOM 2019-2)</option><option value="forest">Forest (ISOM 2017-2)</option></select></label>
+  <label>Map type <select id="maptype"><option value="sprint">Sprint (ISSprOM 2019-2)</option><option value="forest">Forest (ISOM 2017-2)</option><option value="mtbo">Mountain bike (ISMTBOM 2022 draft)</option></select></label>
   <label>Scale <select id="scale"></select></label>
   <label class="point-only">Paper <select id="paper"><option>A3</option><option>A4</option><option>A2</option></select></label>
   <label class="point-only">Orientation <select id="landscape"><option value="1">Landscape</option><option value="0">Portrait</option></select></label>
@@ -71,6 +71,7 @@ let lidarBusy = 0;           // lookups in flight; Save waits for them
 const MAP_TYPES = {
   sprint: { scales: [4000, 3000], contours: [2.5, 2] },
   forest: { scales: [15000, 10000], contours: [5, 2.5] },
+  mtbo: { scales: [15000, 10000, 7500, 5000], contours: [5, 2.5, 10] },
 };
 
 function setOptions(sel, values) {

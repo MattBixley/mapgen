@@ -25,6 +25,7 @@ The picker's "Map type" menu sets it, along with the scales and contour interval
 |---|---|---|---|---|---|
 | `sprint` (default) | ISSprOM 2019-2 | 1:4000, 1:3000 | 2.5 m (or 2 m) | src/mapgen/resources/rules/issprom2019.yaml | `4000/ISSprOM 2019_4000.omap`, also for 1:3000 |
 | `forest` | ISOM 2017-2 | 1:15000, 1:10000 | 5 m (or 2.5 m on flat ground) | src/mapgen/resources/rules/isom2017.yaml | `15000/ISOM 2017-2_15000.omap`; 1:10000 uses `10000/ISOM 2017-2_10000.omap` (symbols enlarged to 150 %) |
+| `mtbo` | ISMTBOM 2022 **draft** | 1:15000, 1:10000, 1:7500, 1:5000 | 5 m (2.5 m flat, 10 m very hilly) | src/mapgen/resources/rules/ismtbom2022.yaml | The ISOM 2017-2 files above, adapted by mapgen: Mapper has no ISMTBOM 2022 set |
 
 - Any other scale is an error that names the right map type. For example, a sprint map
   at 1:10000 says to use `map: forest`.
@@ -35,6 +36,9 @@ The picker's "Map type" menu sets it, along with the scales and contour interval
   1:10000 because the symbols are enlarged).
 - Forest rules draw roads and paths as lines (502-507), form lines (103), fences as
   crossable (516), and walls as impassable (515). Fences and walls are flagged for field check.
+- MTBO maps are drafts that do not fully comply with ISMTBOM 2022. Track width and riding
+  speed (815-822) are estimated from tags and flagged; `report.md` lists what differs
+  ([details](research/ismtbom2022-review.md)). Ride every track before the event.
 - Pullauta makes 2.5 m contours. A 2 m sprint interval keeps only the contours that
   are whole multiples of 2 m (see review finding 10). Prefer 2.5 m or 5 m.
 

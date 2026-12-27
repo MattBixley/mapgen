@@ -1,0 +1,384 @@
+# Source features -> ISMTBOM 2022 symbols, for DRAFT mountain bike maps (1:15000,
+# or 1:10000, 1:7500 and 1:5000 with symbols enlarged to 150 %).
+#
+# Same sources, layers and conditions as rules/isom2017.yaml. What differs:
+#   roads and paths            -> 502 paved road; 815-822 by width and riding speed,
+#                                 estimated in features/rideability.py and flagged
+#   passable barriers, small   -> left out: ISMTBOM has no symbol, or an optional
+#   objects, single trees         one it advises against
+#   302 shallow water          -> 301, flagged; 408/410 areas -> 406
+#   410 is a hedge LINE here; 501 is paved area. ISOM uses other codes.
+# Codes are those of the set omap/mtbo_symbols.py makes from ISOM 2017-2.
+#
+# First matching rule wins (see src/mapgen/features/rules.py for the condition
+# syntax). `symbol: null` drops a feature on purpose. Based on isom2017.yaml, which
+# started from OpenOrienteering Mapper's "OSM-ISOM 2017-2.crt" (GPL-3.0, Kai Pastor;
+# based on osm2xmap by Semyon Yakimov).
+
+rules:
+  # ---------------------------------------------------------------- LINZ
+  - {source: lds, layer: buildings, symbol: "521", min_area_m2: 2}
+  # Mapping aids (template / report only), never drawn as symbols.
+  - {source: lds, layer: property, symbol: null}
+  - {source: lds, layer: facilities, symbol: null}
+  - {source: lds, layer: reserves, symbol: null}
+  - {source: lds, layer: crown_land, symbol: null}
+  # Topo50 (1:50k): drawn, every feature flagged for its ±22 m position.
+  # Lines along an OSM or council line of the same kind are dropped as
+  # duplicates after classification (clean.drop_duplicate_lines).
+  - {source: lds, layer: streams, symbol: "305", flags: ["Topo50 1:50k position ±22 m: check", "watercourse: width? crossable (305/304) or uncrossable (301)?"]}
+  - {source: lds, layer: river_areas, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "river: rideable or fordable anywhere? then a crossing (710)"]}
+  - {source: lds, layer: lakes, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: ponds, when: {pond_use: [sewage, oxidation]}, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "sewage/oxidation pond: fenced? out of bounds (520)?"]}
+  - {source: lds, layer: ponds, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: drains, symbol: "306", flags: ["Topo50 1:50k position ±22 m: check", "drain: wet? crossable? wide ones are 305"]}
+  - {source: lds, layer: water_races, symbol: "306", flags: ["Topo50 1:50k position ±22 m: check", "water race: running (305)?"]}
+  - {source: lds, layer: swamps, symbol: "308", flags: ["Topo50 1:50k position ±22 m: check", "marsh: uncrossable (307)?"]}
+  # Springs, fences, pylons, mine shafts and small falls: no symbol, or an optional one.
+  - {source: lds, layer: springs, symbol: null}
+  - {source: lds, layer: waterfall_points, symbol: null}
+  - {source: lds, layer: waterfall_lines, symbol: "201", flags: ["Topo50 1:50k position ±22 m: check", "waterfall: impassable cliff (201) or leave out?"]}
+  - {source: lds, layer: waterfall_edges, symbol: "201", flags: ["Topo50 1:50k position ±22 m: check", "waterfall: impassable cliff (201) or leave out?"]}
+  - {source: lds, layer: dams, symbol: "105", flags: ["Topo50 1:50k position ±22 m: check", "dam: earth wall (105) or impassable wall (515)?"]}
+  - {source: lds, layer: weirs, symbol: null}
+  # No ford symbol (519 is a crossing through a fence or wall): a
+  # ford shows as the track running through the watercourse without a
+  # bridge. Counted under "Dropped on purpose" in report.md.
+  - {source: lds, layer: fords, symbol: null}
+  # Topo50 tracks have a use (foot, vehicle, cycle) but no surface or access; a
+  # "connector" only joins track ends in the data.
+  - {source: lds, layer: tracks, when: {"mapgen:ride": none}, symbol: null}
+  - {source: lds, layer: tracks, when: {"mapgen:ride-data": estimated}, continue: true, flags: ["rideability estimated from data: ride it"]}
+  - {source: lds, layer: tracks, when: {"mapgen:ride-data": default}, continue: true, flags: ["rideability not in the data, default used: ride it"]}
+  - {source: lds, layer: tracks, when: {"mapgen:width-data": default}, continue: true, flags: ["width not in the data: 1.8 m or wider (track) or narrower (path)?"]}
+  - {source: lds, layer: tracks, when: {"mapgen:bike": unknown}, continue: true, flags: ["bike access not recorded: is riding allowed?"]}
+  - {source: lds, layer: tracks, when: {"mapgen:ride": track-fast}, symbol: "815", keep_tags: &ride ["mapgen:ride", "mapgen:ride-basis", "mapgen:ride-data", "mapgen:bike", "mapgen:oneway"], flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: tracks, when: {"mapgen:ride": track-medium}, symbol: "817", keep_tags: *ride, flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: tracks, when: {"mapgen:ride": track-slow}, symbol: "819", keep_tags: *ride, flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: tracks, when: {"mapgen:ride": track-very-slow}, symbol: "821", keep_tags: *ride, flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: tracks, when: {"mapgen:ride": path-fast}, symbol: "816", keep_tags: *ride, flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: tracks, when: {"mapgen:ride": path-medium}, symbol: "818", keep_tags: *ride, flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: tracks, when: {"mapgen:ride": path-slow}, symbol: "820", keep_tags: *ride, flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: tracks, when: {"mapgen:ride": path-very-slow}, symbol: "822", keep_tags: *ride, flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: tracks, symbol: null, report: true}
+  # DOC visitor tracks (fetch/doc.py): speed from the DOC mountain bike grade, else
+  # from the track category. Most DOC tracks are closed to bikes, and DOC's open
+  # data does not say which: a track without a grade is flagged.
+  - {source: doc, layer: tracks, when: {"mapgen:ride-data": estimated}, continue: true, flags: ["rideability estimated from data: ride it"]}
+  - {source: doc, layer: tracks, when: {"mapgen:ride-data": default}, continue: true, flags: ["rideability not in the data, default used: ride it"]}
+  - {source: doc, layer: tracks, when: {"mapgen:width-data": default}, continue: true, flags: ["width not in the data: 1.8 m or wider (track) or narrower (path)?"]}
+  - {source: doc, layer: tracks, when: {"mapgen:bike": unknown}, continue: true, flags: ["DOC gives no mountain bike grade: bikes are probably not allowed; ask DOC"]}
+  - {source: doc, layer: tracks, when: {"mapgen:ride": track-fast}, symbol: "815", keep_tags: *ride, flags: ["DOC track: position may be approximate (often traced by script): check"]}
+  - {source: doc, layer: tracks, when: {"mapgen:ride": track-medium}, symbol: "817", keep_tags: *ride, flags: ["DOC track: position may be approximate (often traced by script): check"]}
+  - {source: doc, layer: tracks, when: {"mapgen:ride": track-slow}, symbol: "819", keep_tags: *ride, flags: ["DOC track: position may be approximate (often traced by script): check"]}
+  - {source: doc, layer: tracks, when: {"mapgen:ride": track-very-slow}, symbol: "821", keep_tags: *ride, flags: ["DOC track: position may be approximate (often traced by script): check"]}
+  - {source: doc, layer: tracks, when: {"mapgen:ride": path-fast}, symbol: "816", keep_tags: *ride, flags: ["DOC track: position may be approximate (often traced by script): check"]}
+  - {source: doc, layer: tracks, when: {"mapgen:ride": path-medium}, symbol: "818", keep_tags: *ride, flags: ["DOC track: position may be approximate (often traced by script): check"]}
+  - {source: doc, layer: tracks, when: {"mapgen:ride": path-slow}, symbol: "820", keep_tags: *ride, flags: ["DOC track: position may be approximate (often traced by script): check"]}
+  - {source: doc, layer: tracks, when: {"mapgen:ride": path-very-slow}, symbol: "822", keep_tags: *ride, flags: ["DOC track: position may be approximate (often traced by script): check"]}
+  - {source: doc, layer: tracks, symbol: null, report: true}
+  - {source: lds, layer: fences, symbol: null}
+  - {source: lds, layer: powerlines, when: {support_ty: pylon}, symbol: "511", flags: ["Topo50 1:50k position ±22 m: check", "power line on pylons: major (511)?"]}
+  - {source: lds, layer: powerlines, symbol: "510", flags: ["Topo50 1:50k position ±22 m: check", "power line: major (511) if on large masts?"]}
+  - {source: lds, layer: pylons, symbol: null}
+  # Old goldfields: dredge tailings are rows of gravel ridges.
+  - {source: lds, layer: tailings, symbol: "105", flags: ["Topo50 1:50k position ±22 m: check", "dredge tailings: earth walls (105), or leave out?"]}
+  - {source: lds, layer: shafts, symbol: null}
+  - {source: lds, layer: mines, symbol: null}
+  # Caves, sinkholes, trigs, monuments and tanks: no ISMTBOM symbol, or only an
+  # optional one (531) for a small object beside the track.
+  - {source: lds, layer: caves, symbol: null}
+  - {source: lds, layer: sinkholes, symbol: null}
+  - {source: lds, layer: trigs, symbol: null}
+  - {source: lds, layer: monuments, symbol: null}
+  - {source: lds, layer: tanks, symbol: null}
+  # Quarries and rifle ranges are a safety matter for the organiser, not a symbol.
+  - {source: lds, layer: quarries, symbol: null}
+  - {source: lds, layer: rifle_ranges, symbol: null}
+  - {source: lds, layer: embankments, symbol: "105", flags: ["Topo50 1:50k position ±22 m: check", "embankment or stopbank: earth wall (105) or earth bank (104)?"]}
+  # Stony ground (210) is an optional symbol; the ground is open either way.
+  - {source: lds, layer: scree, symbol: "403", flags: ["Topo50 1:50k position ±22 m: check", "scree: stony ground (210, optional symbol) if riders use it"]}
+  - {source: lds, layer: shingle, symbol: "403", flags: ["Topo50 1:50k position ±22 m: check", "shingle: stony ground (210, optional symbol) if riders use it"]}
+  - {source: lds, layer: reservoirs, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "reservoir: covered? fenced (518)? out of bounds (520)?"]}
+  - {source: lds, layer: lagoons, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "lagoon: marsh (308)?"]}
+  - {source: lds, layer: canals, symbol: "304", flags: ["Topo50 1:50k position ±22 m: check", "canal: uncrossable (301)?"]}
+  - {source: lds, layer: canal_areas, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check"]}
+  - {source: lds, layer: cableways, symbol: "510", flags: ["Topo50 1:50k position ±22 m: check", "cableway: still there?"]}
+  - {source: lds, layer: ski_lifts, symbol: "510", flags: ["Topo50 1:50k position ±22 m: check", "ski lift: still there?"]}
+  - {source: lds, layer: ski_tows, symbol: "510", flags: ["Topo50 1:50k position ±22 m: check", "ski tow: taken down in summer?"]}
+  - {source: lds, layer: windmills, symbol: "525", flags: ["Topo50 1:50k position ±22 m: check", "windmill: small tower (525) or high tower (524)?"]}
+  - {source: lds, layer: masts, symbol: "524", flags: ["Topo50 1:50k position ±22 m: check", "mast: visible above the forest (524), or small tower (525)?"]}
+  - {source: lds, layer: towers, symbol: "524", flags: ["Topo50 1:50k position ±22 m: check", "tower: visible above the forest (524), or small tower (525)?"]}
+
+  # ------------------------------------- council open data (config/council/*.yaml)
+  # Each council config maps its own values to common classes (column cls);
+  # height_m is a height in metres (any class), mature is "yes" for mature
+  # trees, and shape is point, line or area (after the layer's as_lines).
+  # Single trees (417, 418) are optional symbols: left out.
+  - {source: council, layer: "*", when: {cls: [tree, notable_tree]}, symbol: null}
+  - {source: council, layer: "*", when: {cls: tree_group, shape: area}, symbol: "405", flags: ["tree group: forest (405) or scattered trees (402)?"]}
+  # Area classes some councils publish as points: no shape to draw.
+  - {source: council, layer: "*", when: {cls: [tree_group, garden, turf, sport, paved, playground, softfall, water, bridge, boardwalk], shape: point}, symbol: null}
+  # Garden beds are out of bounds (user decision 2026-12-08).
+  - {source: council, layer: "*", when: {cls: garden}, symbol: "520"}
+  - {source: council, layer: "*", when: {cls: turf}, symbol: "401"}
+  - {source: council, layer: "*", when: {cls: sport}, symbol: "401"}
+  - {source: council, layer: "*", when: {cls: softfall, shape: area}, symbol: "401", flags: ["softfall: part of a playground; map the equipment?"]}
+  - {source: council, layer: "*", when: {cls: paved}, symbol: "501"}
+  - {source: council, layer: "*", when: {cls: playground}, symbol: "501", flags: ["playground: out of bounds (520)?"]}
+  - {source: council, layer: "*", when: {cls: watercourse, shape: line}, symbol: "305", flags: ["watercourse: wide ones are 301"]}
+  - {source: council, layer: "*", when: {cls: [drain, water], shape: line}, symbol: "306", flags: ["drain: wet? crossable?"]}
+  - {source: council, layer: "*", when: {cls: [drain, watercourse], shape: area}, symbol: "301", flags: ["channel: uncrossable (301)?"]}
+  - {source: council, layer: "*", when: {cls: water, shape: area}, symbol: "301", flags: ["water: uncrossable (301)?"]}
+  - {source: council, layer: "*", when: {cls: fence}, symbol: null}
+  - {source: council, layer: "*", when: {cls: [wall, retaining_wall], height_m: ">=1.5"}, symbol: "515", flags: ["wall 1.5 m or higher: impassable wall (515) or cliff (201)?"]}
+  - {source: council, layer: "*", when: {cls: [wall, retaining_wall], height_m: "<1.5"}, symbol: null}
+  - {source: council, layer: "*", when: {cls: wall}, symbol: "515", flags: ["wall: impassable (515)? passable ones are left out"]}
+  - {source: council, layer: "*", when: {cls: retaining_wall}, symbol: null}
+  - {source: council, layer: "*", when: {cls: seawall}, symbol: "515", flags: ["seawall: impassable wall (515) or cliff (201)?"]}
+  - {source: council, layer: "*", when: {cls: hedge}, symbol: "410", flags: ["hedge (optional symbol): gaps? distinct enough to navigate by?"]}
+  - {source: council, layer: "*", when: {cls: steps, shape: line}, symbol: "532"}
+  - {source: council, layer: "*", when: {cls: bridge, shape: line}, symbol: "512", flags: ["bridge: draw across the water or gully"]}
+  - {source: council, layer: "*", when: {cls: [bridge, boardwalk], shape: area}, symbol: "501", flags: ["bridge/boardwalk deck: add edges (512) where it spans water or a drop"]}
+  - {source: council, layer: "*", when: {cls: boardwalk, shape: line}, symbol: "818", flags: ["boardwalk: rideability and bike access not in the data; ride it"]}
+  - {source: council, layer: "*", when: {cls: gate, shape: point}, symbol: null}
+  - {source: council, layer: "*", when: {cls: gate, shape: line}, symbol: null}
+  - {source: council, layer: "*", when: {cls: bollard}, symbol: null}
+  - {source: council, layer: "*", symbol: null}
+
+  # ------------------------------------------- lidar terrain (pullauta)
+  - {source: terrain, layer: contour, when: {kind: index}, symbol: "102", min_length_m: 10}
+  - {source: terrain, layer: contour, when: {kind: contour}, symbol: "101", min_length_m: 10}
+  # ISMTBOM has no form lines.
+  - {source: terrain, layer: contour, when: {kind: formline}, symbol: null}
+  - {source: terrain, layer: contour, when: {kind: [intermediate, index_intermediate]}, symbol: null}
+  - {source: terrain, layer: contour, symbol: null}
+  # Cliffs: only impassable ones have a symbol. On the Kuriheka and Waikaia club
+  # maps large_steep (a drop over about 7 m) is impassable (15 of 17), and large
+  # mostly passable (19 of 30), so large and small are left out. 3 m is noise
+  # control; compliance turns cliffs shorter than 0.6 mm (9 m) into the point 201.1.
+  - source: terrain
+    layer: cliff
+    when: {kind: large_steep}
+    symbol: "201"
+    flags: ["lidar cliff: impassable cliff (201) or wall (515)?"]
+    min_length_m: 3
+  - {source: terrain, layer: cliff, symbol: null}
+  # Small knolls are an optional symbol; ISMTBOM has no depressions or pits.
+  - {source: terrain, layer: knoll, when: {ugly: ["True", "true", "1"]}, symbol: null}
+  - {source: terrain, layer: knoll, when: {kind: knoll}, symbol: null}
+  - {source: terrain, layer: knoll, when: {kind: depression}, symbol: null}
+  - {source: terrain, layer: "*", symbol: null, report: true}
+
+  # ---------------------------------------------------- OSM: points
+  # Street furniture: omitted.
+  - {source: osm, layer: points, when: {amenity: [bench, waste_basket, bicycle_parking, vending_machine, post_box, telephone, recycling, parking_entrance, atm, charging_station]}, symbol: null}
+  - {source: osm, layer: points, when: {highway: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {barrier: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {entrance: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {man_made: [street_cabinet, utility_pole, manhole, surveillance, flagpole]}, symbol: null}
+  - {source: osm, layer: points, when: {power: "*"}, symbol: null}
+  # Single trees: prominence can't be told from the data; add them in the field.
+  - {source: osm, layer: points, when: {natural: tree}, symbol: null}
+  - {source: osm, layer: points, when: {natural: spring}, symbol: null}
+  - {source: osm, layer: points, when: {natural: cave_entrance}, symbol: null}
+  - {source: osm, layer: points, when: {natural: stone}, symbol: null}
+  - {source: osm, layer: points, when: {amenity: fountain}, symbol: null}
+  - {source: osm, layer: points, when: {man_made: [water_well, water_tank, storage_tank]}, symbol: null}
+  - {source: osm, layer: points, when: {amenity: drinking_water}, symbol: null}
+  - {source: osm, layer: points, when: {amenity: hunting_stand}, symbol: "525"}
+  - {source: osm, layer: points, when: {man_made: tower, "tower:type": lighting}, symbol: null}
+  - {source: osm, layer: points, when: {man_made: [tower, mast, chimney, water_tower]}, symbol: "524"}
+  # Cairns, stones, artwork and single bushes: no symbol, or an optional one.
+  - {source: osm, layer: points, when: {historic: [memorial, monument, boundary_stone]}, symbol: null}
+  - {source: osm, layer: points, when: {tourism: artwork}, symbol: null}
+  - {source: osm, layer: points, when: {leisure: picnic_table}, symbol: null}
+  - {source: osm, layer: points, when: {natural: [shrub, bush]}, symbol: null}
+  # Playground equipment is mapped in the field from the playground area.
+  - {source: osm, layer: points, when: {playground: "*"}, symbol: null}
+  # Businesses, services, stops and place names: not terrain features.
+  - {source: osm, layer: points, when: {amenity: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {shop: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {office: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {craft: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {healthcare: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {tourism: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {public_transport: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {railway: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {place: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {indoor: "*"}, symbol: null}
+  # Anything else is counted under "Unmapped source features" in the report.
+  - {source: osm, layer: points, symbol: null, report: true}
+
+  # ----------------------------------------------------- OSM: lines
+  # Ways that are not at ground level outdoors: indoor corridors, paths on
+  # other floors, and road tunnels.
+  - {source: osm, layer: lines, when: {highway: "*", indoor: ["yes", corridor, room, area, level]}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: corridor}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*", level: "<0"}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*", level: ">0"}, symbol: null}
+  # Underpasses are crossing points worth showing (512 bridge /
+  # tunnel); road tunnels are not drawn.
+  - source: osm
+    layer: lines
+    when: {highway: [footway, path, cycleway, pedestrian, steps, bridleway], tunnel: ["yes", culvert]}
+    symbol: "512"
+    flags: ["underpass: rideable, or dismount? open on race day?"]
+  - {source: osm, layer: lines, when: {highway: "*", tunnel: ["yes", culvert, flooded]}, symbol: null}
+  # Sidewalks and crossings run beside or across a road already drawn as a
+  # road line (502); they are not separate paths.
+  - {source: osm, layer: lines, when: {highway: "*", footway: [sidewalk, crossing, traffic_island]}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*", cycleway: [sidewalk, crossing]}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*", path: [sidewalk, crossing]}, symbol: null}
+  # Extra field-check flags; the next matching rule picks the symbol.
+  - {source: osm, layer: lines, when: {highway: "*", tunnel: building_passage}, continue: true, flags: ["passage through building: canopy (522) or passage?"]}
+  - {source: osm, layer: lines, when: {highway: "*", covered: "yes"}, continue: true, flags: ["covered way: canopy (522) above?"]}
+  - {source: osm, layer: lines, when: {highway: "*", bridge: "*"}, continue: true, flags: ["bridge: draw the bridge (512)?"]}
+  # Driveways lead nowhere a rider may go: left out, not drawn as forbidden routes.
+  - {source: osm, layer: lines, when: {highway: service, service: driveway}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*", ford: "*"}, continue: true, flags: ["ford: break the track at the water if there is no bridge"]}
+  - source: osm
+    layer: lines
+    when: {highway: steps}
+    symbol: "532"
+    flags: ["stairs: rideable, or a danger (717/719)?"]
+  - {source: osm, layer: lines, when: {"mapgen:ride-data": estimated}, continue: true, flags: ["rideability estimated from data: ride it"]}
+  - {source: osm, layer: lines, when: {"mapgen:ride-data": default}, continue: true, flags: ["rideability not in the data, default used: ride it"]}
+  - {source: osm, layer: lines, when: {"mapgen:width-data": default}, continue: true, flags: ["width not in the data: 1.8 m or wider (track) or narrower (path)?"]}
+  - {source: osm, layer: lines, when: {"mapgen:bike": "no"}, continue: true, flags: ["bikes forbidden in the data: 716/718 added; confirm"]}
+  - {source: osm, layer: lines, when: {"mapgen:bike": dismount}, continue: true, flags: ["bikes must be walked here: riding forbidden? mark with 718 or in the bulletin"]}
+  - {source: osm, layer: lines, when: {"mapgen:bike": unknown}, continue: true, flags: ["bike access not recorded: is riding allowed?"]}
+  - {source: osm, layer: lines, when: {"mapgen:oneway": "*"}, continue: true, flags: ["one-way riding in the data: chevrons (841) added; confirm"]}
+  - {source: osm, layer: lines, when: {"mapgen:ride": road, surface: null}, continue: true, flags: ["road surface not recorded: paved (502) or gravel (815)?"]}
+  - {source: osm, layer: lines, when: {"mapgen:ride": road}, symbol: "502", keep_tags: *ride}
+  - {source: osm, layer: lines, when: {"mapgen:ride": track-fast}, symbol: "815", keep_tags: *ride}
+  - {source: osm, layer: lines, when: {"mapgen:ride": track-medium}, symbol: "817", keep_tags: *ride}
+  - {source: osm, layer: lines, when: {"mapgen:ride": track-slow}, symbol: "819", keep_tags: *ride}
+  - {source: osm, layer: lines, when: {"mapgen:ride": track-very-slow}, symbol: "821", keep_tags: *ride}
+  - {source: osm, layer: lines, when: {"mapgen:ride": path-fast}, symbol: "816", keep_tags: *ride}
+  - {source: osm, layer: lines, when: {"mapgen:ride": path-medium}, symbol: "818", keep_tags: *ride}
+  - {source: osm, layer: lines, when: {"mapgen:ride": path-slow}, symbol: "820", keep_tags: *ride}
+  - {source: osm, layer: lines, when: {"mapgen:ride": path-very-slow}, symbol: "822", keep_tags: *ride}
+  - {source: osm, layer: lines, when: {highway: [construction, proposed, platform, elevator, bus_stop, raceway]}, symbol: null}
+  - {source: osm, layer: lines, when: {highway: "*"}, symbol: null, report: true}
+
+  - {source: osm, layer: lines, when: {railway: [rail, light_rail, narrow_gauge], tunnel: "!yes"}, symbol: "509"}
+  - {source: osm, layer: lines, when: {railway: tram}, symbol: "509", flags: ["tramway: map as railway (509)?"]}
+  - {source: osm, layer: lines, when: {railway: "*"}, symbol: null}
+
+  - {source: osm, layer: lines, when: {power: line}, symbol: "511"}
+  - {source: osm, layer: lines, when: {power: minor_line}, symbol: "510"}
+  - {source: osm, layer: lines, when: {power: "*"}, symbol: null}
+
+  # Fences are mostly crossable, and a rider cannot leave the track anyway: only
+  # known impassable barriers are drawn.
+  - {source: osm, layer: lines, when: {barrier: [fence, handrail, guard_rail, retaining_wall]}, symbol: null}
+  - source: osm
+    layer: lines
+    when: {barrier: [wall, city_wall]}
+    symbol: "515"
+    flags: ["wall: impassable (515)? passable ones are left out"]
+  - {source: osm, layer: lines, when: {barrier: hedge}, symbol: "410", flags: ["hedge (optional symbol): gaps? distinct enough to navigate by?"]}
+  - {source: osm, layer: lines, when: {barrier: [kerb, bollard, gate, lift_gate, chain, cable_barrier]}, symbol: null}
+  - {source: osm, layer: lines, when: {barrier: "*"}, symbol: null, report: true}
+
+  - {source: osm, layer: lines, when: {natural: cliff}, symbol: "201", flags: ["cliff: height and passability"]}
+  - {source: osm, layer: lines, when: {man_made: embankment}, symbol: "104", flags: ["earth bank: height and passability?"]}
+  - {source: osm, layer: lines, when: {natural: earth_bank}, symbol: "104", flags: ["earth bank: height and passability?"]}
+  - {source: osm, layer: lines, when: {natural: tree_row}, symbol: "410", flags: ["tree row (optional symbol): a shelterbelt distinct enough to navigate by?"]}
+  # The sea: features/water.py turns coastlines (sea on the right) into a 301
+  # area over the map extent; the lines themselves are never drawn.
+  - {source: osm, layer: lines, when: {natural: coastline}, symbol: "301", keep_tags: [natural]}
+  # Above-ground pipelines (CRT: overhead 528, overground 529); buried ones are not drawn.
+  - {source: osm, layer: lines, when: {man_made: pipeline, location: overhead}, symbol: null}
+  - {source: osm, layer: lines, when: {man_made: pipeline, location: [overground, above_ground]}, symbol: "529", flags: ["pipeline: impassable (529)? crossable ones are left out"]}
+  - {source: osm, layer: lines, when: {man_made: pipeline}, symbol: null}
+  - {source: osm, layer: lines, when: {man_made: pier}, symbol: "818", flags: ["pier: rideability and bike access not in the data; ride it"]}
+  - {source: osm, layer: lines, when: {man_made: [breakwater, groyne]}, symbol: "515", flags: ["breakwater: impassable wall (515), cliff (201) or paved?"]}
+  # Culverted and underground watercourses are not visible.
+  - {source: osm, layer: lines, when: {waterway: "*", tunnel: "*"}, symbol: null}
+  - {source: osm, layer: lines, when: {waterway: "*", location: underground}, symbol: null}
+  - {source: osm, layer: lines, when: {waterway: weir}, symbol: "515", flags: ["weir: impassable wall (515), or leave out?"]}
+  - {source: osm, layer: lines, when: {waterway: dam}, symbol: "515", flags: ["dam: impassable wall (515) or passable?"]}
+  - {source: osm, layer: lines, when: {waterway: stream}, symbol: "305"}
+  - {source: osm, layer: lines, when: {waterway: [ditch, drain]}, symbol: "306"}
+  # Rivers are drawn from their water polygons.
+  - {source: osm, layer: lines, when: {waterway: [river, canal, riverbank]}, symbol: null}
+  - {source: osm, layer: lines, when: {waterway: "*"}, symbol: null, report: true}
+  # Admin boundaries, platform edges and other non-terrain lines.
+  - {source: osm, layer: lines, when: {boundary: "*"}, symbol: null}
+  - {source: osm, layer: lines, when: {route: "*"}, symbol: null}
+  - {source: osm, layer: lines, when: {indoor: "*"}, symbol: null}
+  - {source: osm, layer: lines, symbol: null, report: true}
+
+  # -------------------------------------------------- OSM: polygons
+  # Buildings come from LINZ; OSM buildings are a fallback, merged later.
+  - {source: osm, layer: polygons, when: {building: [roof, carport]}, symbol: "522", flags: ["canopy: passable underneath?"]}
+  - {source: osm, layer: polygons, when: {amenity: shelter}, symbol: "522", flags: ["canopy: passable underneath?"]}
+  - {source: osm, layer: polygons, when: {building: construction}, symbol: "709", flags: ["construction: still closed?"]}
+  - {source: osm, layer: polygons, when: {building: "*"}, symbol: "521", min_area_m2: 2}
+  - {source: osm, layer: polygons, when: {"building:part": "*"}, symbol: null}
+
+  # Water. Like council water, every water area gets a crossability flag.
+  # Outdoor swimming pools are uncrossable water (301); indoor ones are in buildings.
+  - {source: osm, layer: polygons, when: {leisure: swimming_pool, indoor: ["yes", "true"]}, symbol: null}
+  - {source: osm, layer: polygons, when: {leisure: swimming_pool, covered: "yes"}, symbol: null}
+  - {source: osm, layer: polygons, when: {leisure: swimming_pool, location: [indoor, roof, underground]}, symbol: null}
+  - {source: osm, layer: polygons, when: {leisure: swimming_pool}, symbol: "301", flags: ["swimming pool: fenced (518 around)?"]}
+  - {source: osm, layer: polygons, when: {natural: water}, symbol: "301", flags: ["water: uncrossable (301)?"]}
+  - {source: osm, layer: polygons, when: {natural: bay}, symbol: "301", flags: ["water: sea/bay outline; check the shoreline"]}
+  - {source: osm, layer: polygons, when: {waterway: [riverbank, river, canal]}, symbol: "301", flags: ["water: uncrossable (301)?"]}
+  - {source: osm, layer: polygons, when: {water: "*"}, symbol: "301", flags: ["water: uncrossable (301)?"]}
+  - {source: osm, layer: polygons, when: {natural: wetland}, symbol: "308", flags: ["marsh: crossable (308) or uncrossable (307)?"]}
+  # Bridge decks and piers: paved, drawn over the water or road below.
+  - {source: osm, layer: polygons, when: {man_made: bridge}, symbol: "501", flags: ["bridge: draw the bridge (512)?"]}
+  - {source: osm, layer: polygons, when: {man_made: pier}, symbol: "501", flags: ["pier: paved deck?"]}
+
+  - {source: osm, layer: polygons, when: {landuse: construction}, symbol: "709", flags: ["construction: still closed?"]}
+
+  # Indoor areas (corridors, rooms, levels) are inside buildings.
+  - {source: osm, layer: polygons, when: {indoor: ["yes", corridor, room, area, level]}, symbol: null}
+  - {source: osm, layer: polygons, when: {"area:highway": "*"}, symbol: "501"}
+  - {source: osm, layer: polygons, when: {highway: [pedestrian, footway, service, platform]}, symbol: "501"}
+  - {source: osm, layer: polygons, when: {amenity: parking, surface: [unpaved, gravel, fine_gravel, compacted, dirt, ground, grass]}, symbol: "401"}
+  - {source: osm, layer: polygons, when: {amenity: parking, parking: [underground, multi-storey]}, symbol: null}
+  - {source: osm, layer: polygons, when: {amenity: parking}, symbol: "501"}
+
+  - {source: osm, layer: polygons, when: {leisure: pitch, surface: [asphalt, concrete, tartan, acrylic, paved, artificial_turf]}, symbol: "501"}
+  - {source: osm, layer: polygons, when: {leisure: pitch}, symbol: "401"}
+  # Parks, commons and recreation grounds are site boundaries, not ground
+  # cover: lidar vegetation, grass and paths inside them must show.
+  - {source: osm, layer: polygons, when: {leisure: [park, common, recreation_ground]}, symbol: null}
+  - {source: osm, layer: polygons, when: {landuse: recreation_ground}, symbol: null}
+  - {source: osm, layer: polygons, when: {landuse: [grass, village_green]}, symbol: "401"}
+  - {source: osm, layer: polygons, when: {landuse: meadow}, symbol: "403", flags: ["meadow: rough (403) or mown (401)?"]}
+  - {source: osm, layer: polygons, when: {golf: [green, tee, fairway]}, symbol: "401"}
+  - {source: osm, layer: polygons, when: {golf: bunker}, symbol: "213"}
+  - {source: osm, layer: polygons, when: {landuse: farmland}, symbol: "401", flags: ["cultivated land (no ISMTBOM symbol): out of bounds (520)?"]}
+  - {source: osm, layer: polygons, when: {landuse: orchard}, symbol: "413"}
+  - {source: osm, layer: polygons, when: {landuse: vineyard}, symbol: "414"}
+  # Gardens, flower beds and planters: area that shall not be entered (user decision 2026-12-08).
+  - {source: osm, layer: polygons, when: {leisure: garden}, symbol: "520"}
+  - {source: osm, layer: polygons, when: {landuse: flowerbed}, symbol: "520"}
+  - {source: osm, layer: polygons, when: {man_made: planter}, symbol: "520"}
+  - {source: osm, layer: polygons, when: {natural: [shrubbery, shrub]}, symbol: "520", flags: ["shrubbery: garden bed (520) or vegetation (406)?"]}
+  # Same symbol and flag as council playgrounds, so overlapping sources agree.
+  - {source: osm, layer: polygons, when: {leisure: playground}, symbol: "501", flags: ["playground: out of bounds (520)?"]}
+
+  - {source: osm, layer: polygons, when: {natural: [wood]}, symbol: "405"}
+  - {source: osm, layer: polygons, when: {landuse: forest}, symbol: "405"}
+  - {source: osm, layer: polygons, when: {natural: scrub}, symbol: "406", flags: ["vegetation: reduced rideability?"]}
+  - {source: osm, layer: polygons, when: {natural: [heath, grassland]}, symbol: "403"}
+  - {source: osm, layer: polygons, when: {natural: bare_rock}, symbol: "403", flags: ["bare rock (214, optional symbol) if riders use it"]}
+  - {source: osm, layer: polygons, when: {natural: shingle}, symbol: "403", flags: ["shingle: stony ground (210, optional symbol) if riders use it"]}
+  - {source: osm, layer: polygons, when: {natural: [sand, beach]}, symbol: "213"}
+  - {source: osm, layer: polygons, when: {barrier: hedge}, symbol: "406"}
+
+  # Land-use and site boundaries cover whole blocks: not map features.
+  - {source: osm, layer: polygons, when: {landuse: "*"}, symbol: null}
+  - {source: osm, layer: polygons, when: {amenity: "*"}, symbol: null}
+  - {source: osm, layer: polygons, when: {leisure: "*"}, symbol: null, report: true}
+  - {source: osm, layer: polygons, when: {indoor: "*"}, symbol: null}
+  - {source: osm, layer: polygons, when: {place: "*"}, symbol: null}
+  - {source: osm, layer: polygons, when: {boundary: "*"}, symbol: null}
+  - {source: osm, layer: polygons, symbol: null, report: true}

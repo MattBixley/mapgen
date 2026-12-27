@@ -53,7 +53,10 @@ def test_sprint_3000_uses_the_4000_set() -> None:
     [
         ({"scale": 10000}, "1:10000 is a forest scale, use map: forest"),
         ({"map": "forest", "scale": 4000}, "1:4000 is a sprint scale, use map: sprint"),
-        ({"scale": 5000}, r"sprint map \(ISSprOM 2019-2\) is 1:4000 or 1:3000, not 1:5000$"),
+        ({"scale": 6000}, r"sprint map \(ISSprOM 2019-2\) is 1:4000 or 1:3000, not 1:6000$"),
+        ({"scale": 5000}, "1:5000 is a mtbo scale, use map: mtbo"),
+        ({"map": "mtbo", "scale": 12500}, "is 1:15000 or 1:10000 or 1:7500 or 1:5000"),
+        ({"map": "mtbo", "scale": 5000, "contour_interval_m": 2}, "mtbo map uses 5 m or 2.5 m"),
         ({"map": "trail"}, "map must be one of sprint, forest"),
         ({"contour_interval_m": 5}, "sprint map uses 2.5 m or 2 m contours, not 5 m"),
         ({"map": "forest", "contour_interval_m": 2}, "uses 5 m or 2.5 m contours"),

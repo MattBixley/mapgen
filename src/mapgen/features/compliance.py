@@ -28,7 +28,9 @@ from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
+from mapgen.area import STANDARDS
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import MTBO_TRACKS
 
 Action = Literal["convert", "drop", "flag"]
 
@@ -128,7 +130,7 @@ CONNECTORS = frozenset(
 # stream at every junction and tag change, so its length is the whole network's.
 # Numbers are symbol groups: "505" also stands for 505.1.
 NETWORKS: tuple[frozenset[str], ...] = (
-    frozenset({"501", "502", "503", "504", "505", "506", "507", "508", "512", "532"}),
+    frozenset({"501", "502", "503", "504", "505", "506", "507", "508", "512", "532"}) | MTBO_TRACKS,
     frozenset({"301", "302", "304", "305", "306", "307", "308", "309"}),
     frozenset({"509"}),
     frozenset({"510", "511"}),
@@ -230,6 +232,58 @@ ISOM_CONNECTORS = frozenset(
 )
 
 
+# --- ISMTBOM 2022 (mountain bike maps) ------------------------------------------------------
+# Paper millimetres at 1:15000 from ISMTBOM 2022, symbol texts of the January 2022
+# original and of Revision 4 (January 2025). Larger scales enlarge symbols to 150 %.
+# Areas without their own minimum use section 3's defaults: full colour 1 mm² and
+# 1 mm wide, dot screens 2 mm² and 1.4 mm wide.
+ISMTBOM_AREA_RULES: dict[str, AreaRule] = {
+    "521": AreaRule(0.25, "convert", "521.1", note="building; drawn min 0.5 x 0.5, text 1 mm²"),
+    "522": AreaRule(2.0, "drop", None, 1.0, "canopy; spec: 2 mm², width 1 mm"),
+    "520": AreaRule(2.0, "drop", None, 1.0, "no-entry; spec: 2 mm², width 1 mm"),
+    "709": AreaRule(4.0, "flag", None, 2.0, "out-of-bounds; spec: 4 mm², width 2 mm; kept"),
+    "213": AreaRule(16.0, "drop", None, 1.4, "sandy ground; spec: 16 mm², width 1.4 mm"),
+    "301": AreaRule(2.0, "flag", None, 0.3, "water; spec: 2 mm², width 0.3 mm; kept"),
+    "307": AreaRule(2.0, "flag", None, 0.3, "uncrossable marsh; spec: 2 mm²; kept"),
+    "308": AreaRule(0.2, "convert", "308.1", note="marsh; spec: 0.5 x 0.4 mm -> 308.1"),
+    "401": AreaRule(2.0, "drop", note="open land; spec: 2 mm², width 0.6 mm"),
+    "402": AreaRule(4.0, "drop", None, 1.5, "open land, scattered trees; spec: 4 mm²"),
+    "403": AreaRule(2.0, "drop", note="rough open land; spec: 2 mm², width 0.6 mm"),
+    "404": AreaRule(6.0, "drop", None, 0.6, "rough open, scattered trees; spec: 6 mm²"),
+    "405": AreaRule(2.0, "drop", note="forest; spec: 2 mm², width 0.8 mm"),
+    "406": AreaRule(2.0, "drop", note="reduced rideability; spec: 2 mm², width 0.8 mm"),
+    "413": AreaRule(4.0, "drop", note="orchard; spec: 4 mm²"),
+    "414": AreaRule(4.0, "drop", note="vineyard; spec: 4 mm²"),
+    "501": AreaRule(2.0, "drop", None, 0.9, "paved area; spec: 2 mm², width 0.9 mm"),
+}
+ISMTBOM_LENGTH_RULES: dict[str, LengthRule] = {
+    "104": LengthRule(0.9, "convert", "104.1", True, note="earth bank; spec: 0.9 mm"),
+    "105": LengthRule(1.6, "drop", note="earth wall; spec: 1.6 mm"),
+    "107": LengthRule(1.15, "drop", note="erosion gully; spec: 1.15 mm"),
+    "108": LengthRule(1.6, "drop", isolated=True, note="small gully; spec: isolated 1.6 mm"),
+    "201": LengthRule(0.6, "convert", "201.1", True, note="impassable cliff; spec: 0.6 mm"),
+    "304": LengthRule(1.0, "drop", isolated=True, note="watercourse; spec: isolated 1 mm"),
+    "305": LengthRule(1.0, "drop", isolated=True, note="small watercourse; spec: isolated 1"),
+    "306": LengthRule(2.75, "drop", isolated=True, note="minor channel; spec: 2 dashes"),
+    "410": LengthRule(1.0, "drop", isolated=True, note="hedge; spec: isolated 1 mm"),
+    "509": LengthRule(4.0, "drop", isolated=True, note="railway; spec: isolated 4 mm"),
+    "510": LengthRule(5.0, "drop", isolated=True, note="power line; spec: isolated 5 mm"),
+    "512": LengthRule(0.4, "convert", "512.1", True, note="bridge; spec: baseline 0.4 mm"),
+    "515": LengthRule(2.0, "flag", isolated=True, note="impassable wall; spec: 2 mm; kept"),
+    "518": LengthRule(2.0, "flag", isolated=True, note="impassable fence; spec: 2 mm; kept"),
+    "529": LengthRule(2.0, "flag", note="impassable line feature; spec: 2 mm; kept"),
+    "817": LengthRule(6.5, "drop", isolated=True, note="track, medium; spec: 2 dashes"),
+    "818": LengthRule(6.5, "drop", isolated=True, note="path, medium; spec: 2 dashes"),
+    "819": LengthRule(3.4, "drop", isolated=True, note="track, slow; spec: 2 dashes"),
+    "820": LengthRule(3.4, "drop", isolated=True, note="path, slow; spec: 2 dashes"),
+    "821": LengthRule(1.9, "drop", isolated=True, note="track, very slow; spec: 2 dashes"),
+    "822": LengthRule(1.5, "drop", isolated=True, note="path, very slow; spec: 2 dashes"),
+}
+ISMTBOM_CONNECTORS = frozenset(
+    {"104", "105", "201", "301", "307", "410", "515", "518", "521", "522", "529", "709"}
+)
+
+
 @dataclass(frozen=True)
 class ComplianceTables:
     """Minimum-size tables of one mapping standard."""
@@ -242,6 +296,8 @@ class ComplianceTables:
 
     def m_per_mm(self, scale: int) -> float:
         """Ground metres per spec millimetre at this map scale."""
+        if self.standard == "ISMTBOM":
+            return STANDARDS["mtbo"].m_per_mm(scale)
         return ISOM_M_PER_MM if self.standard == "ISOM" else scale / 1000
 
 
@@ -251,6 +307,9 @@ TABLES: dict[str, ComplianceTables] = {
     "sprint": ComplianceTables("ISSprOM", AREA_RULES, LENGTH_RULES, CONNECTORS),
     "forest": ComplianceTables(
         "ISOM", ISOM_AREA_RULES, ISOM_LENGTH_RULES, ISOM_CONNECTORS, ISOM_RINGS
+    ),
+    "mtbo": ComplianceTables(
+        "ISMTBOM", ISMTBOM_AREA_RULES, ISMTBOM_LENGTH_RULES, ISMTBOM_CONNECTORS
     ),
 }
 
@@ -470,7 +529,8 @@ def check_compliance(
     """Apply minimum areas, widths and lengths; return features and counts.
 
     ``map_type`` (Area.map) picks the tables: ISSprOM 2019-2 for sprint maps,
-    ISOM 2017-2 for forest maps. Features touching the frame edge are exempt:
+    ISOM 2017-2 for forest maps, ISMTBOM 2022 for MTBO maps. Features touching
+    the frame edge are exempt:
     they continue off the map.
     """
     tables = TABLES[map_type]

@@ -296,7 +296,8 @@ def symbol_set_for(area: Area, symbols_dir: Path | None = None) -> Path:
     """The OOM symbol set for the area's map type and scale.
 
     Sprint maps use ISSprOM 2019 (1:4000 set, also for 1:3000); forest maps use
-    ISOM 2017-2 at 1:15000, or its 150 % enlarged 1:10000 set.
+    ISOM 2017-2 at 1:15000, or its 150 % enlarged 1:10000 set. MTBO maps use the
+    same ISOM files, adapted by mtbo_symbols.adapt_to_ismtbom.
     """
     std = area.standard
     return find_symbol_set(symbols_dir, std.symbol_scale(area.scale), std.symbol_prefix)
