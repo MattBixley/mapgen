@@ -6,6 +6,8 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 ### Added
 
 - `mapgen setup` downloads LAStools (`las2las` and `lasinfo`) as well as karttapullautin, on Windows and Linux. Your own copy, on PATH or set with `MAPGEN_LAS2LAS` and `MAPGEN_LASINFO`, is used if you have one. If you installed an earlier version, run `mapgen setup` once.
@@ -120,7 +122,8 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/MattBixley/mapgen/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MattBixley/mapgen/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MattBixley/mapgen/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MattBixley/mapgen/compare/v0.2.2...v0.3.0
