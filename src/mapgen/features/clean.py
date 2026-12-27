@@ -178,6 +178,26 @@ def drop_duplicate_lines(
     return out
 
 
+POINT_SYMBOLS = frozenset({"111", "203.1", "311", "312", "313", "524", "525", "526"})
+TOPO50_POINT_M = 25.0
+
+
+def drop_duplicate_points(features: list[MapFeature]) -> list[MapFeature]:
+    """Drop Topo50 (lds) points with the same symbol from a better source within 25 m."""
+    refs: dict[str, list[BaseGeometry]] = {}
+    for f in features:
+        if f.symbol in POINT_SYMBOLS and f.tags.get("source") != "lds":
+            refs.setdefault(f.symbol, []).append(f.geometry)
+    trees = {symbol: STRtree(geoms) for symbol, geoms in refs.items()}
+    return [
+        f
+        for f in features
+        if f.tags.get("source") != "lds"
+        or f.symbol not in trees
+        or not len(trees[f.symbol].query(f.geometry, "dwithin", TOPO50_POINT_M))
+    ]
+
+
 def _merged_tags(inputs: list[MapFeature]) -> dict[str, str]:
     """Tags of a merged feature: each key's distinct input values, joined by ";".
 
@@ -414,7 +434,8 @@ def narrow_passages(
 
     min_width_m defaults to MIN_PASSAGE_MM on paper at `scale` (1.6 m at
     1:4000). Features that touch somewhere are still checked elsewhere along
-    their length, and each pinch between a pair is reported.
+    their length, and each pinch between a pair is reported. A standard may ask
+    for less beside some symbols (codes.passage_mm: ISOM cliffs and boulders).
     """
     width = ground_m(MIN_PASSAGE_MM, scale) if min_width_m is None else min_width_m
     hard = [f for f in features if f.symbol in codes.uncrossable]
@@ -428,8 +449,11 @@ def narrow_passages(
             j = int(j)
             if j <= i:
                 continue
-            for loc, d in _pinches(g, geoms[j], width):
-                found.append(NarrowPassage(loc, round(d, 2), (hard[i].symbol, hard[j].symbol)))
+            pair = (hard[i].symbol, hard[j].symbol)
+            special = [codes.passage_mm[s] for s in pair if s in codes.passage_mm]
+            gap = min(width, ground_m(min(special), scale)) if special else width
+            for loc, d in _pinches(g, geoms[j], gap):
+                found.append(NarrowPassage(loc, round(d, 2), pair))
     return found
 
 
@@ -471,6 +495,7 @@ def clean(
     if building_merge_m is None:
         building_merge_m = ground_m(MIN_SAME_COLOUR_GAP_MM, scale)
     out = drop_duplicate_lines(prefer_lds_buildings(repair_areas(features)))
+    out = drop_duplicate_points(out)
     out = merge_touching(out, BUILDING, building_merge_m)
     out = repair_areas(clip_to_extent(out, extent))
     out = remove_terrain_on_structures(out)

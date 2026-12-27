@@ -46,6 +46,26 @@ rules:
   - {source: lds, layer: tailings, symbol: null}
   - {source: lds, layer: shafts, symbol: null}
   - {source: lds, layer: mines, symbol: null}
+  - {source: lds, layer: caves, symbol: null}
+  - {source: lds, layer: sinkholes, symbol: null}
+  - {source: lds, layer: embankments, symbol: null}
+  - {source: lds, layer: scree, symbol: null}
+  - {source: lds, layer: shingle, symbol: null}
+  - {source: lds, layer: reservoirs, symbol: null}
+  - {source: lds, layer: lagoons, symbol: null}
+  - {source: lds, layer: canals, symbol: null}
+  - {source: lds, layer: canal_areas, symbol: null}
+  - {source: lds, layer: cableways, symbol: null}
+  - {source: lds, layer: ski_lifts, symbol: null}
+  - {source: lds, layer: ski_tows, symbol: null}
+  - {source: lds, layer: trigs, symbol: null}
+  - {source: lds, layer: monuments, symbol: null}
+  - {source: lds, layer: tanks, symbol: null}
+  - {source: lds, layer: windmills, symbol: null}
+  - {source: lds, layer: masts, symbol: null}
+  - {source: lds, layer: towers, symbol: null}
+  - {source: lds, layer: quarries, symbol: null}
+  - {source: lds, layer: rifle_ranges, symbol: null}
 
   # ------------------------------------- council open data (config/council/*.yaml)
   # Each council config maps its own values to common classes (column cls);

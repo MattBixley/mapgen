@@ -585,6 +585,11 @@ def _credits_text(src: Sources) -> str:
     return "Draft by mapgen — field check required. " + "; ".join(src.credits)
 
 
+def _map_facts(area: Area) -> str:
+    """Scale, contour interval and specification: ISOM 2.13 wants them on the map."""
+    return f"{area.standard.standard}, 1:{area.scale}, contours {area.contour_interval_m:g} m. "
+
+
 def _copy_template(path: Path | None, out_dir: Path) -> Path | None:
     if path is None or not path.exists():
         return None
@@ -613,6 +618,11 @@ PRINTING = [
     "- Australian practice prints sprint yellow at 75 % of the spec value.",
 ]
 
+
+FLAT_CONTOURS_NOTE = (
+    "Contours at 2.5 m: ISOM 2.10 allows them only where the whole map is flat (slope under "
+    "5 %, or 5 m contours more than 7 mm apart). Use contour_interval_m: 5 elsewhere."
+)
 
 # ISOM 2017-2 hedge: stages emit the ISSprOM line code 410.1, which in ISOM is
 # an area symbol with another meaning, so it can't be aliased by code alone.
@@ -668,6 +678,8 @@ def write_report(
     if compliance is not None:
         lines += ["", f"## Compliance ({area.standard.standard} minimum sizes)", ""]
         lines += compliance.markdown()
+        if area.map == "forest" and area.contour_interval_m < 5:
+            lines += ["", f"- {FLAT_CONTOURS_NOTE}"]
     lines += ["", "## Unmapped source features (no rule)", ""]
     lines += [f"- {k}: {n}" for k, n in rules.unmapped.most_common(50)]
     lines += ["", "## Dropped on purpose", ""]
@@ -732,7 +744,9 @@ def build(
         log.info("pullauta vegetation: %d green areas -> %s", len(greens), shp_dir)
         # Lidar undergrowth density replaces the landcover shrub patches.
         landcover = [f for f in landcover if f.symbol != "408"]
-    features = merge_landcover(features, landcover, scale=size_scale, extent=src.extent)
+    features = merge_landcover(
+        features, landcover, scale=size_scale, extent=src.extent, overlays=codes.overlays
+    )
     features = _greens_and_belts(features, greens, src.grid, codes=codes, scale=size_scale)
     features = cliffs_to_retaining_walls(
         features, codes=codes, **_scale_kw(cliffs_to_retaining_walls, size_scale)
@@ -785,7 +799,9 @@ def build(
         ]
         if p is not None
     ]
-    surround = build_surround(area, georef, symbol_set, credits=_credits_text(src))
+    surround = build_surround(
+        area, georef, symbol_set, credits=_map_facts(area) + _credits_text(src)
+    )
     omap = out / f"{area.name}.omap"
     report = write_omap(
         omap,

@@ -43,6 +43,9 @@ ISOM_ALIASES: dict[str, str] = {
     "532.6": "532",  # stairway
     "714": "709",  # temporary construction / closed area -> out-of-bounds area
 }
+# Renumbered in ISOM 2017-2 in 2022 (513) and 2024 (105): the rules use OOM
+# 0.9.6's numbers, and a symbol set with the new ones resolves them here.
+ISOM_RENUMBERED: dict[str, str] = {"105": "105.1", "513": "513.1"}
 
 
 def q(tag: str) -> str:
@@ -194,7 +197,8 @@ def load_symbol_set(path: Path, add_extras: bool = True) -> SymbolSet:
         grid=copy.deepcopy(grid) if grid is not None else None,
     )
     if sset.set_id.startswith("ISOM"):
-        sset.aliases = {k: v for k, v in ISOM_ALIASES.items() if k not in sset.by_code}
+        aliases = ISOM_ALIASES | ISOM_RENUMBERED
+        sset.aliases = {k: v for k, v in aliases.items() if k not in sset.by_code}
     if add_extras:
         _add_mapgen_symbols(sset)
     return sset

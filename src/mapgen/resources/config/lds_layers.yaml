@@ -50,3 +50,27 @@ layers:
   - {id: 50264, name: tailings}
   - {id: 50340, name: shafts}
   - {id: 50300, name: mines}
+  # Landforms and stony ground
+  - {id: 50253, name: caves}
+  - {id: 50345, name: sinkholes}
+  - {id: 50266, name: embankments}
+  - {id: 50338, name: scree}
+  - {id: 50342, name: shingle}
+  # More water
+  - {id: 50324, name: reservoirs}
+  - {id: 50292, name: lagoons}
+  - {id: 50250, name: canals}
+  - {id: 50251, name: canal_areas}
+  # Cableways, ski lifts and landmarks
+  - {id: 50249, name: cableways}
+  - {id: 50348, name: ski_lifts}
+  - {id: 50349, name: ski_tows}
+  - {id: 103476, name: trigs}
+  - {id: 50302, name: monuments}
+  - {id: 50360, name: tanks}
+  - {id: 50378, name: windmills}
+  - {id: 50299, name: masts}
+  - {id: 50363, name: towers}
+  # Safety: listed in the report, not drawn
+  - {id: 50314, name: quarries}
+  - {id: 50326, name: rifle_ranges}

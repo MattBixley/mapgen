@@ -174,3 +174,18 @@ def test_isom_set_extras_and_aliases() -> None:
     sprint = load_symbol_set(find_symbol_set(root, 4000, "ISSprOM 2019"))
     assert sprint.aliases == {}
     assert sprint.north_line_spacing_um() == 30000
+
+
+def test_renumbered_isom_symbols_resolve(tmp_path: Path) -> None:
+    """A symbol set with ISOM 2017-2 Revision 6 numbers has 105.1 and 513.1, not 105 and 513."""
+    codes = ("105.1", "513.1", "513.2")
+    symbols = "".join(f'<symbol type="2" id="{i}" code="{c}"/>' for i, c in enumerate(codes))
+    path = tmp_path / "ISOM 2017-2_15000.omap"
+    path.write_text(
+        '<map xmlns="http://openorienteering.org/apps/mapper/xml/v2" version="9">'
+        f'<colors/><barrier><symbols id="ISOM 2017-2">{symbols}</symbols></barrier></map>',
+        encoding="utf-8",
+    )
+    sset = load_symbol_set(path, add_extras=False)
+    got = {c: info.code for c in ("105", "513", "513.1", "513.2") if (info := sset.get(c))}
+    assert got == {"105": "105.1", "513": "513.1", "513.1": "513.1", "513.2": "513.2"}

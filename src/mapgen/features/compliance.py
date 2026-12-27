@@ -57,6 +57,16 @@ class LengthRule:
     to_point: bool = False
     isolated: bool = False  # the spec minimum applies to isolated lines only
     note: str = ""
+    min_open_mm: float | None = None  # minimum for lines that aren't closed, if longer
+
+
+@dataclass(frozen=True)
+class RingRule:
+    """Smallest contour ring: (length, width) outside measure, in spec millimetres."""
+
+    knoll_mm: tuple[float, float]
+    depression_mm: tuple[float, float]
+    line_mm: float  # contour line width, part of the outside measure
 
 
 AREA_RULES: dict[str, AreaRule] = {
@@ -125,24 +135,26 @@ NETWORKS: tuple[frozenset[str], ...] = (
 )
 
 # --- ISOM 2017-2 (forest maps) -------------------------------------------------------------
-# Values are paper millimetres at 1:15000 from the ISOM 2017-2 symbol texts (as
-# quoted in OOM's "ISOM 2017-2" symbol set descriptions, with their ground
-# footprints). A 1:10000 map enlarges every symbol to 150 %, so the ground
-# footprint is the same at both scales: 1 spec mm = 15 m (ISOM_M_PER_MM).
+# Values are paper millimetres at 1:15000 from the symbol texts of ISOM 2017-2
+# Revision 6 (January 2024; docs/research/isom2017-2-review.md). OOM 0.9.6's symbol
+# set is older: its descriptions still give the former minimum of 709.
+# A 1:10000 map enlarges every symbol to 150 %, so the ground footprint is the
+# same at both scales: 1 spec mm = 15 m (ISOM_M_PER_MM).
 # "a x b mm" minimum areas are stored as a*b mm².
 ISOM_M_PER_MM = 15.0
 
 ISOM_AREA_RULES: dict[str, AreaRule] = {
     "521": AreaRule(0.25, "convert", "521.1", 0.5, "building; spec: min 0.5 x 0.5 mm"),
-    "522": AreaRule(0.36, "drop", None, 0.3, "canopy; spec: isolated 0.6 x 0.6 mm, width 0.3"),
+    "522": AreaRule(0.36, "drop", None, 0.4, "canopy; spec: isolated 0.6 x 0.6 mm, width 0.4"),
     "520": AreaRule(1.0, "drop", note="no-entry; spec: min 1 x 1 mm"),
-    "709": AreaRule(4.0, "flag", note="out-of-bounds area; spec: 2 x 2 mm; kept"),
+    "523": AreaRule(0.64, "convert", "523.1", note="ruin; spec: 0.8 x 0.8 mm outside"),
+    "709": AreaRule(9.0, "flag", None, 3.0, "out-of-bounds area; spec: 3 x 3 mm; kept"),
     "206": AreaRule(0.3, "convert", "205", 0.25, "gigantic boulder; spec: 0.3 mm² -> 205"),
     "213": AreaRule(1.0, "drop", note="sandy ground; spec: 1 x 1 mm"),
     "214": AreaRule(1.0, "drop", note="bare rock; spec: 1 x 1 mm"),
     "301": AreaRule(0.3025, "flag", None, 0.3, "uncrossable water; spec: 0.55 x 0.55 mm; kept"),
     "302": AreaRule(0.49, "convert", "303", 0.3, "shallow water; spec: 0.7 x 0.7 mm -> 303"),
-    "307": AreaRule(0.5, "flag", None, 0.3, "uncrossable marsh; spec: 0.5 mm²; kept"),
+    "307": AreaRule(0.64, "flag", None, 0.8, "uncrossable marsh; spec: width 0.8 mm; kept"),
     "308": AreaRule(0.2, "convert", "308.1", note="marsh; spec: 0.5 x 0.4 mm -> 308.1"),
     "310": AreaRule(1.4, "convert", "310.1", note="indistinct marsh; spec: 2.0 x 0.7 mm"),
     "401": AreaRule(0.3025, "drop", note="open land; spec: 0.55 x 0.55 mm"),
@@ -166,11 +178,14 @@ ISOM_AREA_RULES: dict[str, AreaRule] = {
 ISOM_AREA_RULES["501.5"] = ISOM_AREA_RULES["501.1"]  # landcover paved
 
 ISOM_LENGTH_RULES: dict[str, LengthRule] = {
-    "103": LengthRule(1.1, "drop", note="form line; spec: 1.1 mm"),
+    "103": LengthRule(
+        1.1, "drop", note="form line; spec: ring 1.1 mm, open line 2 dashes", min_open_mm=4.2
+    ),
     "104": LengthRule(0.6, "convert", "104.1", True, note="earth bank; spec: 0.6 mm"),
     "105": LengthRule(1.4, "drop", note="earth wall; spec: 1.4 mm"),
+    "106": LengthRule(3.65, "convert", "105", note="ruined earth wall; spec: shorter -> 105"),
     "107": LengthRule(1.15, "drop", note="erosion gully; spec: 1.15 mm"),
-    "108": LengthRule(1.15, "drop", isolated=True, note="small gully; spec: isolated 1.15"),
+    "108": LengthRule(0.7, "drop", isolated=True, note="small gully; spec: isolated 2 dots"),
     "201": LengthRule(0.6, "convert", "201.1", True, note="impassable cliff; spec: 0.6 mm"),
     "202": LengthRule(0.6, "convert", "202.1", True, note="cliff; spec: 0.6 mm"),
     "215": LengthRule(1.0, "drop", note="trench; spec: 1 mm"),
@@ -201,6 +216,11 @@ ISOM_LENGTH_RULES: dict[str, LengthRule] = {
 ISOM_LENGTH_RULES["513.1"] = ISOM_LENGTH_RULES["513"]  # lidar walls
 ISOM_LENGTH_RULES["513.2"] = ISOM_LENGTH_RULES["513"]  # retaining walls from lidar cliffs
 
+ISOM_CONTOURS = frozenset({"101", "102", "103"})
+# 101: a contour knoll is at least 0.9 x 0.6 mm, a depression 1.1 x 0.7 mm.
+ISOM_RINGS = RingRule((0.9, 0.6), (1.1, 0.7), 0.14)
+RING_NOTE = "ring below the minimum (a prominent knoll needs 109/110: check in field)"
+
 # 513.1/513.2 and 410.1 (hedge lines) are stage codes: walls, and hedges that
 # isom_lines recodes to 410.4 only after compliance.
 ISOM_CONNECTORS = frozenset(
@@ -218,6 +238,7 @@ class ComplianceTables:
     area: dict[str, AreaRule]
     length: dict[str, LengthRule]
     connectors: frozenset[str]
+    rings: RingRule | None = None  # smallest contour ring, where the standard sets one
 
     def m_per_mm(self, scale: int) -> float:
         """Ground metres per spec millimetre at this map scale."""
@@ -228,7 +249,9 @@ class ComplianceTables:
 # so the same millimetre tables apply (scale/1000 m per mm).
 TABLES: dict[str, ComplianceTables] = {
     "sprint": ComplianceTables("ISSprOM", AREA_RULES, LENGTH_RULES, CONNECTORS),
-    "forest": ComplianceTables("ISOM", ISOM_AREA_RULES, ISOM_LENGTH_RULES, ISOM_CONNECTORS),
+    "forest": ComplianceTables(
+        "ISOM", ISOM_AREA_RULES, ISOM_LENGTH_RULES, ISOM_CONNECTORS, ISOM_RINGS
+    ),
 }
 
 
@@ -268,15 +291,20 @@ def _angle(a: tuple[float, float], b: tuple[float, float]) -> float:
     return math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
 
 
+def _box_axes(geom: BaseGeometry) -> tuple[float, float, float]:
+    """Length, width and long-side direction (ccw from east) of the smallest rotated box."""
+    rect = geom.minimum_rotated_rectangle
+    if rect.geom_type != "Polygon":
+        return rect.length, 0.0, 0.0
+    c = list(rect.exterior.coords)
+    sides = sorted(((c[i], c[i + 1]) for i in range(2)), key=lambda s: math.dist(s[0], s[1]))
+    (a, b), (p, q) = sides[1], sides[0]
+    return math.dist(a, b), math.dist(p, q), _angle(a, b)
+
+
 def _long_axis_deg(poly: Polygon) -> float:
     """Direction of the long side of the minimum rotated rectangle, ccw from east."""
-    rect = poly.minimum_rotated_rectangle
-    if rect.geom_type != "Polygon":
-        return 0.0
-    c = list(rect.exterior.coords)
-    sides = [(c[i], c[i + 1]) for i in range(2)]
-    a, b = max(sides, key=lambda s: math.dist(s[0], s[1]))
-    return _angle(a, b)
+    return _box_axes(poly)[2]
 
 
 def _inside_point(poly: BaseGeometry) -> Point:
@@ -380,7 +408,10 @@ def _check_line(
     isolated: bool,
     report: ComplianceReport,
 ) -> MapFeature | None:
-    if part.length >= rule.min_length_mm * m_per_mm or (rule.isolated and not isolated):
+    minimum = rule.min_length_mm
+    if rule.min_open_mm is not None and not part.is_ring:
+        minimum = rule.min_open_mm
+    if part.length >= minimum * m_per_mm or (rule.isolated and not isolated):
         return MapFeature(f.symbol, part, dict(f.tags), list(f.flags), f.rotation_deg)
     if rule.action == "drop":
         report.dropped[f.symbol] += 1
@@ -401,6 +432,35 @@ def _check_line(
     return MapFeature(f.symbol, part, dict(f.tags), [*f.flags, FLAG_LENGTH], f.rotation_deg)
 
 
+def _drop_small_rings(
+    features: list[MapFeature], rule: RingRule, m_per_mm: float, report: ComplianceReport
+) -> list[MapFeature]:
+    """Drop contour rings too small to read (ISOM 101) and count them.
+
+    ISOM lets a prominent small knoll become 109 or 110, but lidar can't tell it
+    from noise: of about 50 such rings inside two club maps, 2 were near a mapped
+    knoll symbol and none near a mapped pit.
+    """
+    out: list[MapFeature] = []
+    for f in features:
+        g = f.geometry
+        if f.symbol in ISOM_CONTOURS and isinstance(g, LineString) and g.is_ring:
+            depression = f.tags.get("depression") in ("True", "true", "1")
+            need = rule.depression_mm if depression else rule.knoll_mm
+            length, width, _ = _box_axes(g)
+            if (
+                min(
+                    length - (need[0] - rule.line_mm) * m_per_mm,
+                    width - (need[1] - rule.line_mm) * m_per_mm,
+                )
+                < 0
+            ):
+                report.dropped[f"{f.symbol} {RING_NOTE}"] += 1
+                continue
+        out.append(f)
+    return out
+
+
 def check_compliance(
     features: list[MapFeature],
     scale: int,
@@ -417,6 +477,8 @@ def check_compliance(
     m_per_mm = tables.m_per_mm(scale)
     report = ComplianceReport(scale, features_in=len(features))
     edge = frame.boundary.buffer(0.01) if frame is not None else None
+    if tables.rings is not None:
+        features = _drop_small_rings(features, tables.rings, m_per_mm, report)
     joins = _Joins(features, JOIN_GAP_MM * m_per_mm, tables.connectors)
     networks = _Networks(features, JOIN_GAP_MM * m_per_mm)
     out: list[MapFeature] = []

@@ -15,7 +15,8 @@ in ISOM (410 is passable "fight" there, 411 impassable). Pick them with
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 DEFAULT_SCALE = 4000
 
@@ -81,6 +82,12 @@ class StageCodes:
     rock_edges: frozenset[str]
     keep_in_no_entry: frozenset[str]
     forest: bool = False  # ISOM 2017-2; has symbols ISSprOM lacks, such as 204.5
+    # Screens printed over a ground cover (dots, triangles, blue lines): the
+    # yellows and greens below them stay, so they show runnability and openness.
+    overlays: frozenset[str] = frozenset()
+    # Minimum passage (paper mm) beside a symbol, where it differs from
+    # clean.MIN_PASSAGE_MM.
+    passage_mm: Mapping[str, float] = field(default_factory=dict)
 
 
 SPRINT_CODES = StageCodes(
@@ -93,20 +100,30 @@ SPRINT_CODES = StageCodes(
     keep_in_no_entry=KEEP_IN_NO_ENTRY,
 )
 
+# ISOM 2017-2 (2.11.4 and the texts of 308 and 310): broken ground, boulder
+# fields, stony ground and crossable marsh are combined with the vegetation or
+# open land under them; a ruin (523) is only an outline. Not 209 (never on 401)
+# or 307 (never on green).
+ISOM_OVERLAYS = frozenset({"113", "114", "208", "210", "211", "212", "308", "310", "523"})
+
 # ISOM 2017-2: the stage codes stay (the writer aliases them), plus what the
 # forest rules emit: 502/503/504 roads, 509 railway, 513 wall, 410.4 hedge,
 # 532 stairway, 709 out-of-bounds (for ISSprOM 714), 103 form lines.
 # Uncrossable: 410 is "fight" (passable) in ISOM, 411 impassable vegetation,
-# and a 410.1 stage hedge becomes 410.4 "fight, minimum width".
+# and a 410.1 stage hedge becomes 410.4 "fight, minimum width". Passages are
+# 0.4 mm, but 0.25 mm beside an impassable cliff (201) and 0.15 mm beside a
+# gigantic boulder (206) (ISOM 2.11.3, 201, 206).
 FOREST_CODES = StageCodes(
-    uncrossable=(UNCROSSABLE - {"410", "410.1"}) | {"411", "709"},
-    green_blockers=GREEN_BLOCKERS | {"709"},
+    uncrossable=(UNCROSSABLE - {"410", "410.1"}) | {"206", "411", "709"},
+    green_blockers=(GREEN_BLOCKERS - ISOM_OVERLAYS) | {"709"},
     road_lines=ROAD_LINES | {"502", "503", "504", "509"},
     mapped_barriers=MAPPED_BARRIERS | {"513", "410.4"},
     edges=EDGE_SYMBOLS | {"513", "532"},
     rock_edges=ROCK_EDGES | {"513"},
     keep_in_no_entry=KEEP_IN_NO_ENTRY | {"509", "103"},
     forest=True,
+    overlays=ISOM_OVERLAYS,
+    passage_mm={"201": 0.25, "206": 0.15},
 )
 
 STAGE_CODES: dict[str, StageCodes] = {"sprint": SPRINT_CODES, "forest": FOREST_CODES}

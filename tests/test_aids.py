@@ -83,3 +83,20 @@ def test_access_notes_crown_land(tmp_path: Path) -> None:
             "pastoral lease: permission from LINZ and the lessee",
         ),
     ]
+
+
+def test_access_notes_quarries_and_rifle_ranges(tmp_path: Path) -> None:
+    path = tmp_path / "lds.gpkg"
+    here = [box(0, 0, 10, 10)]
+    gpd.GeoDataFrame(
+        {"name": [None], "status": ["disused"], "substance": ["gold"]},
+        geometry=here,
+        crs="EPSG:2193",
+    ).to_file(path, layer="quarries")
+    gpd.GeoDataFrame({"t50_fid": [1]}, geometry=here, crs="EPSG:2193").to_file(
+        path, layer="rifle_ranges"
+    )
+    assert access_notes(path, box(0, 0, 50, 50)) == [
+        AccessNote("quarry", "(unnamed)", "disused, gold"),
+        AccessNote("rifle range (danger)", "closed when in use: ask the range", ""),
+    ]

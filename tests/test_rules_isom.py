@@ -35,6 +35,31 @@ ISOM_CASES: list[tuple[str, dict[str, str], str | None, str]] = [
     ("lines", {"highway": "path", "surface": "gravel"}, "505", ""),
     ("lines", {"highway": "path"}, "506", "distinctness"),
     ("lines", {"highway": "footway"}, "505", ""),
+    ("lines", {"highway": "track", "tracktype": "grade1"}, "503", "all-weather"),
+    ("lines", {"highway": "track", "tracktype": "grade3"}, "504", ""),
+    ("lines", {"highway": "path", "trail_visibility": "bad"}, "507", "hard to see"),
+    ("lines", {"highway": "path", "trail_visibility": "good"}, "506", ""),
+    # ISOM 2017-2 Rev. 6 review
+    ("lines", {"aerialway": "chair_lift"}, "510", ""),
+    ("lines", {"man_made": "cutline"}, "508", "cut line"),
+    ("lines", {"man_made": "dyke"}, "105", "stopbank"),
+    ("lines", {"barrier": "ditch"}, "108", "ditch"),
+    ("lines", {"barrier": "retaining_wall"}, "513.2", "retaining"),
+    ("points", {"natural": "cave_entrance"}, "203.1", "203.2"),
+    ("points", {"natural": "sinkhole"}, "111", "steep"),
+    ("points", {"man_made": "adit"}, "203.1", "203.2"),
+    ("points", {"man_made": "cairn"}, "526", ""),
+    ("points", {"man_made": "survey_point"}, "526", "survey"),
+    ("points", {"man_made": "windpump"}, "525", "windmill"),
+    ("points", {"historic": "ruins"}, "523.1", "ruin"),
+    ("points", {"waterway": "waterfall"}, "313", "201"),
+    ("points", {"natural": "rock"}, "204", "boulder"),
+    ("points", {"barrier": "stile"}, "519", "stile"),
+    ("points", {"barrier": "gate"}, None, ""),
+    ("polygons", {"building": "ruins"}, "523", "ruin"),
+    ("polygons", {"building": "yes", "ruins": "yes"}, "523", "ruin"),
+    ("polygons", {"building": "yes", "historic": "ruins"}, "521", ""),
+    ("polygons", {"natural": "scree"}, "210", "211"),
     # indoor, other levels, tunnels
     ("lines", {"highway": "corridor"}, None, ""),
     ("lines", {"highway": "footway", "indoor": "yes"}, None, ""),
@@ -170,8 +195,28 @@ LDS_CASES: list[tuple[str, dict[str, str], Any, str | None, str]] = [
     ("powerlines", {"support_ty": "pole"}, LINE, "510", "511"),
     ("pylons", {}, Point(0, 0), "524", "high tower"),
     ("tailings", {}, LINE, "105", "114"),
-    ("shafts", {}, Point(0, 0), "112", "dangerous"),
-    ("mines", {"visibility": "underground"}, Point(0, 0), "203.2", "dangerous"),
+    ("shafts", {}, Point(0, 0), "203.1", "dangerous"),
+    ("mines", {"visibility": "underground"}, Point(0, 0), "203.1", "dangerous"),
+    ("caves", {}, Point(0, 0), "203.1", "203.2"),
+    ("sinkholes", {}, Point(0, 0), "111", "112"),
+    ("embankments", {}, LINE, "105", "104"),
+    ("scree", {}, AREA, "210", "211"),
+    ("shingle", {}, AREA, "210", "213"),
+    ("reservoirs", {}, AREA, "301", "covered"),
+    ("lagoons", {}, AREA, "301", "302"),
+    ("canals", {}, LINE, "304", "301"),
+    ("canal_areas", {}, AREA, "301", "302"),
+    ("cableways", {}, LINE, "510", "still there"),
+    ("ski_lifts", {}, LINE, "510", "still there"),
+    ("ski_tows", {}, LINE, "510", "summer"),
+    ("trigs", {"name": "A"}, Point(0, 0), "526", "beacon"),
+    ("monuments", {}, Point(0, 0), "526", "530"),
+    ("tanks", {}, Point(0, 0), "311", "521"),
+    ("windmills", {}, Point(0, 0), "525", "524"),
+    ("masts", {}, Point(0, 0), "524", "525"),
+    ("towers", {}, Point(0, 0), "524", "525"),
+    ("quarries", {"status": "disused"}, AREA, None, ""),
+    ("rifle_ranges", {}, AREA, None, ""),
     ("crown_land", {"land_use": "Production Land"}, AREA, None, ""),
 ]
 
@@ -206,3 +251,20 @@ def test_short_cliffs_become_minimum_size_points() -> None:
         RULES, "terrain", "cliff", [({"kind": "small"}, LineString([(0, 0), (2, 0)]))]
     )
     assert noise == []
+
+
+def test_council_retaining_walls_are_513_2() -> None:
+    """ISOM 2017-2 (2022 on) has its own retaining wall symbol; from 1.5 m it is impassable."""
+    for height, symbol in (("1.0", "513.2"), ("2.0", "515"), ("", "513.2")):
+        row = {"cls": "retaining_wall", "height_m": height}
+        feats, _ = classify(RULES, "council", "x", [(row, LINE)])
+        assert [f.symbol for f in feats] == [symbol], height
+    feats, _ = classify(RULES, "council", "x", [({"cls": "wall", "height_m": "1.0"}, LINE)])
+    assert [f.symbol for f in feats] == ["513"]
+
+
+def test_only_depression_contours_carry_the_tag() -> None:
+    rows = [({"kind": "contour", "depression": d}, LINE) for d in (True, False)]
+    feats, _ = classify(RULES, "terrain", "contour", rows)
+    assert [f.symbol for f in feats] == ["101", "101"]
+    assert feats[0].tags["depression"] == "True" and "depression" not in feats[1].tags

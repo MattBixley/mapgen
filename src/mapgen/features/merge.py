@@ -24,6 +24,9 @@ MIN_TREE_CANOPY_M2 = 50.0  # about an 8 m crown: a real tree, so not scaled
 NEAR_MAPPED_TREE_M = 4.0
 MIN_FILL_MM2 = 1.5625  # 25 m2 at 1:4000
 MIN_FILL_AREA_M2 = ground_m2(MIN_FILL_MM2)
+# Ground covers that may lie under a screen such as marsh (StageCodes.overlays);
+# paved ground and water never do.
+UNDER_SCREENS = frozenset({"401", "402", "403", "404", "405", "406", "408", "410"})
 # Map-surround and line-only symbols never block landcover fills.
 NOT_COVER = frozenset({"900", "901", "902", "601"})
 
@@ -52,8 +55,12 @@ def merge_landcover(
     min_fill_m2: float | None = None,
     scale: int = DEFAULT_SCALE,
     extent: BBox | Polygon | None = None,
+    overlays: frozenset[str] = frozenset(),
 ) -> list[MapFeature]:
     """Add landcover where no mapped area lies; thin landcover trees.
+
+    `overlays` (StageCodes.overlays) are screens that don't hide the ground
+    cover under them: vegetation and open land are kept there.
 
     Water (including the sea built here from coastline lines, over `extent`
     or else the landcover's bounds) is mapped, so landcover never covers it.
@@ -65,6 +72,10 @@ def merge_landcover(
         mapped = add_sea(mapped, extent if extent is not None else _landcover_extent(landcover))
     covered_parts = [f.geometry for f in mapped if _is_area(f) and f.symbol not in NOT_COVER]
     covered = unary_union(covered_parts) if covered_parts else None
+    solid = covered
+    if any(f.symbol in overlays for f in mapped):
+        hiding = [f for f in mapped if f.symbol not in NOT_COVER | overlays]
+        solid = unary_union([f.geometry for f in hiding if _is_area(f)])
     buildings = [f.geometry for f in mapped if f.symbol == "521"]
     building_tree = STRtree(buildings) if buildings else None
     mapped_trees = [f.geometry for f in mapped if f.symbol in TREE_SYMBOLS]
@@ -87,7 +98,8 @@ def merge_landcover(
                 continue
             out.append(f)
         elif _is_area(f):
-            rest = f.geometry.difference(covered) if covered is not None else f.geometry
+            cover = solid if f.symbol in UNDER_SCREENS else covered
+            rest = f.geometry.difference(cover) if cover is not None else f.geometry
             for part in _parts(rest):
                 if part.geom_type == "Polygon" and part.area >= min_fill_m2:
                     out.append(MapFeature(f.symbol, part, dict(f.tags), list(f.flags)))

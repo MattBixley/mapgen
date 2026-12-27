@@ -32,7 +32,7 @@ LINE_RGB = (220, 0, 0)
 
 @dataclass(frozen=True)
 class AccessNote:
-    kind: str  # "facility", "reserve" or "Crown land"
+    kind: str  # "facility", "reserve", "Crown land", "quarry" or "rifle range (danger)"
     name: str
     detail: str
 
@@ -112,6 +112,9 @@ ACCESS_SPECS: list[tuple[str, str, tuple[str, ...], str]] = [
         ("land_use", "administered_under", "purpose"),
         "LINZ-managed Crown property (ask LINZ)",
     ),
+    # Topo50: dangerous ground, often closed. ISOM 520 / 709 if it can't be entered.
+    ("quarries", "quarry", ("status", "substance"), "(unnamed)"),
+    ("rifle_ranges", "rifle range (danger)", (), "closed when in use: ask the range"),
 ]
 
 
