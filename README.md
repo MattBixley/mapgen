@@ -2,12 +2,15 @@
 
 Generate draft orienteering maps for [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/) from New Zealand lidar, LINZ data and OpenStreetMap.
 
-The output is a draft for field checking, not a finished map. Two map types are supported:
+The output is a draft for field checking, not a finished map. Three map types are supported:
 
 | `map:` | Standard | Scales | Contours | Greens from |
 |---|---|---|---|---|
-| `sprint` | ISSprOM 2019-2 | 1:4000, 1:3000 | 2.5 m (or 2 m) | lidar density on a 1 m grid |
+| `sprint` | ISSprOM 2019-2 | 1:4000, 1:3000 | 2.5 m (or 2 m; 5 m if steep) | lidar density on a 1 m grid |
 | `forest` | ISOM 2017-2 | 1:15000, 1:10000 | 5 m (or 2.5 m) | karttapullautin, white + 3 greens |
+| `mtbo` | ISMTBOM 2022 **draft** | 1:15000, 1:10000, 1:7500, 1:5000 | 5 m (or 2.5 m, 10 m) | karttapullautin, one green |
+
+Mountain bike maps estimate track width and riding speed from OpenStreetMap, DOC and Topo50 data, and flag them for a field check. Mapper has no ISMTBOM 2022 symbol set, so mapgen adapts its ISOM 2017-2 set; `report.md` lists what does not comply.
 
 See [docs/WORKFLOW.md](docs/WORKFLOW.md) for the full process and [PLAN.md](PLAN.md) for the design.
 
@@ -54,7 +57,7 @@ You also need [OpenOrienteering Mapper](https://www.openorienteering.org/apps/ma
    - clean the lidar with LAStools;
    - run [karttapullautin](https://github.com/karttapullautin/karttapullautin) for contours, cliffs and knolls;
    - grid the points for water, vegetation density, shelterbelts, steep rock and an intensity image.
-3. **Classify:** every source feature gets a symbol from a rules file (`issprom2019.yaml` or `isom2017.yaml` in [`src/mapgen/resources/rules/`](src/mapgen/resources/rules)). Walls and fences are also detected from lidar.
+3. **Classify:** every source feature gets a symbol from a rules file (`issprom2019.yaml`, `isom2017.yaml` or `ismtbom2022.yaml` in [`src/mapgen/resources/rules/`](src/mapgen/resources/rules)). Walls and fences are also detected from lidar.
 4. **Clean:**
    - merge overlaps;
    - apply the standard's minimum sizes;
@@ -90,7 +93,7 @@ mapgen pick
 ```
 
 1. Open http://127.0.0.1:8765/ in your browser (use that address; others are refused).
-2. Choose **Sprint** or **Forest**, then the scale.
+2. Choose the map type (sprint, forest or mountain bike), then the scale.
 3. Press **Draw rectangle** and drag over the area to map:
    - drag the corner squares to resize;
    - drag the dot to move.
@@ -106,12 +109,12 @@ mapgen pick
 You can also write or edit `areas/<name>.yaml` by hand; see `areas/` for examples. Useful settings:
 
 ```yaml
-map: sprint                # or forest
-scale: 4000                # sprint 4000/3000, forest 15000/10000
+map: sprint                # or forest, mtbo
+scale: 4000                # sprint 4000/3000, forest 15000/10000, mtbo 15000/10000/7500/5000
 frame_m: [1600, 1000]      # the drawn rectangle: width, height in metres, magnetic north up, centred on the bbox
 contour_interval_m: 2.5
 council: [dcc, uoo]        # one or more configs in src/mapgen/resources/config/council/
-private_land: true         # private residential sections as 520 (default: on for sprint, off for forest)
+private_land: true         # private residential sections as 520 (default: on for sprint, off for forest and mtbo)
 vegetation: auto           # auto, pullauta or lidar
 contours: dem              # contours and cliffs from the LINZ 1 m DEM, when lidar covers only part of the map (greens and walls still come from lidar)
 lidar:
@@ -183,7 +186,7 @@ The "Fix an old map" tab in `mapgen pick` does the same and shows old, corrected
 
 Council open data is configured in `src/mapgen/resources/config/council/<name>.yaml`:
 
-- **Councils:** Dunedin, Queenstown Lakes, Central Otago, Christchurch, Wellington, Hutt, New Plymouth, Tauranga, Hamilton, Palmerston North, Nelson, Tasman, Waitaki, Mackenzie, Selwyn, Waimakariri and Auckland.
+- **Councils:** Dunedin, Queenstown Lakes, Central Otago, Christchurch, Wellington, Hutt, Upper Hutt, New Plymouth, Tauranga, Hamilton, Palmerston North, Nelson, Tasman, Waitaki, Mackenzie, Selwyn, Waimakariri and Auckland.
 - **Also:** University of Otago campus trees.
 - **Adding a council:** write a config with its `districts:` name, its layers, and a `classes:` mapping. See [docs/research/linz_vector_layers.md](docs/research/linz_vector_layers.md) §6. No rule changes are needed.
 - **Layer `title`:** give each layer the name the portal publishes for it. Before downloading, mapgen checks the layer ID against the service's layer list. If the council has renumbered its layers, mapgen fetches the layer that carries the title, and report.md says which URL to update. If no layer carries the title, the config is skipped and report.md says why, rather than quietly fetching the wrong layer or nothing.

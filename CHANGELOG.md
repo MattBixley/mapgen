@@ -9,9 +9,23 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 ### Added
 
 - `mapgen setup` downloads LAStools (`las2las` and `lasinfo`) as well as karttapullautin, on Windows and Linux. Your own copy, on PATH or set with `MAPGEN_LAS2LAS` and `MAPGEN_LASINFO`, is used if you have one. If you installed an earlier version, run `mapgen setup` once.
+- Mountain bike maps: `map: mtbo`, also in `mapgen pick`. Makes an ISMTBOM 2022 draft with tracks and paths by width and estimated riding speed (815-822), forbidden routes (716, 718) and one-way chevrons (841). DOC mountain bike grades set the speed where OpenStreetMap has none. It does not fully comply with ISMTBOM 2022: report.md lists the differences and what to ride and check.
+- Forest maps: 20 more LINZ Topo50 layers, including caves, sinkholes, stopbanks, scree, shingle, reservoirs, canals, ski lifts, trigs, tanks and masts. Each feature is flagged for checking, because Topo50 is only good to about 22 m. Quarries and rifle ranges are listed under race-day access in report.md.
+- Forest maps: more OpenStreetMap features are drawn, including ruins, cut lines, stopbanks, ditches, chairlifts, cairns, mine entrances and stiles.
+- Sprint maps draw hedges as 411 uncrossable vegetation, and OpenStreetMap gates as crossing points to field check. report.md lists openings in fences, walls and hedges narrower than 1.0 mm.
+- Council data for Upper Hutt: sports fields and trees.
+- The map text gives the specification, scale and contour interval. report.md warns when a forest map uses 2.5 m contours, which ISOM allows only on flat maps.
+
+### Changed
+
+- Forest maps follow ISOM 2017-2 Revision 6 (January 2024) for minimum sizes and passages. Form lines shorter than two dashes (63 m) and contour rings too small to read are left out and counted in report.md.
+- Forest maps: caves and mines are 203.1 and retaining walls 513.2. All-weather tracks are roads (503), and hard-to-see paths are less distinct paths (507).
+- Sprint maps follow ISSprOM 2019-2 Revision 6 for minimum sizes. Contours run through buildings, and courtyards with no mapped way in are filled and flagged. Mapped widths, heights and step counts choose the path, stairs and wall symbols. 5 m contours are accepted for steep areas.
+- Sprint maps at 1:3000 enlarge every symbol to 133 %, as ISSprOM requires.
 
 ### Fixed
 
+- Forest maps: vegetation and open land are kept under marsh, stony ground and boulder fields. They were cut away before.
 - mapgen finds the symbol sets of an installed OpenOrienteering Mapper by itself. Before, `mapgen pick` stopped on every fresh install until `MAPGEN_OOM_SYMBOLS` was set by hand.
 
 ## [0.5.0] - 2026-12-23

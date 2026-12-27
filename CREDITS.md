@@ -39,7 +39,7 @@ Maps made with mapgen must credit their sources. The README's [Data credits](REA
 - Lidar from [OpenTopography](https://opentopography.org/), licensed by the regional or district council that commissioned it, via LINZ (CC BY 4.0). Cite each dataset's DOI.
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 - Council open data, credited on the map from each council config in `src/mapgen/resources/config/council/`.
-- Department of Conservation: [DOC Tracks](https://doc-deptconservation.opendata.arcgis.com/) open data, © Crown copyright, CC BY 4.0.
+- Department of Conservation: [DOC Tracks](https://doc-deptconservation.opendata.arcgis.com/) open data, including mountain bike grades, © Crown copyright, CC BY 4.0.
 
 ## Methods and references
 
@@ -52,6 +52,6 @@ mapgen's algorithms follow published work. The code comments cite these where th
 - [Blaze](https://github.com/Trailblaze-Software/Blaze) by Trailblaze Software, GPL-3.0. The blocked-proportion vegetation density option (`terrain/lidar_vege.py`).
 - Terje Mathisen, ["Lidar point clouds to orienteering base map"](http://tmsw.no/mapping/basemap_generation.html) and his LAStools workflow notes. Height bands, ground smoothing and the detail comparison in `docs/research/terje_lastools_workflow.md`.
 - IOF Map Commission, *Best Practices for Sprint Mapping*, May 2025, CC BY-ND 4.0, hosted by [Swiss Orienteering](https://www.swiss-orienteering.ch/files/kommission_karten/Best_practices_for_sprint_mapping_May_2025.pdf). Sprint generalisation rules (`features/clean.py`, `features/merge.py`).
-- IOF, *International Specification for Sprint Orienteering Maps* (ISSprOM 2019-2) and *International Specification for Orienteering Maps* (ISOM 2017-2). Symbol rules and minimum sizes (`rules/`, `features/compliance.py`).
+- IOF, *International Specification for Sprint Orienteering Maps* (ISSprOM 2019-2, Revisions 5 and 6), *International Specification for Orienteering Maps* (ISOM 2017-2, Revision 6, January 2024) and *International Specification for Mountain Bike Orienteering Maps* (ISMTBOM 2022, Revisions 3 and 4), CC BY-ND 4.0. Symbol rules, dimensions and minimum sizes, consulted and paraphrased (`rules/`, `features/compliance.py`). mapgen is not endorsed by the IOF.
 
 If we have missed or mis-stated a credit, please [open an issue](https://github.com/MattBixley/mapgen/issues).
