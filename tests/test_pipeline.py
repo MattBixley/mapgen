@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,8 @@ import requests
 from rasterio.errors import RasterioIOError
 from shapely.geometry import LineString, box
 
-from mapgen.features.rules import rules_from_list
+from mapgen.features.rules import RuleReport, rules_from_list
+from mapgen.omap.writer import WriteReport
 from mapgen.pipeline import Sources, classify_sources, on_interval
 from mapgen.resources import RULES_DIR
 
@@ -508,7 +510,7 @@ def test_paper_sizes_use_the_standards_m_per_mm() -> None:
         for scale in std.scales:
             assert std.m_per_mm(scale) == TABLES[map_type].m_per_mm(scale)
     assert STANDARDS["forest"].m_per_mm(10000) == 15.0
-    assert STANDARDS["sprint"].m_per_mm(3000) == 3.0
+    assert STANDARDS["sprint"].m_per_mm(3000) == 4.0  # ISSprOM 3.1: enlarged to 133 %
 
 
 def test_report_names_the_maps_standard(tmp_path: Path) -> None:
@@ -599,3 +601,24 @@ def test_contours_from_the_dem_with_lidar_greens(
     assert src.terrain == tmp_path / ("pullauta-dem" if dem_ok else "pullauta")
     assert any(c.startswith("Elevation") for c in src.credits) is dem_ok
     assert any(c.startswith("Lidar 2021") for c in src.credits)
+
+
+@pytest.mark.parametrize(("interval", "noted"), [(2.5, True), (5.0, False)])
+def test_forest_report_and_map_state_the_contour_interval(
+    tmp_path: Path, interval: float, noted: bool
+) -> None:
+    """ISOM 2.10 (2.5 m only on flat maps) and 2.13 (scale and interval on the map)."""
+    import mapgen.pipeline as pl
+    from mapgen.area import area_from_dict
+    from mapgen.features.compliance import ComplianceReport
+
+    area = area_from_dict(
+        {"name": "f", "bbox": [0, 0, 1, 1], "map": "forest", "contour_interval_m": interval}
+    )
+    assert pl._map_facts(area) == f"ISOM 2017-2, 1:15000, contours {interval:g} m. "
+    out = tmp_path / "report.md"
+    pl.write_report(
+        out, area, WriteReport(path=out), RuleReport(), [], Counter(),
+        compliance=ComplianceReport(15000),
+    )  # fmt: skip
+    assert ("ISOM 2.10" in out.read_text(encoding="utf-8")) is noted

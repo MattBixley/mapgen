@@ -8,7 +8,7 @@ point mode). Both are centred on the bbox centre. Areas with neither (older or h
 get the paper-aligned box around the bbox, which is larger than the bbox because the map is
 turned to magnetic north, cut to the paper. North lines (ISSprOM 601)
 are vertical on paper, i.e. along magnetic north, spaced as the symbol set's 601.1 pattern
-(30 mm at 1:4000).
+(30 mm at 1:4000, 40 mm at 1:3000: 120 m on the ground either way).
 """
 
 from __future__ import annotations

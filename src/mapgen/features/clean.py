@@ -21,10 +21,12 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points, unary_union
 
 from mapgen.area import BBox
+from mapgen.features.built import crop_contours, fill_courtyards
 from mapgen.features.model import MapFeature
 from mapgen.features.symbols import (
     DEFAULT_SCALE,
     LIDAR_SOURCES,
+    MTBO_TRACKS,
     SPRINT_CODES,
     StageCodes,
     ground_m,
@@ -102,7 +104,7 @@ TOPO50_LINES: dict[str, tuple[str, float]] = {
     "516": ("fence", 15.0),
     "510": ("power", 15.0),
     "511": ("power", 15.0),
-}
+} | dict.fromkeys(MTBO_TRACKS, ("path", 25.0))
 FENCE_SYMBOLS = frozenset({"513", "513.1", "513.2", "515", "516", "518"})
 POWER_SYMBOLS = frozenset({"510", "511", "511.1", "511.2"})
 
@@ -111,6 +113,8 @@ def _line_group(symbol: str) -> str | None:
     """The group a mapped line belongs to: roads and paths (50x except railway
     509), water lines (30x), walls and fences, power lines."""
     if symbol.startswith("50") and not symbol.startswith("509"):
+        return "path"
+    if symbol in MTBO_TRACKS:  # ISMTBOM 815-822
         return "path"
     if symbol.startswith("30"):
         return "water"
@@ -178,6 +182,26 @@ def drop_duplicate_lines(
     return out
 
 
+POINT_SYMBOLS = frozenset({"111", "203.1", "311", "312", "313", "524", "525", "526"})
+TOPO50_POINT_M = 25.0
+
+
+def drop_duplicate_points(features: list[MapFeature]) -> list[MapFeature]:
+    """Drop Topo50 (lds) points with the same symbol from a better source within 25 m."""
+    refs: dict[str, list[BaseGeometry]] = {}
+    for f in features:
+        if f.symbol in POINT_SYMBOLS and f.tags.get("source") != "lds":
+            refs.setdefault(f.symbol, []).append(f.geometry)
+    trees = {symbol: STRtree(geoms) for symbol, geoms in refs.items()}
+    return [
+        f
+        for f in features
+        if f.tags.get("source") != "lds"
+        or f.symbol not in trees
+        or not len(trees[f.symbol].query(f.geometry, "dwithin", TOPO50_POINT_M))
+    ]
+
+
 def _merged_tags(inputs: list[MapFeature]) -> dict[str, str]:
     """Tags of a merged feature: each key's distinct input values, joined by ";".
 
@@ -222,8 +246,15 @@ def merge_touching(features: list[MapFeature], symbol: str, tolerance_m: float) 
     return out
 
 
-def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]:
-    """Cut contours out of buildings; drop knolls on buildings or paved areas."""
+def remove_terrain_on_structures(
+    features: list[MapFeature], *, scale: int = DEFAULT_SCALE, codes: StageCodes = SPRINT_CODES
+) -> list[MapFeature]:
+    """Drop knolls on buildings or paved areas; fit contours to structures.
+
+    Forest maps cut contours out of buildings. Sprint maps carry them straight
+    through (ISSprOM 101), and cut them at stairs and small landform symbols:
+    see built.crop_contours.
+    """
     buildings = [f.geometry for f in features if f.symbol == BUILDING]
     paved = [
         f.geometry
@@ -235,7 +266,8 @@ def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]
     out: list[MapFeature] = []
     for f in features:
         if (
-            f.symbol in CONTOUR_SYMBOLS
+            codes.forest
+            and f.symbol in CONTOUR_SYMBOLS
             and building_union is not None
             and f.geometry.intersects(building_union)
         ):
@@ -247,7 +279,7 @@ def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]
         if f.symbol in KNOLL_SYMBOLS and hard is not None and f.geometry.intersects(hard):
             continue
         out.append(f)
-    return out
+    return out if codes.forest else crop_contours(out, scale)
 
 
 NO_ENTRY = "520"
@@ -414,7 +446,8 @@ def narrow_passages(
 
     min_width_m defaults to MIN_PASSAGE_MM on paper at `scale` (1.6 m at
     1:4000). Features that touch somewhere are still checked elsewhere along
-    their length, and each pinch between a pair is reported.
+    their length, and each pinch between a pair is reported. A standard may ask
+    for less beside some symbols (codes.passage_mm: ISOM cliffs and boulders).
     """
     width = ground_m(MIN_PASSAGE_MM, scale) if min_width_m is None else min_width_m
     hard = [f for f in features if f.symbol in codes.uncrossable]
@@ -428,8 +461,11 @@ def narrow_passages(
             j = int(j)
             if j <= i:
                 continue
-            for loc, d in _pinches(g, geoms[j], width):
-                found.append(NarrowPassage(loc, round(d, 2), (hard[i].symbol, hard[j].symbol)))
+            pair = (hard[i].symbol, hard[j].symbol)
+            special = [codes.passage_mm[s] for s in pair if s in codes.passage_mm]
+            gap = min(width, ground_m(min(special), scale)) if special else width
+            for loc, d in _pinches(g, geoms[j], gap):
+                found.append(NarrowPassage(loc, round(d, 2), pair))
     return found
 
 
@@ -471,9 +507,12 @@ def clean(
     if building_merge_m is None:
         building_merge_m = ground_m(MIN_SAME_COLOUR_GAP_MM, scale)
     out = drop_duplicate_lines(prefer_lds_buildings(repair_areas(features)))
+    out = drop_duplicate_points(out)
     out = merge_touching(out, BUILDING, building_merge_m)
+    if not codes.forest:
+        out = fill_courtyards(out)
     out = repair_areas(clip_to_extent(out, extent))
-    out = remove_terrain_on_structures(out)
+    out = remove_terrain_on_structures(out, scale=scale, codes=codes)
     out = drop_duplicate_cliffs(out, codes=codes)
     out = simplify_no_entry(out, codes=codes)
     return out, narrow_passages(out, scale=scale, codes=codes)

@@ -79,7 +79,7 @@ def _lonlat(points: list[tuple[float, float]]) -> list[list[float]]:
 
 
 def _standard(req: dict[str, Any]) -> MapStandard:
-    """The map type ("sprint" or "forest") of a request."""
+    """The map type ("sprint", "forest" or "mtbo") of a request."""
     map_type = str(req.get("map") or "sprint")
     if map_type not in STANDARDS:
         raise ValueError(f"map must be one of {', '.join(STANDARDS)}")

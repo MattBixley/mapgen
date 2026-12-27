@@ -15,7 +15,8 @@ in ISOM (410 is passable "fight" there, 411 impassable). Pick them with
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 
 DEFAULT_SCALE = 4000
 
@@ -27,8 +28,11 @@ LIDAR_SOURCES = frozenset({"terrain", "lidar", "lidar-rock"})
 WATER = frozenset({"301", "302", "303"})
 
 # A runner cannot cross these: narrow gaps between them are legibility problems.
+# Not 410: ISSprOM 2019-2 renamed it "fight" (barely passable) and gave hedges and
+# other vegetation that shall not be crossed their own symbol, 411. 410.1 is the
+# stage code for hedge lines, written as 411.1 (pipeline.sprint_lines).
 UNCROSSABLE = frozenset(
-    {"521", "515", "518", "520", "410", "410.1", "301", "201", "714", "529", "307"}
+    {"521", "515", "518", "520", "411", "410.1", "301", "201", "714", "529", "307"}
 )
 
 # Ground-cover areas a gap sliver may be merged into. Not 410: impassable
@@ -38,7 +42,13 @@ ABSORBERS = frozenset({"520", "401", "402", "403", "404", "405", "406", "408", "
 # Green vegetation never covers these: buildings, canopies, water, construction,
 # sand, stony ground, rock and marsh (paved 501.x is tested by prefix). Not 520:
 # green stays under private land in the draft so the field check can choose.
-GREEN_BLOCKERS = frozenset({"521", "522", "301", "302", "714", "210", "213", "214", "307", "308"})
+GREEN_BLOCKERS = frozenset(
+    {"521", "522", "301", "302", "714", "210", "213", "214", "307", "308", "411"}
+)
+
+# Line patterns with no ground colour: ISSprOM 308 and 310 shall be combined with
+# a vegetation symbol, so the gap fill gives the ground under them one.
+MARSH_PATTERNS = frozenset({"308", "310"})
 
 # Street and rail centrelines the rules produce (ISSprOM 2019-2 line footprints),
 # where parked cars and kerbs look like walls to the lidar barrier detector
@@ -80,7 +90,17 @@ class StageCodes:
     edges: frozenset[str]
     rock_edges: frozenset[str]
     keep_in_no_entry: frozenset[str]
+    no_fill: frozenset[str] = frozenset()  # areas that still need a ground symbol
     forest: bool = False  # ISOM 2017-2; has symbols ISSprOM lacks, such as 204.5
+    # Screens printed over a ground cover (dots, triangles, blue lines): the
+    # yellows and greens below them stay, so they show runnability and openness.
+    overlays: frozenset[str] = frozenset()
+    # Minimum passage (paper mm) beside a symbol, where it differs from
+    # clean.MIN_PASSAGE_MM.
+    passage_mm: Mapping[str, float] = field(default_factory=dict)
+    # Symbol for ground that only the aerial photo and lidar call paved (low,
+    # flat and grey); None keeps it paved. Mapped paved areas are not affected.
+    guessed_paved: str | None = None
 
 
 SPRINT_CODES = StageCodes(
@@ -91,25 +111,52 @@ SPRINT_CODES = StageCodes(
     edges=EDGE_SYMBOLS,
     rock_edges=ROCK_EDGES,
     keep_in_no_entry=KEEP_IN_NO_ENTRY,
+    no_fill=MARSH_PATTERNS,
 )
+
+# ISOM 2017-2 (2.11.4 and the texts of 308 and 310): broken ground, boulder
+# fields, stony ground and crossable marsh are combined with the vegetation or
+# open land under them; a ruin (523) is only an outline. Not 209 (never on 401)
+# or 307 (never on green).
+ISOM_OVERLAYS = frozenset({"113", "114", "208", "210", "211", "212", "308", "310", "523"})
 
 # ISOM 2017-2: the stage codes stay (the writer aliases them), plus what the
 # forest rules emit: 502/503/504 roads, 509 railway, 513 wall, 410.4 hedge,
 # 532 stairway, 709 out-of-bounds (for ISSprOM 714), 103 form lines.
 # Uncrossable: 410 is "fight" (passable) in ISOM, 411 impassable vegetation,
-# and a 410.1 stage hedge becomes 410.4 "fight, minimum width".
+# and a 410.1 stage hedge becomes 410.4 "fight, minimum width". Passages are
+# 0.4 mm, but 0.25 mm beside an impassable cliff (201) and 0.15 mm beside a
+# gigantic boulder (206) (ISOM 2.11.3, 201, 206).
 FOREST_CODES = StageCodes(
-    uncrossable=(UNCROSSABLE - {"410", "410.1"}) | {"411", "709"},
-    green_blockers=GREEN_BLOCKERS | {"709"},
+    uncrossable=(UNCROSSABLE - {"410", "410.1"}) | {"206", "411", "709"},
+    green_blockers=(GREEN_BLOCKERS - ISOM_OVERLAYS) | {"709"},
     road_lines=ROAD_LINES | {"502", "503", "504", "509"},
     mapped_barriers=MAPPED_BARRIERS | {"513", "410.4"},
     edges=EDGE_SYMBOLS | {"513", "532"},
     rock_edges=ROCK_EDGES | {"513"},
     keep_in_no_entry=KEEP_IN_NO_ENTRY | {"509", "103"},
     forest=True,
+    overlays=ISOM_OVERLAYS,
+    passage_mm={"201": 0.25, "206": 0.15},
+    guessed_paved="403",  # out of town, grey ground is bare earth or gravel
 )
 
-STAGE_CODES: dict[str, StageCodes] = {"sprint": SPRINT_CODES, "forest": FOREST_CODES}
+# ISMTBOM 2022: the ISOM groups, plus its track and path lines (815-822). Tracks
+# stay inside 520, which is cut along them instead (features/mtbo.py).
+MTBO_TRACKS = frozenset({"815", "816", "817", "818", "819", "820", "821", "822"})
+MTBO_CODES = replace(
+    FOREST_CODES,
+    road_lines=FOREST_CODES.road_lines | MTBO_TRACKS,
+    mapped_barriers=FOREST_CODES.mapped_barriers | {"410"},  # a hedge line in ISMTBOM
+    keep_in_no_entry=FOREST_CODES.keep_in_no_entry | MTBO_TRACKS | {"502"},
+    passage_mm={},  # the narrower ISOM passages beside 201 and 206 are ISOM's own
+)
+
+STAGE_CODES: dict[str, StageCodes] = {
+    "sprint": SPRINT_CODES,
+    "forest": FOREST_CODES,
+    "mtbo": MTBO_CODES,
+}
 
 
 def stage_codes(map_type: str) -> StageCodes:

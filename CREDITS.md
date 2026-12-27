@@ -9,7 +9,7 @@ mapgen runs these as separate programs. It does not modify them or link to them.
 | Program | Authors | Licence | How mapgen uses it |
 |---|---|---|---|
 | [karttapullautin](https://github.com/karttapullautin/karttapullautin) (`pullauta`) | Original Perl Karttapullautin by Jarkko Ryyppö ([routegadget.net/karttapullautin](https://www.routegadget.net/karttapullautin/)); Rust port by Raphaël Stefanini, with Anton Berneving and the karttapullautin contributors | GPL-3.0 | Contours, cliffs, knolls and vegetation from lidar. `mapgen setup` downloads the official v2.16.1 release binary for your OS from the project's GitHub release, checks its SHA-256 against a value pinned in mapgen, and runs it unmodified. mapgen does not redistribute it. |
-| [LAStools](https://github.com/LAStools/LAStools) | rapidlasso GmbH, founded by Martin Isenburg | Open-source tools: LGPL-2.1 (`COPYING.txt` in the repository). The rest of the LAStools suite is commercial. | Only the open-source `las2las` (clip tiles, drop noise classes) and `lasinfo` (point counts). mapgen never uses or bundles the licensed LAStools. You install LAStools yourself. |
+| [LAStools](https://github.com/LAStools/LAStools) | rapidlasso GmbH, founded by Martin Isenburg | Open-source tools: LGPL-2.1 (`COPYING.txt` in the repository). The rest of the LAStools suite is commercial. | Only the open-source `las2las` (clip tiles, drop noise classes) and `lasinfo` (point counts). `mapgen setup` downloads the official v2.0.5 release from the project's GitHub, checks its SHA-256 against a value pinned in mapgen, and keeps only those two programs and the licence files, unmodified. mapgen never uses the licensed LAStools and does not redistribute any of it. |
 | [LASzip](https://github.com/LASzip/LASzip) | rapidlasso GmbH / Martin Isenburg and contributors | Apache-2.0 (the copy inside LAStools is covered by LAStools' LGPL-2.1) | LAZ compression and decompression, through LAStools. |
 | [OpenOrienteering Mapper](https://github.com/OpenOrienteering/mapper) | The OpenOrienteering developers | GPL-3.0 | Opens and edits the `.omap` maps mapgen writes. mapgen reads the ISSprOM 2019 and ISOM 2017-2 symbol sets from your Mapper installation. The IOF owns the ISSprOM and ISOM standards themselves. |
 
@@ -39,7 +39,7 @@ Maps made with mapgen must credit their sources. The README's [Data credits](REA
 - Lidar from [OpenTopography](https://opentopography.org/), licensed by the regional or district council that commissioned it, via LINZ (CC BY 4.0). Cite each dataset's DOI.
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 - Council open data, credited on the map from each council config in `src/mapgen/resources/config/council/`.
-- Department of Conservation: [DOC Tracks](https://doc-deptconservation.opendata.arcgis.com/) open data, © Crown copyright, CC BY 4.0.
+- Department of Conservation: [DOC Tracks](https://doc-deptconservation.opendata.arcgis.com/) open data, including mountain bike grades, © Crown copyright, CC BY 4.0.
 
 ## Methods and references
 
@@ -52,6 +52,6 @@ mapgen's algorithms follow published work. The code comments cite these where th
 - [Blaze](https://github.com/Trailblaze-Software/Blaze) by Trailblaze Software, GPL-3.0. The blocked-proportion vegetation density option (`terrain/lidar_vege.py`).
 - Terje Mathisen, ["Lidar point clouds to orienteering base map"](http://tmsw.no/mapping/basemap_generation.html) and his LAStools workflow notes. Height bands, ground smoothing and the detail comparison in `docs/research/terje_lastools_workflow.md`.
 - IOF Map Commission, *Best Practices for Sprint Mapping*, May 2025, CC BY-ND 4.0, hosted by [Swiss Orienteering](https://www.swiss-orienteering.ch/files/kommission_karten/Best_practices_for_sprint_mapping_May_2025.pdf). Sprint generalisation rules (`features/clean.py`, `features/merge.py`).
-- IOF, *International Specification for Sprint Orienteering Maps* (ISSprOM 2019-2) and *International Specification for Orienteering Maps* (ISOM 2017-2). Symbol rules and minimum sizes (`rules/`, `features/compliance.py`).
+- IOF, *International Specification for Sprint Orienteering Maps* (ISSprOM 2019-2, Revisions 5 and 6), *International Specification for Orienteering Maps* (ISOM 2017-2, Revision 6, January 2024) and *International Specification for Mountain Bike Orienteering Maps* (ISMTBOM 2022, Revisions 3 and 4), CC BY-ND 4.0. Symbol rules, dimensions and minimum sizes, consulted and paraphrased (`rules/`, `features/compliance.py`). mapgen is not endorsed by the IOF.
 
 If we have missed or mis-stated a credit, please [open an issue](https://github.com/MattBixley/mapgen/issues).

@@ -43,7 +43,7 @@ def test_isom_footprint_is_the_same_at_both_scales(scale: int) -> None:
 
 
 def test_sprint_tables_by_default_and_for_3000() -> None:
-    assert TABLES["sprint"].m_per_mm(3000) == 3.0
+    assert TABLES["sprint"].m_per_mm(3000) == 4.0  # enlarged to 133 %
     # 401: ISSprOM drops below 0.5 mm² (8 m² at 1:4000); ISOM below 0.55 x 0.55 mm (68 m²).
     patch = box(0, 0, 5, 5)  # 25 m²
     assert check_compliance([f("401", patch)], 4000)[0] != []
@@ -113,3 +113,50 @@ def test_isom_short_cliff_becomes_point() -> None:
 def test_unknown_map_type() -> None:
     with pytest.raises(KeyError):
         check_compliance([], 4000, map_type="trail")
+
+
+# --- ISOM 2017-2 Revision 6 (docs/research/isom2017-2-review.md) ---------------
+
+
+def test_rev6_minimum_sizes() -> None:
+    assert ISOM_AREA_RULES["709"].min_area_mm2 == 9.0 and ISOM_AREA_RULES["709"].min_width_mm == 3.0
+    assert ISOM_AREA_RULES["522"].min_width_mm == 0.4
+    assert ISOM_AREA_RULES["307"].min_width_mm == 0.8
+    assert ISOM_LENGTH_RULES["108"].min_length_mm == 0.7
+    # A 40 x 40 m closed area is under 3 x 3 mm (45 m), a 50 x 50 m one is not.
+    for side, flagged in ((40, True), (50, False)):
+        out, _ = check_compliance([f("709", box(0, 0, side, side))], 15000, map_type="forest")
+        assert bool(out[0].flags) is flagged
+    ruin, _ = check_compliance([f("523", box(0, 0, 11, 11))], 15000, map_type="forest")
+    assert ruin[0].symbol == "523.1"
+    wall, _ = check_compliance([f("106", LineString([(0, 0), (50, 0)]))], 15000, map_type="forest")
+    assert wall[0].symbol == "105"
+
+
+def test_open_form_lines_need_two_dashes() -> None:
+    """103: two dashes (4.2 mm = 63 m) when open, 1.1 mm (16.5 m) when closed."""
+    lines = [f("103", LineString([(0, y), (n, y)])) for y, n in ((0, 60), (50, 64))]
+    ring = f("103", LineString(box(0, 100, 15, 115).exterior.coords))
+    out, report = check_compliance([*lines, ring], 10000, map_type="forest")
+    assert [x.geometry.length for x in out] == [64, 60]
+    assert report.dropped == Counter({"103": 1})
+
+
+def _ring(symbol: str, w: float, h: float, x: float = 0, **tags: str) -> MapFeature:
+    return MapFeature(symbol, LineString(box(x, 0, x + w, h).exterior.coords), tags, [])
+
+
+def test_small_contour_rings_are_dropped_and_counted() -> None:
+    """101: knolls are at least 13.5 x 9 m outside the line, depressions 16.5 x 10.5 m."""
+    knoll = _ring("101", 12, 8)
+    small = _ring("101", 8, 6, x=100)
+    narrow = _ring("102", 14, 5, x=200)
+    pit = _ring("101", 12, 8, x=300, depression="True")
+    big_pit = _ring("101", 15, 9, x=400, depression="True")
+    rings = [knoll, small, narrow, pit, big_pit]
+    out, report = check_compliance(rings, 15000, map_type="forest")
+    assert [x.geometry.bounds[0] for x in out] == [0, 400]
+    assert sum(report.dropped.values()) == 3
+    assert "109/110" in "\n".join(report.markdown())
+    # ISSprOM has no such rule.
+    assert len(check_compliance(rings, 4000)[0]) == 5

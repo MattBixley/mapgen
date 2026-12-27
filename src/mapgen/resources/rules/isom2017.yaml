@@ -6,6 +6,10 @@
 # forest-map practice: roads and paths are lines (502-508) rather than paved
 # areas, form lines are drawn, and settlements and gardens are 520.
 #
+# Numbers follow OOM 0.9.6's set, which is older than ISOM 2017-2 Revision 6:
+# 105 is 105.1 and 513 is 513.1 there, and 203.2 now means a dangerous pit (in
+# OOM it is a cave with a distinct entrance), so caves and mines use 203.1.
+#
 # First matching rule wins (see src/mapgen/features/rules.py for the
 # condition syntax). `symbol: null` drops a feature on purpose.
 #
@@ -17,7 +21,8 @@
 #   501.6-501.20 streets       -> 502 wide road, 503 road, 505 footpath (lines)
 #   505.1/505.2 unpaved paths  -> 505 footpath, 506 small footpath, 504 vehicle track
 #   509.1/509.2 railway, tram  -> 509 railway
-#   513.1/513.2 walls          -> 513 wall (passable), 515 impassable wall
+#   513.1/513.2 walls          -> 513 wall (passable), 513.2 retaining wall,
+#                                 515 impassable wall
 #   410.1 hedge (line)         -> 410.4 vegetation: fight, minimum width (line);
 #                                 ISOM 410.1 is an area with another meaning
 #   501.7 paved track          -> 503 road; unpaved tracks 505.2 -> 504
@@ -70,8 +75,34 @@ rules:
   - {source: lds, layer: pylons, symbol: "524", flags: ["Topo50 1:50k position ±22 m: check", "pylon: high tower (524) visible above the forest, or drop?"]}
   # Old goldfields: dredge tailings are rows of gravel ridges.
   - {source: lds, layer: tailings, symbol: "105", flags: ["Topo50 1:50k position ±22 m: check", "dredge tailings: earth walls (105) or very broken ground area (114)?"]}
-  - {source: lds, layer: shafts, symbol: "112", flags: ["Topo50 1:50k position ±22 m: check", "mine shaft: dangerous; fenced? out of bounds (520)?"]}
-  - {source: lds, layer: mines, symbol: "203.2", flags: ["Topo50 1:50k position ±22 m: check", "mine: entrance or opencast pit; dangerous? out of bounds (520)?"]}
+  # ISOM 203.1 covers mineshafts and caves; Rev. 6 has 203.2 for deadly pits.
+  - {source: lds, layer: shafts, symbol: "203.1", flags: ["Topo50 1:50k position ±22 m: check", "mine shaft: dangerous pit (ISOM 203.2)? tape it; out of bounds (520)?"]}
+  - {source: lds, layer: mines, symbol: "203.1", flags: ["Topo50 1:50k position ±22 m: check", "mine: entrance or opencast pit; dangerous? out of bounds (520)?"]}
+  - {source: lds, layer: caves, symbol: "203.1", flags: ["Topo50 1:50k position ±22 m: check", "cave: turn the symbol to point into the entrance; dangerous pit (ISOM 203.2)?"]}
+  - {source: lds, layer: sinkholes, symbol: "111", flags: ["Topo50 1:50k position ±22 m: check", "sinkhole: steep sides (pit 112)? dangerous pit (ISOM 203.2)? contours if larger"]}
+  # Stopbanks and other embankments: often too low for the contours.
+  - {source: lds, layer: embankments, symbol: "105", flags: ["Topo50 1:50k position ±22 m: check", "embankment or stopbank: earth wall (105) or earth bank (104)?"]}
+  # Stony ground is a screen over the vegetation (ISOM 2.11.4).
+  - {source: lds, layer: scree, symbol: "210", flags: ["Topo50 1:50k position ±22 m: check", "scree: runnability (210/211/212)?"]}
+  - {source: lds, layer: shingle, symbol: "210", flags: ["Topo50 1:50k position ±22 m: check", "shingle: stony ground (210/211) or sandy ground (213)?"]}
+  - {source: lds, layer: reservoirs, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "reservoir: covered? fenced (518)? out of bounds (520)?"]}
+  - {source: lds, layer: lagoons, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "lagoon: crossable shallow water (302) or marsh (308)?"]}
+  - {source: lds, layer: canals, symbol: "304", flags: ["Topo50 1:50k position ±22 m: check", "canal: uncrossable (301)?"]}
+  - {source: lds, layer: canal_areas, symbol: "301", flags: ["Topo50 1:50k position ±22 m: check", "canal: crossable (302)?"]}
+  # ISOM 510 covers cableways and ski lifts.
+  - {source: lds, layer: cableways, symbol: "510", flags: ["Topo50 1:50k position ±22 m: check", "cableway: still there?"]}
+  - {source: lds, layer: ski_lifts, symbol: "510", flags: ["Topo50 1:50k position ±22 m: check", "ski lift: still there?"]}
+  - {source: lds, layer: ski_tows, symbol: "510", flags: ["Topo50 1:50k position ±22 m: check", "ski tow: taken down in summer?"]}
+  # Landmarks. ISOM 526 names trigonometric points.
+  - {source: lds, layer: trigs, symbol: "526", flags: ["Topo50 1:50k position ±22 m: check", "trig: beacon or cairn (0.5 m or higher) still there?"]}
+  - {source: lds, layer: monuments, symbol: "526", flags: ["Topo50 1:50k position ±22 m: check", "monument: cairn (526) or man-made feature (530/531)?"]}
+  - {source: lds, layer: tanks, symbol: "311", flags: ["Topo50 1:50k position ±22 m: check", "tank: prominent water tank (311), or building (521) if large?"]}
+  - {source: lds, layer: windmills, symbol: "525", flags: ["Topo50 1:50k position ±22 m: check", "windmill: small tower (525) or high tower (524)?"]}
+  - {source: lds, layer: masts, symbol: "524", flags: ["Topo50 1:50k position ±22 m: check", "mast: visible above the forest (524), or small tower (525)?"]}
+  - {source: lds, layer: towers, symbol: "524", flags: ["Topo50 1:50k position ±22 m: check", "tower: visible above the forest (524), or small tower (525)?"]}
+  # Listed under "Check race-day access" in report.md, not drawn.
+  - {source: lds, layer: quarries, symbol: null}
+  - {source: lds, layer: rifle_ranges, symbol: null}
 
   # ------------------------------------- council open data (config/council/*.yaml)
   # Each council config maps its own values to common classes (column cls);
@@ -98,9 +129,10 @@ rules:
   - {source: council, layer: "*", when: {cls: water, shape: area}, symbol: "301", flags: ["water: crossable (302)?"]}
   - {source: council, layer: "*", when: {cls: fence}, symbol: "516", flags: ["fence: crossable (516) or impassable (518)?"]}
   - {source: council, layer: "*", when: {cls: [wall, retaining_wall], height_m: ">=1.5"}, symbol: "515", flags: ["wall 1.5 m or higher: impassable wall (515) or cliff (201)?"]}
-  - {source: council, layer: "*", when: {cls: [wall, retaining_wall], height_m: "<1.5"}, symbol: "513"}
+  - {source: council, layer: "*", when: {cls: wall, height_m: "<1.5"}, symbol: "513"}
+  - {source: council, layer: "*", when: {cls: retaining_wall, height_m: "<1.5"}, symbol: "513.2"}
   - {source: council, layer: "*", when: {cls: wall}, symbol: "515", flags: ["wall: impassable (515) or passable (513)?"]}
-  - {source: council, layer: "*", when: {cls: retaining_wall}, symbol: "513", flags: ["retaining wall: height unknown; impassable (515) if 1.5 m or higher"]}
+  - {source: council, layer: "*", when: {cls: retaining_wall}, symbol: "513.2", flags: ["retaining wall: height unknown; impassable (515) if 1.5 m or higher"]}
   - {source: council, layer: "*", when: {cls: seawall}, symbol: "515", flags: ["seawall: impassable wall (515) or cliff (201/202)?"]}
   - {source: council, layer: "*", when: {cls: hedge}, symbol: "410.4", flags: ["hedge: gaps?"]}
   - {source: council, layer: "*", when: {cls: steps, shape: line}, symbol: "532"}
@@ -113,6 +145,9 @@ rules:
   - {source: council, layer: "*", symbol: null}
 
   # ------------------------------------------- lidar terrain (pullauta)
+  # `depression` stays as a tag: compliance treats small rings by it.
+  - {source: terrain, layer: contour, when: {kind: index, depression: ["True", "true", "1"]}, symbol: "102", min_length_m: 10, keep_tags: [depression]}
+  - {source: terrain, layer: contour, when: {kind: contour, depression: ["True", "true", "1"]}, symbol: "101", min_length_m: 10, keep_tags: [depression]}
   - {source: terrain, layer: contour, when: {kind: index}, symbol: "102", min_length_m: 10}
   - {source: terrain, layer: contour, when: {kind: contour}, symbol: "101", min_length_m: 10}
   # Forest maps use form lines where contours miss a feature (ISOM 103);
@@ -147,6 +182,7 @@ rules:
   # Street furniture: omitted.
   - {source: osm, layer: points, when: {amenity: [bench, waste_basket, bicycle_parking, vending_machine, post_box, telephone, recycling, parking_entrance, atm, charging_station]}, symbol: null}
   - {source: osm, layer: points, when: {highway: "*"}, symbol: null}
+  - {source: osm, layer: points, when: {barrier: [stile, kissing_gate]}, symbol: "519", flags: ["stile or gate: is the fence drawn? turn the symbol across it"]}
   - {source: osm, layer: points, when: {barrier: "*"}, symbol: null}
   - {source: osm, layer: points, when: {entrance: "*"}, symbol: null}
   - {source: osm, layer: points, when: {man_made: [street_cabinet, utility_pole, manhole, surveillance, flagpole]}, symbol: null}
@@ -154,15 +190,22 @@ rules:
   # Single trees: prominence can't be told from the data; add them in the field.
   - {source: osm, layer: points, when: {natural: tree}, symbol: null}
   - {source: osm, layer: points, when: {natural: spring}, symbol: "312"}
-  - {source: osm, layer: points, when: {natural: cave_entrance}, symbol: "203.2"}
-  - {source: osm, layer: points, when: {natural: stone}, symbol: "204", flags: ["boulder: height (204/205)?"]}
+  - {source: osm, layer: points, when: {natural: cave_entrance}, symbol: "203.1", flags: ["cave: turn the symbol to point into the entrance; dangerous pit (ISOM 203.2)?"]}
+  - {source: osm, layer: points, when: {natural: sinkhole}, symbol: "111", flags: ["sinkhole: steep sides (pit 112)? dangerous pit (ISOM 203.2)?"]}
+  - {source: osm, layer: points, when: {man_made: [mineshaft, adit]}, symbol: "203.1", flags: ["mine: dangerous pit (ISOM 203.2)? out of bounds (520)?"]}
+  - {source: osm, layer: points, when: {waterway: waterfall}, symbol: "313", flags: ["waterfall: impassable cliff (201) across the stream?"]}
+  - {source: osm, layer: points, when: {natural: [stone, rock]}, symbol: "204", flags: ["boulder: height (204/205)?"]}
   - {source: osm, layer: points, when: {amenity: fountain}, symbol: "311"}
   - {source: osm, layer: points, when: {man_made: [water_well, water_tank, storage_tank]}, symbol: "311"}
   - {source: osm, layer: points, when: {amenity: drinking_water}, symbol: null}
   - {source: osm, layer: points, when: {amenity: hunting_stand}, symbol: "525"}
   - {source: osm, layer: points, when: {man_made: tower, "tower:type": lighting}, symbol: null}
   - {source: osm, layer: points, when: {man_made: [tower, mast, chimney, water_tower]}, symbol: "524"}
-  # ISOM 526 covers cairns, memorial and boundary stones.
+  - {source: osm, layer: points, when: {man_made: [windmill, windpump]}, symbol: "525", flags: ["windmill: small tower (525) or high tower (524)?"]}
+  # ISOM 526 covers cairns, memorial and boundary stones and trig points.
+  - {source: osm, layer: points, when: {man_made: cairn}, symbol: "526"}
+  - {source: osm, layer: points, when: {man_made: survey_point}, symbol: "526", flags: ["survey mark: beacon or cairn 0.5 m or higher, or drop?"]}
+  - {source: osm, layer: points, when: {historic: ruins}, symbol: "523.1", flags: ["ruin: what is left? draw its plan (523) if 12 m or longer"]}
   - {source: osm, layer: points, when: {historic: [memorial, monument, boundary_stone]}, symbol: "526"}
   - {source: osm, layer: points, when: {tourism: artwork}, symbol: "531", flags: ["artwork: keep only if prominent"]}
   # Picnic tables: prominent man-made feature, as in Mapper's OSM-ISOM CRT.
@@ -216,9 +259,13 @@ rules:
     when: {highway: steps}
     symbol: "532"
     flags: ["stairs: at least 3 steps?"]
-  # Tracks are vehicle tracks whatever their surface; sealed ones are roads.
+  # Tracks are vehicle tracks whatever their surface; sealed ones, and those
+  # tagged grade1 (hard, usable in all weather), are roads (ISOM 503).
   - {source: osm, layer: lines, when: {highway: track, surface: [asphalt, paved, concrete, paving_stones, sett, "concrete:plates"]}, symbol: "503"}
+  - {source: osm, layer: lines, when: {highway: track, tracktype: grade1}, symbol: "503", flags: ["track grade1: all-weather road (503) or vehicle track (504)?"]}
   - {source: osm, layer: lines, when: {highway: track}, symbol: "504"}
+  # Hard to see on the ground (OSM trail_visibility): ISOM 507.
+  - {source: osm, layer: lines, when: {highway: [path, footway, bridleway], trail_visibility: [bad, horrible, "no"]}, symbol: "507", flags: ["path: hard to see; less distinct path (507) or drop?"]}
   # Paths: line symbols by width and distinctness.
   - {source: osm, layer: lines, when: {highway: [footway, pedestrian, cycleway, bridleway]}, symbol: "505"}
   - {source: osm, layer: lines, when: {highway: path, surface: [asphalt, paved, concrete, paving_stones, sett, "concrete:plates", compacted, fine_gravel, gravel]}, symbol: "505"}
@@ -234,6 +281,7 @@ rules:
   - {source: osm, layer: lines, when: {railway: "*"}, symbol: null}
 
   - {source: osm, layer: lines, when: {power: line}, symbol: "511"}
+  - {source: osm, layer: lines, when: {aerialway: [cable_car, gondola, mixed_lift, chair_lift, drag_lift, t-bar, j-bar, platter, rope_tow, goods]}, symbol: "510"}
   - {source: osm, layer: lines, when: {power: minor_line}, symbol: "510"}
   - {source: osm, layer: lines, when: {power: "*"}, symbol: null}
 
@@ -252,14 +300,17 @@ rules:
   - source: osm
     layer: lines
     when: {barrier: retaining_wall}
-    symbol: "513"
+    symbol: "513.2"
     flags: ["retaining wall: passable? high ones are 515 or cliff 201"]
   - {source: osm, layer: lines, when: {barrier: hedge}, symbol: "410.4", flags: ["hedge: gaps?"]}
+  - {source: osm, layer: lines, when: {barrier: ditch}, symbol: "108", flags: ["ditch: dry (107 if 1 m or deeper, 108) or wet (306)?"]}
   - {source: osm, layer: lines, when: {barrier: [kerb, bollard, gate, lift_gate, chain, cable_barrier]}, symbol: null}
   - {source: osm, layer: lines, when: {barrier: "*"}, symbol: null, report: true}
 
   - {source: osm, layer: lines, when: {natural: cliff}, symbol: "201", flags: ["cliff: height and passability"]}
   - {source: osm, layer: lines, when: {man_made: embankment}, symbol: "104", flags: ["earth bank: height and passability?"]}
+  - {source: osm, layer: lines, when: {man_made: dyke}, symbol: "105", flags: ["stopbank: earth wall (105) or earth bank (104)?"]}
+  - {source: osm, layer: lines, when: {man_made: cutline}, symbol: "508", flags: ["cut line: runnability along it (508.1-508.4)? a path (505-507)?"]}
   - {source: osm, layer: lines, when: {natural: earth_bank}, symbol: "104", flags: ["earth bank: height and passability?"]}
   - {source: osm, layer: lines, when: {natural: tree_row}, symbol: "410.4", flags: ["tree row: shelterbelt (410.4), or separate trees (418)?"]}
   # The sea: features/water.py turns coastlines (sea on the right) into a 301
@@ -292,6 +343,9 @@ rules:
   - {source: osm, layer: polygons, when: {building: [roof, carport]}, symbol: "522", flags: ["canopy: passable underneath?"]}
   - {source: osm, layer: polygons, when: {amenity: shelter}, symbol: "522", flags: ["canopy: passable underneath?"]}
   - {source: osm, layer: polygons, when: {building: construction}, symbol: "709", flags: ["construction: still closed?"]}
+  - {source: osm, layer: polygons, when: {building: ruins}, symbol: "523", flags: ["ruin: what is left?"]}
+  - {source: osm, layer: polygons, when: {building: "*", ruins: "yes"}, symbol: "523", flags: ["ruin: what is left?"]}
+  - {source: osm, layer: polygons, when: {historic: ruins, building: null}, symbol: "523", flags: ["ruin: a building's outline, or a whole site?"]}
   - {source: osm, layer: polygons, when: {building: "*"}, symbol: "521", min_area_m2: 2}
   - {source: osm, layer: polygons, when: {"building:part": "*"}, symbol: null}
 
@@ -346,6 +400,7 @@ rules:
   - {source: osm, layer: polygons, when: {natural: scrub}, symbol: "408", flags: ["vegetation: runnability"]}
   - {source: osm, layer: polygons, when: {natural: [heath, grassland]}, symbol: "403"}
   - {source: osm, layer: polygons, when: {natural: bare_rock}, symbol: "214"}
+  - {source: osm, layer: polygons, when: {natural: scree}, symbol: "210", flags: ["scree: runnability (210/211/212)?"]}
   - {source: osm, layer: polygons, when: {natural: shingle}, symbol: "210", flags: ["shingle: stony ground (210) or sandy ground (213)?"]}
   - {source: osm, layer: polygons, when: {natural: [sand, beach]}, symbol: "213"}
   - {source: osm, layer: polygons, when: {barrier: hedge}, symbol: "410"}
