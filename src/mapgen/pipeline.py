@@ -70,7 +70,7 @@ from mapgen.terrain.cliff_side import orient_cliffs
 from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.generalise import scaled_cleanup
-from mapgen.terrain.landcover import derive_landcover, landcover_nir
+from mapgen.terrain.landcover import derive_landcover, landcover_nir, paved_as
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
 from mapgen.terrain.lidar_vege import DEFAULT_DENSITY, lidar_greens
@@ -781,7 +781,7 @@ def build(
         )
         log.info("private land: %d olive (520) blocks", len(private))
         features += private
-    landcover = src.landcover
+    landcover = paved_as(src.landcover, codes.guessed_paved)
     greens: list[MapFeature] = []
     if src.grid is not None and area.vegetation_source == "lidar":
         # Lidar undergrowth density on a 1 m grid (Trier NDVD); pullauta's
@@ -843,6 +843,7 @@ def build(
         scale=size_scale,
         pullauta_greens=bool(greens),
         no_fill=codes.no_fill,
+        guessed_paved=codes.guessed_paved,
     )
     if mtbo:
         features, _ = to_mtbo(features)  # gap fill emits landcover codes

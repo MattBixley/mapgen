@@ -98,6 +98,9 @@ class StageCodes:
     # Minimum passage (paper mm) beside a symbol, where it differs from
     # clean.MIN_PASSAGE_MM.
     passage_mm: Mapping[str, float] = field(default_factory=dict)
+    # Symbol for ground that only the aerial photo and lidar call paved (low,
+    # flat and grey); None keeps it paved. Mapped paved areas are not affected.
+    guessed_paved: str | None = None
 
 
 SPRINT_CODES = StageCodes(
@@ -135,6 +138,7 @@ FOREST_CODES = StageCodes(
     forest=True,
     overlays=ISOM_OVERLAYS,
     passage_mm={"201": 0.25, "206": 0.15},
+    guessed_paved="403",  # out of town, grey ground is bare earth or gravel
 )
 
 # ISMTBOM 2022: the ISOM groups, plus its track and path lines (815-822). Tracks

@@ -171,3 +171,21 @@ def test_marsh_gets_a_ground_colour_under_its_lines() -> None:
     assert next(x for x in out if x.symbol == "401").geometry.area == pytest.approx(250)
     out, _ = fill_gaps([marsh, land], frame)
     assert next(x for x in out if x.symbol == "401").geometry.area == pytest.approx(225)
+
+
+def test_guessed_paving_is_rough_open_outside_town(tmp_path: Path) -> None:
+    """Waikaia: grey ground seen only from the air is bare earth, not 501."""
+    from mapgen.features.symbols import stage_codes
+    from mapgen.terrain.landcover import FLAG_BARE, GRASS, PAVED, paved_as, to_features
+
+    square = box(0, 0, 100, 100)
+    guessed = to_features({PAVED: [square], GRASS: [square]})
+    lc = _raster(tmp_path / "landcover.tif", PAVED)
+    feats = [MapFeature("520", box(0, 0, 20, 20))]
+    for map_type, symbol in (("sprint", "501.5"), ("forest", "403"), ("mtbo", "403")):
+        code = stage_codes(map_type).guessed_paved
+        drawn = {f.symbol: f.flags for f in paved_as(guessed, code)}
+        assert set(drawn) == {"401", symbol}, map_type
+        assert (drawn[symbol] == [FLAG_BARE]) == (map_type != "sprint")
+        _out, rep = fill_gaps(feats, box(0, 0, 40, 20), lc, guessed_paved=code)
+        assert rep.filled == {symbol: 1}, map_type

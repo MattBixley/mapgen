@@ -40,7 +40,7 @@ from shapely.ops import unary_union
 
 from mapgen.features.model import MapFeature
 from mapgen.features.symbols import ABSORBERS, DEFAULT_SCALE, ground_m2
-from mapgen.terrain.landcover import CLASS_SYMBOLS, SHRUB
+from mapgen.terrain.landcover import CLASS_SYMBOLS, PAVED, SHRUB
 
 log = logging.getLogger(__name__)
 
@@ -167,6 +167,7 @@ def fill_gaps(
     scale: int = DEFAULT_SCALE,
     pullauta_greens: bool = False,
     no_fill: frozenset[str] = frozenset(),
+    guessed_paved: str | None = None,
 ) -> tuple[list[MapFeature], GapReport]:
     """Merge slivers into neighbours and fill larger gaps from the landcover raster.
 
@@ -175,12 +176,15 @@ def fill_gaps(
     pullauta and removed the landcover shrub, so shrub is not filled here.
     no_fill: area symbols without a ground colour (marsh lines); the ground
     under them is filled like any other gap.
+    guessed_paved: symbol for paved landcover (StageCodes.guessed_paved).
     """
     if sliver_m2 is None:
         sliver_m2 = ground_m2(SLIVER_MM2, scale)
     symbols = dict(LANDCOVER_SYMBOL)
     if pullauta_greens:
         del symbols[SHRUB]
+    if guessed_paved is not None:
+        symbols[PAVED] = guessed_paved
     report = GapReport()
     areas = [
         f.geometry

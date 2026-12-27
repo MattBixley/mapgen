@@ -20,6 +20,7 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 - Forest maps follow ISOM 2017-2 Revision 6 (January 2024) for minimum sizes and passages. Form lines shorter than two dashes (63 m) and contour rings too small to read are left out and counted in report.md.
 - Forest maps: caves and mines are 203.1 and retaining walls 513.2. All-weather tracks are roads (503), and hard-to-see paths are less distinct paths (507).
+- Forest maps: ground that only the aerial photo and lidar suggest is paved is now rough open land (403), flagged to check, because out of town it is usually bare earth or gravel. Paved areas mapped by OpenStreetMap or a council stay paved. Mountain bike maps do the same.
 - Sprint maps follow ISSprOM 2019-2 Revision 6 for minimum sizes. Contours run through buildings, and courtyards with no mapped way in are filled and flagged. Mapped widths, heights and step counts choose the path, stairs and wall symbols. 5 m contours are accepted for steep areas.
 - Sprint maps at 1:3000 enlarge every symbol to 133 %, as ISSprOM requires.
 

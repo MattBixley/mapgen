@@ -155,6 +155,7 @@ WATER_MIN_AREA_M2 = 50.0
 FLAG_CANOPY = "vegetation: canopy from lidar; runnable underneath?"
 FLAG_SHRUB = "vegetation: shrubs from lidar/aerial; runnability?"
 FLAG_PAVED = "paved? (from aerial + lidar)"
+FLAG_BARE = "bare ground from aerial + lidar: rough open (403), or paved (501)?"
 FLAG_TREE = "tree from lidar canopy; prominent?"
 FLAG_WATER = "water from lidar/NDVI: shoreline? crossable?"
 
@@ -525,6 +526,21 @@ def _height_at(ndsm: FloatArray, grid: Grid, pt: Point) -> float:
     if 0 <= r < grid.shape[0] and 0 <= c < grid.shape[1] and not np.isnan(ndsm[r, c]):
         return float(ndsm[r, c])
     return 0.0
+
+
+def paved_as(features: list[MapFeature], symbol: str | None) -> list[MapFeature]:
+    """Landcover with its paved candidates drawn as ``symbol`` (None: unchanged).
+
+    Low, flat, grey ground is asphalt in town, but bare earth or gravel elsewhere.
+    """
+    if symbol is None:
+        return features
+    return [
+        MapFeature(symbol, f.geometry, dict(f.tags) | {"class": "bare"}, [FLAG_BARE])
+        if f.symbol == CLASS_SYMBOLS[PAVED]
+        else f
+        for f in features
+    ]
 
 
 def to_features(
