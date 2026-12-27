@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import errno
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -244,3 +245,11 @@ def test_newest_mapper_symbol_sets_are_found(
     own = tmp_path / "own"
     own.mkdir()
     assert locate(SYMBOLS, {"MAPGEN_OOM_SYMBOLS": str(own)}).path == own
+
+
+def test_release_smoke_check_expects_every_rule_set() -> None:
+    """release.yml runs only on a tag: 0.6.0 failed there on a stale rule-set count."""
+    workflow = Path(__file__).parents[1] / ".github/workflows/release.yml"
+    found = re.search(r"\^data \+(\d+) rule sets", workflow.read_text(encoding="utf-8"))
+    assert found is not None
+    assert int(found[1]) == len(list(RULES_DIR.glob("*.yaml")))
