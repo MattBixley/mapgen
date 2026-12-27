@@ -13,6 +13,7 @@ from mapgen.features.clean import (
     remove_terrain_on_structures,
 )
 from mapgen.features.model import MapFeature
+from mapgen.features.symbols import FOREST_CODES
 
 
 def f(symbol: str, geom: object, source: str = "osm", flags: list[str] | None = None) -> MapFeature:
@@ -89,12 +90,16 @@ def test_contours_cut_and_knolls_removed() -> None:
         f("109", Point(25, 25)),  # on paved area: removed
         f("109", Point(50, 50)),  # kept
     ]
-    out = remove_terrain_on_structures(feats)
+    out = remove_terrain_on_structures(feats, codes=FOREST_CODES)
     contours = [x for x in out if x.symbol == "101"]
     assert len(contours) == 2 and all(
         not c.geometry.intersects(box(4.1, -1, 5.9, 1)) for c in contours
     )
     assert [x.geometry for x in out if x.symbol == "109"] == [Point(50, 50)]
+    # ISSprOM 101: sprint contours run on through the building.
+    sprint = remove_terrain_on_structures(feats)
+    assert [x.geometry.length for x in sprint if x.symbol == "101"] == [10]
+    assert [x.geometry for x in sprint if x.symbol == "109"] == [Point(50, 50)]
 
 
 def test_narrow_passages() -> None:

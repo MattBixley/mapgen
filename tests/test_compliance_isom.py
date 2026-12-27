@@ -43,7 +43,7 @@ def test_isom_footprint_is_the_same_at_both_scales(scale: int) -> None:
 
 
 def test_sprint_tables_by_default_and_for_3000() -> None:
-    assert TABLES["sprint"].m_per_mm(3000) == 3.0
+    assert TABLES["sprint"].m_per_mm(3000) == 4.0  # enlarged to 133 %
     # 401: ISSprOM drops below 0.5 mm² (8 m² at 1:4000); ISOM below 0.55 x 0.55 mm (68 m²).
     patch = box(0, 0, 5, 5)  # 25 m²
     assert check_compliance([f("401", patch)], 4000)[0] != []

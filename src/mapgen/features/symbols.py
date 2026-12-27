@@ -28,8 +28,11 @@ LIDAR_SOURCES = frozenset({"terrain", "lidar", "lidar-rock"})
 WATER = frozenset({"301", "302", "303"})
 
 # A runner cannot cross these: narrow gaps between them are legibility problems.
+# Not 410: ISSprOM 2019-2 renamed it "fight" (barely passable) and gave hedges and
+# other vegetation that shall not be crossed their own symbol, 411. 410.1 is the
+# stage code for hedge lines, written as 411.1 (pipeline.sprint_lines).
 UNCROSSABLE = frozenset(
-    {"521", "515", "518", "520", "410", "410.1", "301", "201", "714", "529", "307"}
+    {"521", "515", "518", "520", "411", "410.1", "301", "201", "714", "529", "307"}
 )
 
 # Ground-cover areas a gap sliver may be merged into. Not 410: impassable
@@ -39,7 +42,13 @@ ABSORBERS = frozenset({"520", "401", "402", "403", "404", "405", "406", "408", "
 # Green vegetation never covers these: buildings, canopies, water, construction,
 # sand, stony ground, rock and marsh (paved 501.x is tested by prefix). Not 520:
 # green stays under private land in the draft so the field check can choose.
-GREEN_BLOCKERS = frozenset({"521", "522", "301", "302", "714", "210", "213", "214", "307", "308"})
+GREEN_BLOCKERS = frozenset(
+    {"521", "522", "301", "302", "714", "210", "213", "214", "307", "308", "411"}
+)
+
+# Line patterns with no ground colour: ISSprOM 308 and 310 shall be combined with
+# a vegetation symbol, so the gap fill gives the ground under them one.
+MARSH_PATTERNS = frozenset({"308", "310"})
 
 # Street and rail centrelines the rules produce (ISSprOM 2019-2 line footprints),
 # where parked cars and kerbs look like walls to the lidar barrier detector
@@ -81,6 +90,7 @@ class StageCodes:
     edges: frozenset[str]
     rock_edges: frozenset[str]
     keep_in_no_entry: frozenset[str]
+    no_fill: frozenset[str] = frozenset()  # areas that still need a ground symbol
     forest: bool = False  # ISOM 2017-2; has symbols ISSprOM lacks, such as 204.5
     # Screens printed over a ground cover (dots, triangles, blue lines): the
     # yellows and greens below them stay, so they show runnability and openness.
@@ -98,6 +108,7 @@ SPRINT_CODES = StageCodes(
     edges=EDGE_SYMBOLS,
     rock_edges=ROCK_EDGES,
     keep_in_no_entry=KEEP_IN_NO_ENTRY,
+    no_fill=MARSH_PATTERNS,
 )
 
 # ISOM 2017-2 (2.11.4 and the texts of 308 and 310): broken ground, boulder

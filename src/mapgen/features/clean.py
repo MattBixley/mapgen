@@ -21,6 +21,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points, unary_union
 
 from mapgen.area import BBox
+from mapgen.features.built import crop_contours, fill_courtyards
 from mapgen.features.model import MapFeature
 from mapgen.features.symbols import (
     DEFAULT_SCALE,
@@ -245,8 +246,15 @@ def merge_touching(features: list[MapFeature], symbol: str, tolerance_m: float) 
     return out
 
 
-def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]:
-    """Cut contours out of buildings; drop knolls on buildings or paved areas."""
+def remove_terrain_on_structures(
+    features: list[MapFeature], *, scale: int = DEFAULT_SCALE, codes: StageCodes = SPRINT_CODES
+) -> list[MapFeature]:
+    """Drop knolls on buildings or paved areas; fit contours to structures.
+
+    Forest maps cut contours out of buildings. Sprint maps carry them straight
+    through (ISSprOM 101), and cut them at stairs and small landform symbols:
+    see built.crop_contours.
+    """
     buildings = [f.geometry for f in features if f.symbol == BUILDING]
     paved = [
         f.geometry
@@ -258,7 +266,8 @@ def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]
     out: list[MapFeature] = []
     for f in features:
         if (
-            f.symbol in CONTOUR_SYMBOLS
+            codes.forest
+            and f.symbol in CONTOUR_SYMBOLS
             and building_union is not None
             and f.geometry.intersects(building_union)
         ):
@@ -270,7 +279,7 @@ def remove_terrain_on_structures(features: list[MapFeature]) -> list[MapFeature]
         if f.symbol in KNOLL_SYMBOLS and hard is not None and f.geometry.intersects(hard):
             continue
         out.append(f)
-    return out
+    return out if codes.forest else crop_contours(out, scale)
 
 
 NO_ENTRY = "520"
@@ -500,8 +509,10 @@ def clean(
     out = drop_duplicate_lines(prefer_lds_buildings(repair_areas(features)))
     out = drop_duplicate_points(out)
     out = merge_touching(out, BUILDING, building_merge_m)
+    if not codes.forest:
+        out = fill_courtyards(out)
     out = repair_areas(clip_to_extent(out, extent))
-    out = remove_terrain_on_structures(out)
+    out = remove_terrain_on_structures(out, scale=scale, codes=codes)
     out = drop_duplicate_cliffs(out, codes=codes)
     out = simplify_no_entry(out, codes=codes)
     return out, narrow_passages(out, scale=scale, codes=codes)

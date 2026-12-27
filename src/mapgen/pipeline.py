@@ -44,6 +44,7 @@ from mapgen.features.gaps import fill_gaps
 from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
 from mapgen.features.mtbo import adopt_doc_grades, cut_no_entry, near_misses, overprint, to_mtbo
+from mapgen.features.openings import MIN_OPENING_MM, narrow_openings, place_crossings
 from mapgen.features.private import private_land
 from mapgen.features.rideability import with_ride
 from mapgen.features.rules import Rule, RuleReport, classify, load_rules
@@ -60,7 +61,7 @@ from mapgen.fetch.osm import fetch_osm
 from mapgen.omap.georef import Georef, georef_for_area
 from mapgen.omap.mtbo_symbols import LIMITATIONS, adapt_to_ismtbom
 from mapgen.omap.surround import build_surround, frame_polygon
-from mapgen.omap.symbols import load_symbol_set, symbol_set_for
+from mapgen.omap.symbols import UNCROSSABLE_HEDGE, load_symbol_set, symbol_set_for
 from mapgen.omap.writer import Template, WriteReport, write_omap
 from mapgen.resources import CONFIG_DIR
 from mapgen.terrain.barriers import cliffs_to_retaining_walls, detect_barriers, detect_shelterbelts
@@ -674,6 +675,11 @@ def mtbo_notes(features: list[MapFeature], dropped: Counter[str], gaps: int) -> 
     return lines
 
 
+def sprint_lines(features: list[MapFeature]) -> list[MapFeature]:
+    """Hedge lines to ISSprOM 2019-2: stage code 410.1 -> 411.1 uncrossable vegetation."""
+    return [replace(f, symbol=UNCROSSABLE_HEDGE) if f.symbol == "410.1" else f for f in features]
+
+
 def write_report(
     path: Path,
     area: Area,
@@ -685,6 +691,7 @@ def write_report(
     compliance: ComplianceReport | None = None,
     skipped: list[str] | None = None,
     mtbo: list[str] | None = None,
+    openings: list[NarrowPassage] | None = None,
 ) -> None:
     """A Markdown summary of what was mapped, dropped and needs checking."""
     lines = [f"# mapgen build report: {area.name}", ""]
@@ -712,6 +719,15 @@ def write_report(
         f"at E{p.location.x:.0f} N{p.location.y:.0f}"
         for p in passages[:200]
     ]
+    if openings:
+        min_open = MIN_OPENING_MM * area.standard.m_per_mm(area.scale)
+        lines += ["", f"## Narrow openings in barriers (< {min_open:g} m): {len(openings)}", ""]
+        lines += ["Widen each one that runners may use to 1.0 mm, close the others.", ""]
+        lines += [
+            f"- {p.width_m} m between {p.symbols[0]} and {p.symbols[1]} "
+            f"at E{p.location.x:.0f} N{p.location.y:.0f}"
+            for p in openings[:200]
+        ]
     if compliance is not None:
         lines += ["", f"## Compliance ({area.standard.standard} minimum sizes)", ""]
         lines += compliance.markdown()
@@ -740,7 +756,10 @@ def build(
     # before minutes of downloads, not after.
     georef = georef_for_area(area)
     frame = frame_polygon(area, georef)
-    symbol_set = load_symbol_set(symbol_set_for(area, symbols_dir))
+    symbol_set = load_symbol_set(
+        symbol_set_for(area, symbols_dir),
+        enlargement=area.standard.symbol_enlargement(area.scale),
+    )
     mtbo = area.map == "mtbo"
     if mtbo:
         symbol_set = adapt_to_ismtbom(symbol_set, area.scale)
@@ -807,6 +826,10 @@ def build(
         log.info("lidar steep rock: %d features", len(rock))
         features += rock
     features, passages = clean(features, frame, codes=codes, **_scale_kw(clean, size_scale))
+    openings: list[NarrowPassage] = []
+    if area.map == "sprint":
+        features = place_crossings(features)
+        openings = narrow_openings(features, size_scale)
     features = _cliffs_downhill(features, src)  # before short cliffs become points
     left_out: Counter[str] = Counter()
     if mtbo:  # compliance and the writer see ISMTBOM codes only
@@ -814,7 +837,12 @@ def build(
     features, compliance = check_compliance(features, scale, frame, map_type=area.map)
     log.info("compliance: %d -> %d features", compliance.features_in, compliance.features_out)
     features, _gaps = fill_gaps(
-        features, frame, src.landcover_tif, scale=size_scale, pullauta_greens=bool(greens)
+        features,
+        frame,
+        src.landcover_tif,
+        scale=size_scale,
+        pullauta_greens=bool(greens),
+        no_fill=codes.no_fill,
     )
     if mtbo:
         features, _ = to_mtbo(features)  # gap fill emits landcover codes
@@ -826,6 +854,8 @@ def build(
         ride_notes = None
     if area.map == "forest":
         features = isom_lines(features)
+    elif area.map == "sprint":
+        features = sprint_lines(features)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
 
     extent = src.extent if src.extent is not None else data_area(area, georef).buffered_bbox
@@ -876,5 +906,6 @@ def build(
         compliance,
         skipped=src.skipped,
         mtbo=ride_notes,
+        openings=openings,
     )
     return BuildResult(omap, report_path, report, rule_report, passages, flags, compliance)

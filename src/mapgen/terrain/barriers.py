@@ -356,7 +356,9 @@ def detect_shelterbelts(
     wide = opening(tall, max(1, round(p.max_width_m / 2 / cell)))
     narrow = tall & ~dilate(wide, 1)
     narrow = np.asarray(sieve(narrow.astype(np.uint8), 8, connectivity=8), dtype=bool) & narrow
-    existing = [f.geometry for f in mapped or [] if f.symbol in {"405", "410", "410.1", "521"}]
+    existing = [
+        f.geometry for f in mapped or [] if f.symbol in {"405", "410", "410.1", "411", "521"}
+    ]
     existing_zone = _prepared(existing, DUPLICATE_M)
     out: list[MapFeature] = []
     t = rasters.transform

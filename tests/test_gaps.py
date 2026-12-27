@@ -161,3 +161,13 @@ def test_clip_with_no_polygon_part_is_empty(monkeypatch: pytest.MonkeyPatch) -> 
     feats = [MapFeature("401", box(0, 0, 10, 10))]
     out, _ = gaps.fill_gaps(feats, frame)  # every neighbour clips to nothing
     assert out
+
+
+def test_marsh_gets_a_ground_colour_under_its_lines() -> None:
+    """ISSprOM 308: combined with a vegetation symbol to show runnability."""
+    marsh, land = MapFeature("308", box(0, 0, 5, 5)), MapFeature("401", box(5, 0, 50, 5))
+    frame = box(0, 0, 50, 5)
+    out, _ = fill_gaps([marsh, land], frame, no_fill=frozenset({"308"}))
+    assert next(x for x in out if x.symbol == "401").geometry.area == pytest.approx(250)
+    out, _ = fill_gaps([marsh, land], frame)
+    assert next(x for x in out if x.symbol == "401").geometry.area == pytest.approx(225)

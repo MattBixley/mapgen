@@ -52,8 +52,8 @@ class MapStandard:
     def m_per_mm(self, scale: int) -> float:
         """Ground metres per paper millimetre of the standard's symbol sizes.
 
-        ISSprOM: scale/1000 (4 m at 1:4000). ISOM: 15 m at 1:15000 and at
-        1:10000, whose symbols are enlarged to 150 %. Every legibility size
+        ISSprOM: 4 m at 1:4000 and at 1:3000, whose symbols are enlarged to
+        133 %. ISOM: 15 m at 1:15000 and at 1:10000 (150 %). Every legibility size
         (gaps, merges, slivers, minimum areas) converts through this.
 
         ISMTBOM: scale/1000 times the enlargement, 7.5 m at 1:5000.
@@ -67,8 +67,21 @@ class MapStandard:
         """Scale of the OOM symbol set that a map at ``scale`` uses."""
         return dict(self.symbol_scales)[scale]
 
+    def symbol_enlargement(self, scale: int) -> float:
+        """How much to enlarge the symbol set for a map at ``scale``.
 
-# ISSprOM 2019-2: 1:4000, or 1:3000 drawn with the 1:4000 symbol set.
+        1:3000 sprint maps are the 1:4000 map enlarged (ISSprOM 3.1), and OOM has
+        no 1:3000 set, so the 1:4000 symbols are drawn at 4/3 of their size.
+        MTBO maps at 1:7500 and 1:5000 already get their 150 % from the 1:10000 set.
+        """
+        drawn = self.symbol_scale(scale)
+        if self.enlargement:
+            sizes = dict(self.enlargement)
+            return sizes.get(scale, 1.0) / sizes.get(drawn, 1.0)
+        return drawn / scale
+
+
+# ISSprOM 2019-2: 1:4000, or 1:3000 with the 1:4000 symbol set enlarged to 133 %.
 # ISOM 2017-2: 1:15000; a 1:10000 map enlarges every symbol to 150 %, which is
 # what OOM's "ISOM 2017-2_10000" set holds.
 VEGETATION_SOURCES = ("auto", "pullauta", "lidar")
@@ -81,10 +94,11 @@ STANDARDS: dict[str, MapStandard] = {
         symbol_prefix="ISSprOM 2019",
         rules_file="issprom2019.yaml",
         scales=(4000, 3000),
-        contour_intervals=(2.5, 2.0),
+        contour_intervals=(2.5, 2.0, 5.0),  # 5 m: steep areas only (ISSprOM 3.2)
         symbol_scales=((4000, 4000), (3000, 4000)),
         vegetation="lidar",  # 1 m density: pullauta's 18 m undergrowth cells are too coarse
         ndvd_thresholds=(-0.2, 0.20, 0.60),  # Trier, 2 pts/m²
+        spec_scale=4000,
     ),
     "forest": MapStandard(
         map_type="forest",

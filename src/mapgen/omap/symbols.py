@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING
 
 from lxml import etree
 
+from mapgen.omap.sprint_symbols import add_dark_greens, enlarge
+
 if TYPE_CHECKING:
     from mapgen.area import Area
 
@@ -29,6 +31,8 @@ NSMAP = {"o": OOM_NS}
 FRAME_CODE = "900"
 TITLE_TEXT_CODE = "901"
 CREDITS_TEXT_CODE = "902"
+UNCROSSABLE_VEGETATION = "411"
+UNCROSSABLE_HEDGE = "411.1"  # 411 at its minimum width, for hedges drawn as lines
 
 # Some pipeline stages (surround, landcover, barriers, cleanup) emit ISSprOM codes.
 # An ISOM 2017-2 set resolves those it lacks to the ISOM equivalent. Codes the
@@ -169,8 +173,13 @@ def _info_from_element(index: int, elem: etree._Element) -> SymbolInfo:
     )
 
 
-def load_symbol_set(path: Path, add_extras: bool = True) -> SymbolSet:
-    """Parse an OOM symbol-set file. ``add_extras`` appends mapgen's frame and text symbols."""
+def load_symbol_set(path: Path, add_extras: bool = True, enlargement: float = 1.0) -> SymbolSet:
+    """Parse an OOM symbol-set file.
+
+    ``add_extras`` appends mapgen's frame and text symbols, and 411 to an
+    ISSprOM set without it. ``enlargement`` multiplies the size of the set's own
+    symbols (MapStandard.symbol_enlargement), not of the frame and text.
+    """
     tree = etree.parse(str(path))
     root = tree.getroot()
     if root.tag != q("map"):
@@ -199,6 +208,10 @@ def load_symbol_set(path: Path, add_extras: bool = True) -> SymbolSet:
     if sset.set_id.startswith("ISOM"):
         aliases = ISOM_ALIASES | ISOM_RENUMBERED
         sset.aliases = {k: v for k, v in aliases.items() if k not in sset.by_code}
+    if add_extras and sset.set_id.startswith("ISSprOM"):
+        _add_uncrossable_vegetation(sset)
+    if enlargement != 1.0:
+        enlarge(sset.symbols, enlargement)
     if add_extras:
         _add_mapgen_symbols(sset)
     return sset
@@ -221,6 +234,35 @@ def _append_symbol(sset: SymbolSet, code: str, name: str, stype: SymbolType, bod
     info = _info_from_element(index, elem)
     sset.infos.append(info)
     sset.by_code[info.code] = info
+
+
+def _add_uncrossable_vegetation(sset: SymbolSet) -> None:
+    """411 (ISSprOM 2019-2, January 2022), which OOM's ISSprOM 2019 set predates."""
+    if sset.get(UNCROSSABLE_VEGETATION) is not None:
+        return
+    colors = add_dark_greens(sset.colors, sset.symbols)
+    if colors is None:
+        return
+    line, area = colors
+    _append_symbol(
+        sset,
+        UNCROSSABLE_VEGETATION,
+        "Uncrossable vegetation",
+        SymbolType.AREA,
+        f'<area_symbol inner_color="{area}" min_area="300" patterns="0"/>',
+    )
+    _append_symbol(
+        sset,
+        UNCROSSABLE_HEDGE,
+        "Uncrossable vegetation, minimum width (hedge)",
+        SymbolType.LINE,
+        f'<line_symbol color="{line}" line_width="400" minimum_length="0" join_style="1" '
+        'cap_style="0" start_offset="0" end_offset="0" segment_length="4000" end_length="0" '
+        'show_at_least_one_symbol="true" minimum_mid_symbol_count="0" '
+        'minimum_mid_symbol_count_when_closed="0" dash_length="4000" break_length="1000" '
+        'dashes_in_group="1" in_group_break_length="500" mid_symbols_per_spot="1" '
+        'mid_symbol_distance="0"/>',
+    )
 
 
 def _add_mapgen_symbols(sset: SymbolSet) -> None:
@@ -295,7 +337,7 @@ def find_symbol_set(
 def symbol_set_for(area: Area, symbols_dir: Path | None = None) -> Path:
     """The OOM symbol set for the area's map type and scale.
 
-    Sprint maps use ISSprOM 2019 (1:4000 set, also for 1:3000); forest maps use
+    Sprint maps use ISSprOM 2019 (1:4000 set, enlarged for 1:3000); forest maps use
     ISOM 2017-2 at 1:15000, or its 150 % enlarged 1:10000 set. MTBO maps use the
     same ISOM files, adapted by mtbo_symbols.adapt_to_ismtbom.
     """

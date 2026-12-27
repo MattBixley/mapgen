@@ -42,10 +42,11 @@ def test_stage_codes_by_map_type() -> None:
 def test_isom_fight_is_passable() -> None:
     """B7: ISOM 410 is fight (passable); 411 is impassable."""
     pair = [osm("410", box(0, 0, 10, 10)), osm("410", box(11, 0, 20, 10))]
-    assert len(narrow_passages(pair, scale=4000)) == 1  # ISSprOM: impassable
+    assert narrow_passages(pair, scale=4000) == []  # ISSprOM 2019-2: fight too
     assert narrow_passages(pair, scale=4000, codes=FOREST_CODES) == []
     walls = [osm("411", box(0, 0, 10, 10)), osm("411", box(11, 0, 20, 10))]
     assert len(narrow_passages(walls, scale=4000, codes=FOREST_CODES)) == 1
+    assert len(narrow_passages(walls, scale=4000)) == 1
 
 
 def test_forest_codes_in_clean_and_merge() -> None:

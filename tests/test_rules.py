@@ -232,8 +232,8 @@ def test_area_with_barrier_keeps_its_barrier_line() -> None:
     # A bare fenced area (area=yes) is still a fence.
     feats = _repo("polygons", {"barrier": "fence", "area": "yes"}, square)
     assert [f.symbol for f in feats] == ["518"]
-    # A hedge area is 410 itself; a building's outline is the building edge.
-    assert [f.symbol for f in _repo("polygons", {"barrier": "hedge", "area": "yes"})] == ["410"]
+    # A hedge area is 411 itself; a building's outline is the building edge.
+    assert [f.symbol for f in _repo("polygons", {"barrier": "hedge", "area": "yes"})] == ["411"]
     assert [f.symbol for f in _repo("polygons", {"building": "yes", "barrier": "wall"})] == ["521"]
 
 
@@ -298,6 +298,39 @@ REPO_CASES: list[tuple[str, dict[str, str], str | None, str]] = [
     # features.md #10: playground matches the council rule
     ("polygons", {"leisure": "playground"}, "501.5", "playground"),
     ("polygons", {"leisure": "garden"}, "520", ""),
+    # ISSprOM 2019-2 Rev 6 review
+    ("points", {"barrier": "gate"}, "519", "open on race day"),
+    ("points", {"barrier": "gate", "locked": "yes"}, None, ""),
+    ("points", {"barrier": "gate", "access": "private"}, None, ""),
+    ("points", {"barrier": "kissing_gate"}, "519", "opening"),
+    ("points", {"barrier": "bollard"}, None, ""),
+    ("points", {"historic": "memorial", "memorial": "plaque"}, None, ""),
+    ("points", {"historic": "memorial"}, "526", ""),
+    ("points", {"tourism": "artwork", "artwork_type": "mural"}, None, ""),
+    ("points", {"tourism": "artwork", "artwork_type": "statue"}, "526", "sculpture"),
+    ("points", {"tourism": "artwork"}, "531", "artwork"),
+    ("lines", {"highway": "steps", "step_count": "2"}, None, ""),
+    ("lines", {"highway": "steps", "step_count": "12", "width": "3"}, "532.8", "stairs"),
+    ("lines", {"highway": "steps", "width": "4"}, "532.9", "stairs"),
+    ("lines", {"highway": "steps", "width": "about 4"}, "532.6", "stairs"),
+    ("lines", {"highway": "footway", "width": "2"}, "501.7", ""),
+    ("lines", {"highway": "cycleway", "width": "3"}, "501.8", ""),
+    ("lines", {"highway": "footway", "width": "1.5"}, "501.6", ""),
+    ("lines", {"highway": "path", "width": "0.5"}, "506", ""),
+    ("lines", {"highway": "path", "surface": "gravel", "width": "2"}, "505.2", ""),
+    ("lines", {"highway": "path", "surface": "asphalt", "width": "3"}, "501.8", ""),
+    ("lines", {"highway": "path", "trail_visibility": "bad"}, "507", "less distinct"),
+    ("lines", {"barrier": "wall", "height": "2"}, "515", "1.5 m"),
+    ("lines", {"barrier": "wall", "height": "0.8"}, "513.1", "low wall"),
+    ("lines", {"barrier": "wall"}, "515", "513.1"),
+    ("lines", {"barrier": "retaining_wall", "height": "2.5"}, "515", "1.5 m"),
+    ("lines", {"barrier": "retaining_wall", "height": "0.4"}, "501.1", ""),
+    ("lines", {"barrier": "retaining_wall", "height": "1"}, "513.2", "passable"),
+    ("polygons", {"amenity": "fountain"}, "301", "fountain"),
+    ("polygons", {"man_made": "storage_tank"}, "521", ""),
+    ("polygons", {"railway": "platform"}, "501.5", "platform"),
+    ("polygons", {"landuse": "orchard"}, "413", "rows"),
+    ("polygons", {"landuse": "vineyard"}, "414", "rows"),
 ]
 
 

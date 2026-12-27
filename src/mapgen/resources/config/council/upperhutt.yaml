@@ -1,0 +1,31 @@
+# Upper Hutt City Council (ArcGIS Server maps.upperhutt.govt.nz, no key).
+# Licence (checked 2026-12-28): the ArcGIS Online items "Parks Information" and
+# "District Plan Features" state "This dataset is licensed under the Creative
+# Commons Attribution 4.0 International License".
+# OSM district: "Upper Hutt City" (Nominatim reverse at -41.124,175.071, 2026-12-28).
+# Caveats:
+# - Sportsfields (72): the summer and all-year polygons are often the whole park,
+#   trees and paths included, and overlap the winter ones. Only the 29 winter
+#   pitches are used; they do not overlap.
+# - Tree groups (256) come from the District Plan and may include private land.
+# - Left out: Tracks (472 lines, surface but no steps or bridges; OSM has them),
+#   playgrounds and seating (points).
+credit: "Sports fields, trees: Upper Hutt City Council (CC BY 4.0)"
+districts: ["Upper Hutt City"]
+layers:
+  - name: sportsfields
+    url: https://maps.upperhutt.govt.nz/arcgis/rest/services/Parks_Information/FeatureServer/35
+    title: "Sportsfields"
+    fields: [Use_, Season]
+    where: "Season = 'Winter'"
+    kind: sport
+  - name: notable_trees
+    url: https://maps.upperhutt.govt.nz/arcgis/rest/services/District_Plan_Features/FeatureServer/1
+    title: "Notable Trees"
+    fields: [COMMON_NAME]
+    kind: notable_tree
+  - name: tree_groups
+    url: https://maps.upperhutt.govt.nz/arcgis/rest/services/District_Plan_Features/FeatureServer/2
+    title: "Urban Tree Groups"
+    fields: [Type, Max_Height]
+    kind: tree_group

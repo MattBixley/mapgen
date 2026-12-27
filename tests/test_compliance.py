@@ -12,6 +12,8 @@ from mapgen.features.compliance import (
     AREA_RULES,
     FLAG_AREA,
     FLAG_LENGTH,
+    FLAG_STAIRS,
+    FLAG_UNDERPASS,
     FLAG_WIDTH,
     LENGTH_RULES,
     ComplianceReport,
@@ -133,16 +135,17 @@ def test_features_on_frame_edge_and_unruled_symbols_untouched() -> None:
     frame = box(0, 0, 100, 100)
     edge = f("401", box(0, 0, 1, 1))  # tiny, but cut by the frame
     tree = f("417", Point(50, 50))
-    path = f("506", LineString([(50, 50), (51, 50)]))
+    path = f("501.6", LineString([(50, 50), (51, 50)]))
     out, report = check_compliance([edge, tree, path], SCALE, frame)
     assert out == [edge, tree, path]
     assert sum(report.dropped.values()) == 0
 
 
-def test_scale_changes_thresholds() -> None:
-    small = f("401", box(0, 0, 2, 3))  # 6 m²: below 8 m² at 1:4000, above 2 m² at 1:2000
-    assert len(check_compliance([small], 2000)[0]) == 1
-    assert check_compliance([small], 4000)[0] == []
+def test_1_3000_keeps_the_1_4000_footprints() -> None:
+    """ISSprOM 3.1: 1:3000 is the 1:4000 map enlarged, so 0.5 mm² stays 8 m²."""
+    for scale in (3000, 4000):
+        assert check_compliance([f("401", box(0, 0, 2, 3))], scale)[0] == []
+        assert len(check_compliance([f("401", box(0, 0, 3, 3))], scale)[0]) == 1
 
 
 def test_report_markdown_and_write_report(tmp_path: Path) -> None:
@@ -160,3 +163,54 @@ def test_report_markdown_and_write_report(tmp_path: Path) -> None:
     assert "## Compliance (ISSprOM 2019-2 minimum sizes)" in text
     assert "## Printing" in text
     assert "150 lpi" in text and "75 %" in text and "PrintTech" in text
+
+
+def test_scattered_trees_too_small_become_the_plain_area() -> None:
+    """402, 404 and 501.3 below 100 m² or too thin: shown as 401, 403 and 501."""
+    for code, plain in (("402", "401"), ("404", "403"), ("501.3", "501.5")):
+        for patch in (box(0, 0, 9, 9), box(0, 0, 5, 40)):  # 81 m²; 200 m² but 5 m wide
+            out, report = run(f(code, patch))
+            assert [x.symbol for x in out] == [plain]
+            assert out[0].geometry.equals(patch)
+            assert report.converted == Counter({f"{code} -> {plain}": 1})
+        assert run(f(code, box(0, 0, 12, 12)))[0][0].symbol == code
+    # The plain area has a minimum of its own.
+    assert run(f("404", box(0, 0, 3, 3)))[0] == []
+
+
+def test_thin_ground_cover_dropped_but_barriers_and_paving_flagged() -> None:
+    assert run(f("401", box(0, 0, 1, 40)))[0] == []  # 1.0 m < 0.3 mm (1.2 m)
+    assert run(f("403", box(0, 0, 1.5, 40)))[0] == []  # Rev 6: 0.4 mm (1.6 m)
+    for code, width in (("501.5", 1.2), ("301", 1.0), ("520", 0.9), ("411", 1.5), ("410", 0.9)):
+        out, _ = run(f(code, box(0, 0, width, 40)))
+        assert [x.symbol for x in out] == [code] and out[0].flags == [FLAG_WIDTH], code
+
+
+def test_revision_6_lengths() -> None:
+    def symbols(code: str, metres: float) -> list[str]:
+        return [x.symbol for x in run(f(code, LineString([(0, 0), (metres, 0)])))[0]]
+
+    assert symbols("201", 4.0) == ["201.1"] and symbols("201", 4.5) == ["201"]  # 1.1 mm
+    assert symbols("202", 4.0) == [] and symbols("202", 4.5) == ["202"]
+    assert symbols("513.2", 5.0) == [] and symbols("513.2", 6.0) == ["513.2"]  # 1.4 mm
+    assert symbols("509.1", 15.0) == [] and symbols("510", 14.0) == []
+
+
+def test_short_stream_piece_in_a_network_is_kept() -> None:
+    """OSM cuts streams at culverts and tag changes: a 3 m piece is not a 3 m stream."""
+    long = f("305", LineString([(0, 0), (50, 0)]))
+    piece = f("305", LineString([(50, 0), (53, 0)]))
+    assert len(run(long, piece)[0]) == 2
+    assert run(piece)[0] == []
+
+
+def test_short_stairs_and_underpasses_are_flagged() -> None:
+    line = LineString([(0, 0), (2, 0)])
+    assert run(f("532.6", line))[0][0].flags == [FLAG_STAIRS]
+    assert run(f("512.2", line))[0][0].flags == [FLAG_UNDERPASS]
+    assert run(f("532.6", LineString([(0, 0), (5, 0)])))[0][0].flags == []
+
+
+def test_gigantic_boulder_minimum() -> None:
+    assert run(f("206", box(0, 0, 3, 3)))[0][0].symbol == "205"  # 9 m² < 12 m²
+    assert run(f("206", box(0, 0, 4, 4)))[0][0].symbol == "206"

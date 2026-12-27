@@ -510,7 +510,7 @@ def test_paper_sizes_use_the_standards_m_per_mm() -> None:
         for scale in std.scales:
             assert std.m_per_mm(scale) == TABLES[map_type].m_per_mm(scale)
     assert STANDARDS["forest"].m_per_mm(10000) == 15.0
-    assert STANDARDS["sprint"].m_per_mm(3000) == 3.0
+    assert STANDARDS["sprint"].m_per_mm(3000) == 4.0  # ISSprOM 3.1: enlarged to 133 %
 
 
 def test_report_names_the_maps_standard(tmp_path: Path) -> None:
