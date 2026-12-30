@@ -75,7 +75,7 @@ map:               output/cromwell/cromwell.omap
 2. Open the **Templates** menu. The aerial photo and other background templates are listed there, hidden. Switch one on to show it under the map.
 3. Compare the draft against the aerial photo. Buildings, roads, paved areas, gardens and fences should line up.
 
-Rebuilding overwrites `cromwell.omap`. Save your edits under another name first.
+Rebuilding keeps a `cromwell.omap` you have edited and writes the new map to `cromwell-new.omap`.
 
 ## 5. Field check
 

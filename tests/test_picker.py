@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -318,3 +320,16 @@ def test_page_escapes_remote_text_and_waits_for_lidar() -> None:
     assert ".bindTooltip(esc(a.title || a.name))" in page  # Leaflet takes HTML
     assert "lidarBusy > 0" in page and "declFor = null" in page
     assert 'map: $("maptype").value' in page
+
+
+@pytest.mark.parametrize("kept", [False, True])
+def test_build_status_names_the_map_it_wrote(tmp_path: Path, kept: bool) -> None:
+    """A build beside an edited map must not be reported as output/<area>/<area>.omap."""
+    name = "output/a/a-new.omap" if kept else "output/a/a.omap"
+    text = "kept your edits:   output/a/a.omap (--force ...)\n" if kept else ""
+    log_path = tmp_path / "build.log"
+    log_path.write_text(f"{text}map:               {name}\n", encoding="utf-8")
+    proc = subprocess.Popen([sys.executable, "-c", ""])
+    proc.wait(timeout=60)
+    status = picker.BuildJob(proc=proc, log_path=log_path, area="a").status()
+    assert (status["state"], status["map"], status["kept"]) == ("done", name, kept)

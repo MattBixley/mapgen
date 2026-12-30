@@ -149,13 +149,17 @@ def test_fetch_all_covers_the_frame(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert manifest["extent"] == [round(v, 1) for v in src.extent]
 
 
-def test_fetch_all_needs_declination(tmp_path: Path) -> None:
+def test_fetch_all_needs_declination(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import mapgen.pipeline as pl
     from mapgen.area import area_from_dict
     from mapgen.cache import Workspace
 
-    area = area_from_dict({"name": "c", "bbox": [0, 0, 1, 1]})
-    with pytest.raises(ValueError, match="declination"):
+    def offline(lat: float, lon: float) -> float:
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr("mapgen.fetch.declination.declination", offline)
+    area = area_from_dict({"name": "c", "bbox": DUNEDIN["bbox"]})
+    with pytest.raises(RuntimeError, match="set declination_deg"):
         pl.fetch_all(area, Workspace("c", tmp_path / "cache", tmp_path / "out"))
 
 
@@ -310,9 +314,14 @@ def test_build_checks_settings_before_fetching(
         raise AssertionError("fetched before the settings were checked")
 
     monkeypatch.setattr(pl, "fetch_all", never)
+
+    def offline(lat: float, lon: float) -> float:
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr("mapgen.fetch.declination.declination", offline)
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
-    with pytest.raises(ValueError, match="declination"):
-        pl.build(area_from_dict({"name": "c", "bbox": [0, 0, 1, 1]}), ws)
+    with pytest.raises(RuntimeError, match="set declination_deg"):
+        pl.build(area_from_dict({"name": "c", "bbox": DUNEDIN["bbox"]}), ws)
     with pytest.raises(ValueError, match="unknown paper"):
         pl.build(area_from_dict({**DUNEDIN, "paper": "A5"}), ws)
 

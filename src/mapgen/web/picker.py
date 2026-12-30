@@ -351,7 +351,14 @@ class BuildJob:
         code = self.proc.poll()
         lines = self.log_path.read_text(errors="replace", encoding="utf-8").splitlines()
         state = "running" if code is None else ("done" if code == 0 else "failed")
-        out = {"state": state, "area": self.area, "log": lines[-25:]}
+        out: dict[str, Any] = {"state": state, "area": self.area, "log": lines[-25:]}
+        if state == "done":
+            # The build names its map: beside an edited one, not over it.
+            out["map"] = next(
+                (x[4:].strip() for x in reversed(lines) if x.startswith("map:")),
+                f"output/{self.area}/{self.area}.omap",
+            )
+            out["kept"] = any(x.startswith("kept your edits:") for x in lines)
         if state == "failed":
             out["error"] = _error_text(lines)
         return out
