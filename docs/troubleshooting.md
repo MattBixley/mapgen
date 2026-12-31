@@ -2,7 +2,9 @@
 
 Run `mapgen doctor` first. It checks your programs, keys and settings, and marks anything it can't find as `MISSING`.
 
-Most errors end with one plain line under a box of code. That last line is the one to look up here.
+Most errors are one line starting with `mapgen:`. Look that line up here. If you see a box of code instead, the last line under it is the one to look up.
+
+To see more detail, run the command again with `-v` straight after `mapgen`, for example `mapgen -v build cromwell`.
 
 ## Installing
 
@@ -53,6 +55,10 @@ Large areas need more memory: a map of 1.8 by 4.2 km used about 4 GB. Close othe
 ### My downloads take up too much space
 
 They are in `data/cache/`, one folder per area. You can delete the folder of an area you have finished with. Your maps are in `output/`. Building that area again downloads everything again.
+
+### `unknown setting ... is ignored`
+
+A setting in the area file is misspelt, so mapgen used the default instead. The message suggests the closest name. [Every setting](area-settings.md).
 
 ## The map
 
