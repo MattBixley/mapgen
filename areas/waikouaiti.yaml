@@ -1,0 +1,18 @@
+# waikouaiti: made with `mapgen pick`.
+# Map frame: drawn rectangle 1779 x 4169 m, magnetic north up (178 x 417 mm at 1:10000).
+# Declination: WMM2025 (BGS) at the frame centre, 2026-12-27.
+name: "waikouaiti"
+title: "waikouaiti"
+map: "forest"
+scale: 10000
+crs: "EPSG:2193"
+bbox: [1416747, 4943026, 1420099, 4947558]
+buffer_m: 100.0
+contour_interval_m: 5.0
+declination_deg: 26.22
+private_land: true
+frame_m: [1779, 4169]
+council: "dcc"
+lidar:
+  source: "opentopography"
+  dataset: "NZ21_OtagoCC"
