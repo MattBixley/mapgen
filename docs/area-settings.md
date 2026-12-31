@@ -7,6 +7,7 @@ map: sprint                # or forest, mtbo
 scale: 4000                # sprint 4000/3000, forest 15000/10000, mtbo 15000/10000/7500/5000
 frame_m: [1600, 1000]      # the drawn rectangle: width, height in metres, magnetic north up, centred on the bbox
 contour_interval_m: 2.5
+# outline: [[1409400, 4921100], [1410400, 4921100], [1409900, 4922200]]  # instead of frame_m: NZTM corners of any shape
 council: [dcc, uoo]        # one or more configs in src/mapgen/resources/config/council/
 private_land: true         # private residential sections as 520 (default: on for sprint, off for forest and mtbo)
 vegetation: auto           # auto, pullauta or lidar

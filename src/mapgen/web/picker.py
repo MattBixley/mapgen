@@ -32,7 +32,9 @@ from mapgen.area import (
     Area,
     MapStandard,
     area_from_dict,
+    check_outline,
     load_area,
+    outline_bbox,
 )
 from mapgen.cache import session
 from mapgen.fetch.council import council_for_district, district_at, load_council
@@ -43,6 +45,7 @@ from mapgen.omap.surround import (
     PAPER_MM,
     frame_polygon,
     frame_size_mm,
+    map_polygon,
     usable_paper_um,
 )
 from mapgen.resources import COUNCIL_DIR
@@ -187,6 +190,29 @@ def fit_for(req: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def outline_for(req: dict[str, Any]) -> dict[str, Any]:
+    """The corners of a drawn outline -> the area to save, and the frame round it."""
+    points = [(float(lat), float(lon)) for lat, lon in req["corners"]]
+    es, ns = _TO_NZTM.transform([p[1] for p in points], [p[0] for p in points])
+    outline = tuple((float(round(e)), float(round(n))) for e, n in zip(es, ns, strict=True))
+    check_outline(outline)
+    bbox = outline_bbox(outline)
+    area = dataclasses.replace(_probe(req, bbox, "A3"), outline=outline)
+    georef = georef_for_area(area, declination_deg=_declination(req))
+    w_mm, h_mm = frame_size_mm(area, georef)
+    frame = frame_polygon(area, georef)
+    centre = _lonlat([((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2)])[0]
+    return {
+        "bbox": [int(v) for v in bbox],
+        "outline": [[int(e), int(n)] for e, n in outline],
+        "frame_ring": _lonlat([(float(x), float(y)) for x, y in frame.exterior.coords[:-1]]),
+        "frame_mm": [round(w_mm), round(h_mm)],
+        "km2": round(map_polygon(area, georef).area / 1e6, 3),
+        "grivation_deg": georef.grivation_deg,
+        "centre": centre,
+    }
+
+
 def valid_name(name: object) -> str:
     """An area name safe as a file name and a CLI argument (no paths, no options)."""
     text = str(name)
@@ -226,7 +252,9 @@ def area_yaml(req: dict[str, Any]) -> str:
     }
     if dataset:
         data["lidar"]["dataset"] = dataset
-    if req.get("frame_m"):  # draw mode: the drawn rectangle, centred on the bbox
+    if req.get("outline"):  # draw mode: the drawn outline's corners
+        data["outline"] = [[round(float(v)) for v in corner] for corner in req["outline"]]
+    elif req.get("frame_m"):  # draw mode: the drawn rectangle, centred on the bbox
         data["frame_m"] = [round(float(v)) for v in req["frame_m"]]
     else:
         data["paper"] = _paper(req)
@@ -280,7 +308,7 @@ def _mapped_ring(area: Area) -> list[tuple[float, float]]:
     x0, y0, x1, y1 = area.bbox
     if area.declination_deg is None:
         return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-    frame = frame_polygon(area, georef_for_area(area))
+    frame = map_polygon(area, georef_for_area(area))
     return [(float(x), float(y)) for x, y in frame.exterior.coords[:-1]]
 
 
@@ -453,6 +481,8 @@ class PickerHandler(BaseHTTPRequestHandler):
                 self._json(frame_for(req))
             elif self.path == "/api/fit":
                 self._json(fit_for(req))
+            elif self.path == "/api/outline":
+                self._json(outline_for(req))
             elif self.path == "/api/declination":
                 self._json({"declination": declination(float(req["lat"]), float(req["lon"]))})
             elif self.path == "/api/council":
