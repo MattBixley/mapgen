@@ -209,6 +209,51 @@ def test_run_pullauta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(fake.calls) == 2  # ini changed
 
 
+def test_remove_temp_files_keeps_what_a_rebuild_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _fake_pullauta()
+    monkeypatch.setattr(pullauta, "run_logged", fake)
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    laz, ini = tmp_path / "points.laz", tmp_path / "sprint.ini"
+    laz.write_bytes(b"LASF")
+    ini.write_text("contour_interval=2.5\n", encoding="utf-8")
+    out = run_pullauta(laz, ws, Path("pullauta"), ini)
+    junk = ["temp/contours03.dxf", "temp/xyztemp.xyz.bin", "greens.png", "tmpab12/temp/a.hmap"]
+    for name in junk:  # tmpab12: a scratch folder left by a crash
+        (out.workdir / name).parent.mkdir(parents=True, exist_ok=True)
+        (out.workdir / name).write_bytes(b"12345")
+    terrain = ws.cache("terrain")
+    unfinished = terrain / "pullauta-dem" / "temp" / "contours03.dxf"
+    unfinished.parent.mkdir(parents=True)
+    unfinished.write_bytes(b"x")
+    (terrain / "points.laz").write_bytes(b"x")
+
+    assert pullauta.remove_temp_files(terrain) == 5 * len(junk)
+    assert not any((out.workdir / name).exists() for name in junk)
+    assert not (out.workdir / "tmpab12").exists()
+    assert unfinished.exists() and (terrain / "points.laz").exists()
+    assert run_pullauta(laz, ws, Path("pullauta"), ini) == out
+    assert len(fake.calls) == 1  # still cached
+    assert pullauta.remove_temp_files(terrain) == 0
+
+
+def test_remove_temp_files_survives_a_locked_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    run = tmp_path / "pullauta"
+    run.mkdir()
+    (run / "run.json").write_text("{}", encoding="utf-8")
+    (run / "greens.png").write_bytes(b"x")
+
+    def locked(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    assert pullauta.remove_temp_files(tmp_path) == 0
+    assert "could not delete" in caplog.text
+
+
 def test_run_pullauta_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = Workspace("t", cache_root=tmp_path / "cache")
     laz, ini = tmp_path / "p.laz", tmp_path / "p.ini"

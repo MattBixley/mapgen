@@ -77,7 +77,9 @@ the same box (`las2las -keep_xy`), and the finished map is cut to the frame. Eac
 the extent and settings it was made for (`manifest.json`) and is refetched when
 they change, for example after the area is redrawn. `mapgen build --refresh`
 refetches everything, lidar tiles included. Lidar tiles are cached per dataset
-(`lidar/tiles/<dataset>/`), so they survive a redrawn area. Sources that
+(`lidar/tiles/<dataset>/`), so they survive a redrawn area. Once the map is
+written, karttapullautin's temporary files are deleted; the few that a rebuild
+reads are kept. Sources that
 could not be used (no DSM, a council server down) are listed at the top of
 `report.md`.
 
