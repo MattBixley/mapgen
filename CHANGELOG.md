@@ -6,6 +6,8 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
 ### Added
 
 - New hidden template `vegetation-height.tif`: height above ground in colour bands (yellow 0.3-1 m, orange 1-2.5 m, light green 2.5-8 m, dark green above 8 m, buildings grey). Needs the LINZ 1 m DEM and DSM.
@@ -142,7 +144,8 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/MattBixley/mapgen/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MattBixley/mapgen/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MattBixley/mapgen/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MattBixley/mapgen/compare/v0.3.0...v0.4.0
