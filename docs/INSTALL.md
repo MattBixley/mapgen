@@ -11,9 +11,9 @@ Tested in CI: Windows x64 and Ubuntu x64. Macs and arm64 Windows/Linux should wo
 1. Open PowerShell: press Start, type `PowerShell`, press Enter.
 2. Paste this line and press Enter:
 
-   ```powershell
-   powershell -ExecutionPolicy ByPass -c "irm https://github.com/MattBixley/mapgen/releases/latest/download/install.ps1 | iex"
-   ```
+    ```powershell
+    powershell -ExecutionPolicy ByPass -c "irm https://github.com/MattBixley/mapgen/releases/latest/download/install.ps1 | iex"
+    ```
 
 3. Close PowerShell and open a new window, so it finds the `mapgen` command.
 4. Run `mapgen doctor`.
@@ -23,9 +23,9 @@ Tested in CI: Windows x64 and Ubuntu x64. Macs and arm64 Windows/Linux should wo
 1. Open Terminal.
 2. Paste this line and press Enter:
 
-   ```sh
-   curl -LsSf https://github.com/MattBixley/mapgen/releases/latest/download/install.sh | sh
-   ```
+    ```sh
+    curl -LsSf https://github.com/MattBixley/mapgen/releases/latest/download/install.sh | sh
+    ```
 
 3. Open a new Terminal window and run `mapgen doctor`.
 
@@ -34,10 +34,10 @@ Tested in CI: Windows x64 and Ubuntu x64. Macs and arm64 Windows/Linux should wo
 1. Installs [uv](https://docs.astral.sh/uv/) from Astral if you do not have it. uv fetches Python 3.14 for mapgen and keeps it separate from any other Python on your machine.
 2. Downloads the mapgen wheel from the latest [GitHub Release](https://github.com/MattBixley/mapgen/releases) and installs it with `uv tool install`.
 3. Runs `mapgen setup`, which:
-   - downloads [karttapullautin](https://github.com/karttapullautin/karttapullautin) v2.16.1 (GPL-3.0) for your system from its official GitHub release and checks its SHA-256 checksum;
-   - downloads [LAStools](https://github.com/LAStools/LAStools) v2.0.5 the same way (about 60 MB) and keeps only the open-source `las2las` and `lasinfo` (LGPL-2.1); not on macOS, which has no LAStools build;
-   - asks for your two LINZ keys (press Enter to skip and add them later);
-   - runs `mapgen doctor`.
+    - downloads [karttapullautin](https://github.com/karttapullautin/karttapullautin) v2.16.1 (GPL-3.0) for your system from its official GitHub release and checks its SHA-256 checksum;
+    - downloads [LAStools](https://github.com/LAStools/LAStools) v2.0.5 the same way (about 60 MB) and keeps only the open-source `las2las` and `lasinfo` (LGPL-2.1); not on macOS, which has no LAStools build;
+    - asks for your two LINZ keys (press Enter to skip and add them later);
+    - runs `mapgen doctor`.
 
 To install a particular version, set `MAPGEN_VERSION` first: `$env:MAPGEN_VERSION="0.2.0"` in PowerShell, or `curl -LsSf .../install.sh | MAPGEN_VERSION=0.2.0 sh`. This is also how to try a pre-release (for example `0.3.0-rc1`); the plain install line never installs one.
 
@@ -46,12 +46,14 @@ To install a particular version, set `MAPGEN_VERSION` first: `$env:MAPGEN_VERSIO
 Both are free.
 
 **LINZ Data Service key** (buildings, Topo50 layers):
+
 1. Go to <https://data.linz.govt.nz> and create a free account.
 2. Open your account menu (top right), then **API keys**.
 3. Create a key that can query layer data.
 4. Run `mapgen keys set lds` and paste it. Nothing shows as you paste; press Enter.
 
 **LINZ Basemaps key** (aerial imagery):
+
 1. Go to <https://basemaps.linz.govt.nz>.
 2. Copy the key from the site's developer or share links (it appears as `api=c01...`). This standard key expires after 90 days; for one that does not, email LINZ Basemaps and ask for a developer key.
 3. Run `mapgen keys set basemaps` and paste it.
@@ -106,4 +108,4 @@ cd ~/Code/map_app && uv tool install --editable . --python 3.14 && mapgen --vers
 
 Re-run it after pulling a new release or new dependencies. Both commands replace the release install; re-run the install line in section 1 to go back.
 
-To work on mapgen itself, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+To work on mapgen itself, see [CONTRIBUTING.md](https://github.com/MattBixley/mapgen/blob/main/CONTRIBUTING.md).

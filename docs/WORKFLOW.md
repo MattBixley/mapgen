@@ -2,11 +2,11 @@
 
 The whole process, from choosing an area to printing. It follows the IOF
 sprint best-practice guide (May 2025) and Orienteering Australia's
-"Making a map" guide (`docs/research/oa_making_a_map.md`). mapgen does the
+"Making a map" guide ([notes](https://github.com/MattBixley/mapgen/blob/main/docs/research/oa_making_a_map.md)). mapgen does the
 base map; a mapper still checks every feature in the field.
 
 Commands are written as `mapgen ...`. To get that command from a git checkout,
-see "How to use" in the [README](../README.md#how-to-use).
+see [Installing mapgen](INSTALL.md#for-testers-and-developers).
 
 ## 1. Plan
 
@@ -23,9 +23,9 @@ The picker's "Map type" menu sets it, along with the scales and contour interval
 
 | `map:` | Standard | Scales | Contours | Rules | OOM symbol set |
 |---|---|---|---|---|---|
-| `sprint` (default) | ISSprOM 2019-2 | 1:4000, 1:3000 | 2.5 m (or 2 m) | src/mapgen/resources/rules/issprom2019.yaml | `4000/ISSprOM 2019_4000.omap`, also for 1:3000 |
-| `forest` | ISOM 2017-2 | 1:15000, 1:10000 | 5 m (or 2.5 m on flat ground) | src/mapgen/resources/rules/isom2017.yaml | `15000/ISOM 2017-2_15000.omap`; 1:10000 uses `10000/ISOM 2017-2_10000.omap` (symbols enlarged to 150 %) |
-| `mtbo` | ISMTBOM 2022 **draft** | 1:15000, 1:10000, 1:7500, 1:5000 | 5 m (2.5 m flat, 10 m very hilly) | src/mapgen/resources/rules/ismtbom2022.yaml | The ISOM 2017-2 files above, adapted by mapgen: Mapper has no ISMTBOM 2022 set |
+| `sprint` (default) | ISSprOM 2019-2 | 1:4000, 1:3000 | 2.5 m (or 2 m) | `issprom2019.yaml` | `4000/ISSprOM 2019_4000.omap`, also for 1:3000 |
+| `forest` | ISOM 2017-2 | 1:15000, 1:10000 | 5 m (or 2.5 m on flat ground) | `isom2017.yaml` | `15000/ISOM 2017-2_15000.omap`; 1:10000 uses `10000/ISOM 2017-2_10000.omap` (symbols enlarged to 150 %) |
+| `mtbo` | ISMTBOM 2022 **draft** | 1:15000, 1:10000, 1:7500, 1:5000 | 5 m (2.5 m flat, 10 m very hilly) | `ismtbom2022.yaml` | The ISOM 2017-2 files above, adapted by mapgen: Mapper has no ISMTBOM 2022 set |
 
 - Any other scale is an error that names the right map type. For example, a sprint map
   at 1:10000 says to use `map: forest`.
@@ -38,7 +38,7 @@ The picker's "Map type" menu sets it, along with the scales and contour interval
   crossable (516), and walls as impassable (515). Fences and walls are flagged for field check.
 - MTBO maps are drafts that do not fully comply with ISMTBOM 2022. Track width and riding
   speed (815-822) are estimated from tags and flagged; `report.md` lists what differs
-  ([details](research/ismtbom2022-review.md)). Ride every track before the event.
+  ([details](https://github.com/MattBixley/mapgen/blob/main/docs/research/ismtbom2022-review.md)). Ride every track before the event.
 - Pullauta makes 2.5 m contours. A 2 m sprint interval keeps only the contours that
   are whole multiples of 2 m (see review finding 10). Prefer 2.5 m or 5 m.
 
@@ -47,24 +47,24 @@ The picker's "Map type" menu sets it, along with the scales and contour interval
 A local web page (http://127.0.0.1:8765/) with OSM and LINZ aerial imagery.
 
 1. **Draw area** (default): press "Draw rectangle" and drag over the area to
-   map. The box is turned to magnetic north, like the map, and the build maps
-   exactly what is inside it. Drag the corner squares to resize it, the dot to
-   move it. Paper size plays no part: choose the section to print when you set
-   courses. The area file keeps the size as `frame_m` (ground metres), so
-   changing the scale does not change the area.
-   **Paper frame at a point**: click to place a full paper frame instead;
-   shrink it with the frame width/height boxes.
-   Older area files have only a `bbox`: they still build as before (a larger
-   box around the bbox, cut to the paper). Redraw the area to change that.
+    map. The box is turned to magnetic north, like the map, and the build maps
+    exactly what is inside it. Drag the corner squares to resize it, the dot to
+    move it. Paper size plays no part: choose the section to print when you set
+    courses. The area file keeps the size as `frame_m` (ground metres), so
+    changing the scale does not change the area.
+    **Paper frame at a point**: click to place a full paper frame instead;
+    shrink it with the frame width/height boxes.
+    Older area files have only a `bbox`: they still build as before (a larger
+    box around the bbox, cut to the paper). Redraw the area to change that.
 2. Magnetic declination is looked up (WMM2025, British Geological Survey) for
-   the frame centre; type a value to override it.
+    the frame centre; type a value to override it.
 3. Lidar: the OpenTopography datasets that overlap are listed, newest first.
-   "None" uses the LINZ 1 m DEM if there is one (Cromwell has neither: the map
-   then has no contours).
+    "None" uses the LINZ 1 m DEM if there is one (Cromwell has neither: the map
+    then has no contours).
 4. Council data (e.g. `dcc`: garden beds, street trees, park fences) and
-   private-land generalisation (olive green 520) are switches.
+    private-land generalisation (olive green 520) are switches.
 5. Name it and save: this writes `areas/<name>.yaml`. "Build map" runs step 3
-   from the page, or use the command line.
+    from the page, or use the command line.
 
 Existing areas show as dashed blue boxes.
 

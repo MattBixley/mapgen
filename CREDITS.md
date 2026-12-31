@@ -33,7 +33,7 @@ Development tools: [uv](https://github.com/astral-sh/uv), [Ruff](https://github.
 
 ## Data
 
-Maps made with mapgen must credit their sources. The README's [Data credits](README.md#data-credits) section is the list to follow:
+Maps made with mapgen must credit their sources. The README's [Data credits](https://github.com/MattBixley/mapgen/blob/main/README.md#data-credits) section is the list to follow:
 
 - Toitū Te Whenua LINZ: [LINZ Data Service](https://data.linz.govt.nz/), [LINZ Basemaps](https://basemaps.linz.govt.nz/), NZ Elevation and Topo50 layers, CC BY 4.0.
 - Lidar from [OpenTopography](https://opentopography.org/), licensed by the regional or district council that commissioned it, via LINZ (CC BY 4.0). Cite each dataset's DOI.
