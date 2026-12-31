@@ -6,6 +6,10 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+### Removed
+
+- The hidden templates `steepness.tif` and `local-relief.tif`. Nothing in the build used them.
+
 ### Added
 
 - Hidden template `raw-contours.tif`: unsmoothed contours at a fifth of the map's interval (0.5 m on a 2.5 m map), with the map's own interval darker.

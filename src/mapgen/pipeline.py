@@ -83,7 +83,7 @@ from mapgen.terrain.pullauta_vege import (
     vegetation_levels,
     write_level_shapefiles,
 )
-from mapgen.terrain.rasters import hillshade, local_relief, steepness, vegetation_height
+from mapgen.terrain.rasters import hillshade, vegetation_height
 from mapgen.terrain.raw_contours import raw_contours
 from mapgen.terrain.rock import steep_rock, write_roughness_template
 from mapgen.terrain.surfaces import pitches_by_ground, sprint_surfacer
@@ -129,8 +129,6 @@ class Sources:
     dem_contours: bool = False  # contours and cliffs drawn from the DEM, not the lidar
     aerial: Path | None = None
     hillshade: Path | None = None
-    steepness: Path | None = None
-    relief: Path | None = None
     property: Path | None = None
     vegetation: Path | None = None
     pullauta_map: Path | None = None  # pullauta's rendered base map (lidar runs)
@@ -425,8 +423,6 @@ def fetch_all(
     if dem is not None:
         src.dem = dem
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
-        src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
-        src.relief = local_relief(dem, ws.cache("terrain") / "local-relief.tif")
     frame = map_polygon(area, g)
     dem_cover = dem_share(dem, frame) if dem is not None else None
     # With both, `contours: dem` runs pullauta twice: lidar for greens, DEM for the ground.
@@ -925,8 +921,6 @@ def build(
         for p, visible, opacity in [
             (_copy_template(src.aerial, out), True, 0.6),
             (_copy_template(src.hillshade, out), False, 0.5),
-            (_copy_template(src.steepness, out), False, 0.5),
-            (_copy_template(src.relief, out), False, 0.6),
             (_copy_template(src.property, out), False, 1.0),
             (_copy_template(src.landcover_tif, out), False, 0.6),
             (_copy_template(_height_template(src, ws), out), False, 0.6),

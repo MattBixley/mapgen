@@ -578,8 +578,7 @@ def test_contours_from_the_dem_with_lidar_greens(
     _fake_fetchers(monkeypatch, tmp_path)
     if dem_ok:
         monkeypatch.setattr(pl, "fetch_dem", lambda *a, **k: tmp_path / "dem.tif")
-    for name in ("hillshade", "steepness", "local_relief"):
-        monkeypatch.setattr(pl, name, lambda dem, out: out)
+    monkeypatch.setattr(pl, "hillshade", lambda dem, out: out)
     monkeypatch.setattr(pl, "dem_share", lambda *a: 1.0)
     monkeypatch.setattr(pl, "dem_to_xyz", lambda dem, out: out)
     monkeypatch.setattr(pl, "_landcover", lambda *a: None)
