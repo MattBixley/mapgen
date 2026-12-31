@@ -5,8 +5,10 @@ sprint best-practice guide (May 2025) and Orienteering Australia's
 "Making a map" guide ([notes](https://github.com/MattBixley/mapgen/blob/main/docs/research/oa_making_a_map.md)). mapgen does the
 base map; a mapper still checks every feature in the field.
 
-Commands are written as `mapgen ...`. To get that command from a git checkout,
-see [Installing mapgen](INSTALL.md#for-testers-and-developers).
+!!! prerequisite "Before you start"
+
+    - [Install mapgen](INSTALL.md). To run it from a git checkout, see [For testers and developers](INSTALL.md#for-testers-and-developers).
+    - New to mapgen? Make [your first map](FIRST-MAP.md) first.
 
 ## 1. Plan
 

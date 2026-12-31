@@ -41,27 +41,40 @@ validation:
 
 theme:
   name: material
+  variant: classic
+  logo: images/logo.svg
+  favicon: images/logo.svg
   features:
-    - navigation.tabs
+    - navigation.path
+    - navigation.tracking
+    - content.action.edit
+    - header.site_name_homepage
     - navigation.top
     - navigation.footer
     - content.code.copy
     - search.highlight
   palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: deep orange
-      accent: deep orange
+      primary: custom
+      accent: custom
       toggle:
-        icon: material/weather-night
+        icon: material/lightbulb
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: deep orange
-      accent: deep orange
+      primary: custom
+      accent: custom
       toggle:
-        icon: material/weather-sunny
-        name: Switch to light mode
+        icon: material/lightbulb-outline
+        name: Switch to system preference
+
+extra_css:
+  - stylesheets/theme.css
 
 markdown_extensions:
   - admonition
@@ -70,6 +83,11 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
+      toc_depth: 3
+      title: On this page
+  - pymdownx.emoji:
+      emoji_index: zensical.extensions.emoji.twemoji
+      emoji_generator: zensical.extensions.emoji.to_svg
   - pymdownx.highlight
   - pymdownx.superfences
   - pymdownx.snippets:

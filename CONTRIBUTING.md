@@ -64,6 +64,8 @@ These can change in any release: what is drawn on a map and which symbols are us
 
 ## The website
 
+The look follows the [REANNZ support docs](https://docs.nesi.org.nz/). Colours are the Kākāpō palette from the [Manu](https://github.com/G-Thomson/Manu) R package, set at the top of `docs/stylesheets/theme.css`; change them there to use another bird. Start a guide that needs something first with a `!!! prerequisite "Before you start"` box.
+
 <https://mattbixley.github.io/mapgen/> is built from `docs/` by [Zensical](https://zensical.org), set up in `mkdocs.yml`. Preview it with:
 
 ```sh

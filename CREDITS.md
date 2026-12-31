@@ -31,6 +31,12 @@ mapgen runs these as separate programs. It does not modify them or link to them.
 
 Development tools: [uv](https://github.com/astral-sh/uv), [Ruff](https://github.com/astral-sh/ruff), [mypy](https://github.com/python/mypy), [pytest](https://github.com/pytest-dev/pytest), [hatch-vcs](https://github.com/ofek/hatch-vcs).
 
+## Website
+
+- Layout after the [REANNZ support docs](https://docs.nesi.org.nz/) ([source](https://github.com/nesi/support-docs), GPL-3.0). mapgen is not a REANNZ project.
+- Colours: the Kākāpō palette from [Manu](https://github.com/G-Thomson/Manu) by Geoffrey Thomson, GPL-3.0.
+- Built with [Zensical](https://zensical.org/), MIT.
+
 ## Data
 
 Maps made with mapgen must credit their sources. The README's [Data credits](https://github.com/MattBixley/mapgen/blob/main/README.md#data-credits) section is the list to follow:
