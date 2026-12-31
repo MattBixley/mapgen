@@ -26,6 +26,7 @@ from mapgen.omap.sprint_symbols import CHECK_RED, add_dark_greens, enlarge, inse
 if TYPE_CHECKING:
     from mapgen.area import Area
 
+DISAGREE_CODE = "951"  # as in mapgen.features.disagree
 OOM_NS = "http://openorienteering.org/apps/mapper/xml/v2"
 NSMAP = {"o": OOM_NS}
 
@@ -270,7 +271,7 @@ def _add_uncrossable_vegetation(sset: SymbolSet) -> None:
 def _add_mapgen_symbols(sset: SymbolSet) -> None:
     """Field-check ring, frame line and title/credit texts, which the OOM sets lack.
 
-    Codes 900-902 and 950 are free in both ISSprOM 2019 and ISOM 2017-2.
+    Codes 900-902, 950 and 951 are free in both ISSprOM 2019 and ISOM 2017-2.
     """
     if sset.get(CHECK_CODE) is None:
         red = insert_color(sset.colors, sset.symbols, 0, CHECK_COLOR, CHECK_RED)  # on top
@@ -281,6 +282,15 @@ def _add_mapgen_symbols(sset: SymbolSet) -> None:
             SymbolType.POINT,
             f'<point_symbol inner_radius="1000" inner_color="-1" outer_width="250" '
             f'outer_color="{red}" elements="0"/>',
+        )
+        _append_symbol(
+            sset,
+            DISAGREE_CODE,
+            "Sources disagree, check in the field (mapgen)",
+            SymbolType.AREA,
+            '<area_symbol inner_color="-1" min_area="0" patterns="1"><pattern type="1" '
+            'angle="0.785398" rotatable="false" line_spacing="700" line_offset="0" '
+            f'offset_along_line="0" color="{red}" line_width="180"/></area_symbol>',
         )
     black = sset.black_color_index()
     _append_symbol(

@@ -10,6 +10,7 @@ from shapely.geometry import LineString, MultiPoint, Point, Polygon
 
 from mapgen.area import Area
 from mapgen.features.checks import CHECK_CODE
+from mapgen.features.disagree import DISAGREE_CODE
 from mapgen.features.model import MapFeature
 from mapgen.omap.georef import Georef, georef_for_area, grid_factors
 from mapgen.omap.surround import build_surround, fits_paper, frame_size_mm
@@ -77,13 +78,13 @@ def test_load_symbol_set_indexes_by_position_and_code() -> None:
     assert sset.north_line_spacing_um() == 30000
     assert sset.black_color_index() == 1  # below the red of the check rings
     # mapgen extras appended after the original symbols
-    extras = (CHECK_CODE, FRAME_CODE, TITLE_TEXT_CODE, CREDITS_TEXT_CODE)
+    extras = (CHECK_CODE, DISAGREE_CODE, FRAME_CODE, TITLE_TEXT_CODE, CREDITS_TEXT_CODE)
     for i, code in enumerate(extras):
         info = sset.get(code)
         assert info is not None and info.index == 10 + i
-    assert sset.symbols.get("count") == "14"
+    assert sset.symbols.get("count") == "15"
     ids = [s.get("id") for s in sset.symbols.findall("o:symbol", NS)]
-    assert ids == [str(i) for i in range(14)]
+    assert ids == [str(i) for i in range(15)]
     assert "| 521 | Building | combined | 2 |" in sset.table_markdown()
 
 

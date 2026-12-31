@@ -39,8 +39,9 @@ from mapgen.cache import Workspace, atomic_write_text
 from mapgen.coverage import coverage_notes, dem_share, lidar_share
 from mapgen.extent import data_area
 from mapgen.features.checks import CHECK_CODE, check_marks
-from mapgen.features.clean import MIN_PASSAGE_MM, NarrowPassage, clean
+from mapgen.features.clean import MIN_PASSAGE_MM, NarrowPassage, clean, clip_to_extent
 from mapgen.features.compliance import ComplianceReport, check_compliance
+from mapgen.features.disagree import DISAGREE_CODE, disagreements
 from mapgen.features.gaps import fill_gaps
 from mapgen.features.merge import add_greens, merge_landcover
 from mapgen.features.model import MapFeature
@@ -622,6 +623,28 @@ def _height_template(src: Sources, ws: Workspace) -> Path | None:
     return vegetation_height(ndsm, src.landcover_tif, out)
 
 
+def _disagreements(
+    features: list[MapFeature], src: Sources, frame: BaseGeometry
+) -> list[MapFeature]:
+    """Areas where building outlines and lidar heights do not match, inside the map."""
+    ndsm = src.landcover_tif.with_name("ndsm.tif") if src.landcover_tif else None
+    if src.landcover_tif is None or ndsm is None or not ndsm.exists():
+        return []
+    found = disagreements(features, ndsm, src.landcover_tif, _survey_year(src.dem))
+    log.info("buildings and heights disagree: %d places", len(found))
+    return clip_to_extent(found, frame)
+
+
+def _survey_year(dem: Path | None) -> str:
+    """The year of the height data, when all of it is from one year."""
+    meta = dem.with_name("dsm.json") if dem is not None else None
+    if meta is None or not meta.exists():
+        return ""
+    sources = json.loads(meta.read_text(encoding="utf-8")).get("sources", [])
+    years = {str(s.get("end", ""))[:4] for s in sources}
+    return years.pop() if len(years) == 1 else ""
+
+
 def _landform_template(area: Area, src: Sources, ws: Workspace) -> Path | None:
     """Knoll and pit candidates to check in the field. Forest maps only."""
     if area.map != "forest" or src.dem is None:
@@ -752,6 +775,12 @@ def write_report(
             "**Hide objects with this symbol**; delete them before you print for an event.",
             "",
         ]
+    if disputed := write.written.get(DISAGREE_CODE):
+        lines += [
+            f"{disputed} red hatched areas (symbol {DISAGREE_CODE}): the building outlines and "
+            "the lidar heights disagree there.",
+            "",
+        ]
     lines += [f"- {k}: {n}" for k, n in flags.most_common()]
     min_gap = MIN_PASSAGE_MM * area.standard.m_per_mm(area.scale)
     lines += ["", f"## Narrow passages (< {min_gap:g} m): {len(passages)}", ""]
@@ -875,6 +904,7 @@ def build(
         rock = steep_rock(src.grid, features, codes=codes)
         log.info("lidar steep rock: %d features", len(rock))
         features += rock
+    disputed = _disagreements(features, src, frame)
     features, passages = clean(features, frame, codes=codes, **_scale_kw(clean, size_scale))
     openings: list[NarrowPassage] = []
     if area.map == "sprint":
@@ -908,7 +938,8 @@ def build(
     elif area.map == "sprint":
         features = sprint_lines(features)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
-    features = features + check_marks(features, area.standard.m_per_mm(scale))
+    flags.update(flag for f in disputed for flag in f.flags)
+    features = features + check_marks(features, area.standard.m_per_mm(scale)) + disputed
 
     extent = src.extent if src.extent is not None else data_area(area, georef).buffered_bbox
     property_res = capped_resolution(max(0.5, aerial_resolution(area.scale)), extent)

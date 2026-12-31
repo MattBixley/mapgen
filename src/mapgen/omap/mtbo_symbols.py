@@ -356,7 +356,7 @@ def adapt_to_ismtbom(sset: SymbolSet, scale: int) -> SymbolSet:
         infos=list(sset.infos),
         grid=copy.deepcopy(sset.grid),
     )
-    extras = {c: c for c in ("900", "901", "902", "950")}  # frame, title, credits, checks
+    extras = {c: c for c in ("900", "901", "902", "950", "951")}  # frame, title, credits, checks
     canopy = CANOPY_OUTLINED if scale <= 7500 else CANOPY_PLAIN
     _insert_colors(out)
     _keep_and_rename(out, CODES | canopy | extras)
