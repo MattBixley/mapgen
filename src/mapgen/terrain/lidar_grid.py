@@ -516,7 +516,9 @@ def closing(mask: Bool2D, radius: int) -> Bool2D:
 def box_sum(values: npt.NDArray[Any], r: int) -> npt.NDArray[np.float64]:
     """Sum over the (2r+1)² window (summed-area table; zero outside)."""
     k = 2 * r + 1
-    s = np.pad(values.astype(np.float64), ((r + 1, r), (r + 1, r))).cumsum(0).cumsum(1)
+    s = np.pad(values.astype(np.float64), ((r + 1, r), (r + 1, r)))
+    for axis in (0, 1):
+        np.cumsum(s, axis=axis, out=s)  # in place: big maps have 70 million cells
     return np.asarray(s[k:, k:] - s[:-k, k:] - s[k:, :-k] + s[:-k, :-k])
 
 

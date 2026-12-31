@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
+import numpy as np
 import pyogrio
 import pytest
 from ezdxf.filemanagement import new as new_dxf
@@ -363,6 +364,25 @@ def test_cluster_single_tick_group() -> None:
     assert dxf.cluster_labels(
         ticks.geometry.centroid.get_coordinates().to_numpy(), 2.0
     ).tolist() == [0]
+
+
+def test_cluster_labels_match_comparing_every_pair() -> None:
+    rng = np.random.default_rng(1)
+    points = rng.uniform(0, 60, (700, 2))
+    points[:200] = points[0] + rng.normal(0, 0.5, (200, 2))  # a dense patch
+    near = np.hypot(*(points[:, None] - points[None]).transpose(2, 0, 1)) <= 2.0
+    expected = np.arange(len(points))
+    for _ in points:
+        expected = np.where(near, expected, len(points)).min(axis=1)
+    labels = dxf.cluster_labels(points, 2.0)
+    assert labels.tolist() == np.unique(expected, return_inverse=True)[1].tolist()
+    assert 3 < labels.max() < 400
+
+
+def test_dense_cliffs_do_not_compare_every_pair() -> None:
+    # Waikouaiti: 15 GB of pairs. These 200,000 ticks would make 40 billion.
+    points = np.random.default_rng(1).uniform(0, 1.0, (200_000, 2))
+    assert dxf.cluster_labels(points, 2.0).max() == 0
 
 
 def test_read_terrain_writes_gpkg(pullauta_run: PullautaOutputs, tmp_path: Path) -> None:
