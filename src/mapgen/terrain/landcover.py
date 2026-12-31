@@ -45,7 +45,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urljoin
 
 import geopandas as gpd
@@ -186,6 +186,20 @@ class Spectral:
     source: str  # human-readable, for the report
     nir_fraction: float = 0.0  # share of cells whose greenness came from NIR
     ndvi: FloatArray | None = None  # NaN where there is no NIR
+
+
+class Surfacer(Protocol):
+    """Redoes the ground cells: new classes, and smooth polygons per class."""
+
+    def __call__(
+        self,
+        classes: ByteArray,
+        ndsm: FloatArray,
+        slope: FloatArray,
+        grid: Grid,
+        rgb: FloatArray,
+        nir: FloatArray | None,
+    ) -> tuple[ByteArray, dict[int, list[BaseGeometry]]]: ...
 
 
 @dataclass
@@ -669,11 +683,13 @@ def derive_landcover(
     nir_getter: JsonGetter | None = None,
     nir_catalog_url: str = IMAGERY_CATALOG_URL,
     water: Path | None = None,
+    surfacer: Surfacer | None = None,
 ) -> LandcoverResult:
     """Classify land cover on the DEM grid and return draft MapFeatures.
 
     ``water``: optional lidar water mask GeoTIFF (1 = water), as written by
     ``water.write_water_mask``; it is resampled onto the DEM grid.
+    ``surfacer``: redoes the grass and paved ground (``surfaces.py``, sprint maps).
 
     Writes ``landcover/landcover.tif`` (uint8 class codes with a palette) and
     ``landcover/ndsm.tif`` (float32 metres), both usable as OOM templates.
@@ -702,6 +718,17 @@ def derive_landcover(
         wet = np.nan_to_num(_read_on_grid(water, grid, resampling=Resampling.nearest)) >= 0.5
     classes = classify(ndsm, slope, spec, building_mask(buildings, grid), wet)
     classes = clean(classes, grid.cell_m2)
+    polygons = vectorise(classes, grid)
+    if surfacer is not None:
+        classes, smooth = surfacer(classes, ndsm, slope, grid, rgb, nir)
+        # Small crowns stay single trees; the ground now runs on below them.
+        trees = [p for p in polygons[CANOPY] if p.area < LARGE_TREE_MAX_M2]
+        woods = [p for p in smooth.get(CANOPY, []) if p.area >= LARGE_TREE_MAX_M2]
+        polygons |= {
+            GRASS: smooth.get(GRASS, []),
+            PAVED: smooth.get(PAVED, []),
+            CANOPY: trees + woods,
+        }
 
     folder = ws.cache("landcover")
     classes_path = _write(folder / "landcover.tif", classes, grid, nodata=NODATA)
@@ -713,7 +740,7 @@ def derive_landcover(
     fractions = {
         CLASS_NAMES[c]: int((classes == c).sum()) / n_valid for c in range(1, len(CLASS_NAMES))
     }
-    feats = to_features(vectorise(classes, grid), ndsm, grid)
+    feats = to_features(polygons, ndsm, grid)
     counts: dict[str, int] = {}
     for f in feats:
         counts[f.symbol] = counts.get(f.symbol, 0) + 1
