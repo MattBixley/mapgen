@@ -455,33 +455,3 @@ def test_read_terrain_writes_gpkg(pullauta_run: PullautaOutputs, tmp_path: Path)
     read_terrain(pullauta_run, AREA, ws)  # overwrites cleanly
     with pytest.raises(FileNotFoundError):
         read_terrain(PullautaOutputs(tmp_path), AREA, ws)
-
-
-def test_vegetation_height_bands(tmp_path: Path) -> None:
-    import numpy as np
-    import rasterio
-    from rasterio.transform import from_origin
-
-    from mapgen.terrain.landcover import BUILDING, OTHER
-    from mapgen.terrain.rasters import BUILDING_GREY, HEIGHT_BANDS, vegetation_height
-
-    def write(name: str, data: np.ndarray, nodata: float) -> Path:
-        with rasterio.open(
-            tmp_path / name, "w", driver="GTiff", width=data.shape[1], height=data.shape[0],
-            count=1, dtype=data.dtype.name, crs="EPSG:2193", nodata=nodata,
-            transform=from_origin(1407000, 4917000, 1, 1),
-        ) as dst:  # fmt: skip
-            dst.write(data, 1)
-        return tmp_path / name
-
-    heights = np.array([[0.1, 0.5, 2.0, 5.0, 20.0, 6.0, -9999.0]], dtype=np.float32)
-    classes = np.full(heights.shape, OTHER, dtype=np.uint8)
-    classes[0, 5] = BUILDING
-    out = vegetation_height(
-        write("ndsm.tif", heights, -9999.0), write("lc.tif", classes, 0), tmp_path / "t" / "h.tif"
-    )
-    with rasterio.open(out) as src:
-        assert src.read(1).tolist() == [[1, 2, 3, 4, 5, 6, 0]]
-        assert src.colormap(1)[2] == HEIGHT_BANDS[1][1]
-        assert src.colormap(1)[6] == BUILDING_GREY
-        assert src.crs.to_epsg() == 2193

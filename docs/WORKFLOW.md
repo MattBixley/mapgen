@@ -121,10 +121,9 @@ Output, in `output/<name>/`:
 If you have edited `<name>.omap` in Mapper, rebuilding keeps it and writes the new map to `<name>-new.omap`. To replace your map, use `mapgen build <name> --force`: it first copies your map to `<name>-backup.omap`. The report and the background templates are always replaced.
 
 Templates in the .omap (hidden ones are switched on in OOM's Templates menu):
-aerial (shown), hillshade, steepness (walls and banks), local relief
-(mounds and pits), property boundaries, landcover classes, vegetation height,
+aerial (shown), hillshade, property boundaries, landcover classes,
 on forest maps knoll and pit candidates (`landform-candidates.tif`), and on lidar
-builds pullauta's vegetation image and its rendered base map (`pullautus.png`).
+builds pullauta's rendered base map (`pullautus.png`).
 
 ## 4. Field check
 

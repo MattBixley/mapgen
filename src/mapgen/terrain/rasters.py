@@ -9,7 +9,6 @@ import numpy as np
 import rasterio
 
 from mapgen.area import NZTM
-from mapgen.terrain.landcover import BUILDING
 
 Array = np.ndarray[Any, np.dtype[np.float64]]
 
@@ -91,89 +90,3 @@ def slope(dem: Path, out: Path) -> Path:
     result = np.degrees(np.arctan(np.hypot(dzdx, dzdy))).astype(np.float32)
     result[mask] = -9999.0
     return _write(out, result, profile, nodata=-9999.0)
-
-
-# Steepness bands (degrees) and their grey levels for the steepness template:
-# flat ground stays white so the template only marks banks, walls and slopes.
-STEEP_BANDS: tuple[tuple[float, int], ...] = ((15.0, 255), (30.0, 200), (45.0, 120), (90.1, 30))
-
-
-def steepness(dem: Path, out: Path) -> Path:
-    """Greyscale steepness template (uint8; 0 = no data): darker = steeper.
-
-    White below 15°, then light/mid grey to 30°/45°, near-black at 45°+,
-    where retaining walls, banks and cliffs show up.
-    """
-    z, mask, profile = _read(dem)
-    dzdx, dzdy = _gradients(z, profile)
-    deg = np.degrees(np.arctan(np.hypot(dzdx, dzdy)))
-    result = np.zeros(deg.shape, dtype=np.uint8)
-    lower = -1.0
-    for upper, grey in STEEP_BANDS:
-        result[(deg >= lower) & (deg < upper)] = grey
-        lower = upper
-    result[mask] = 0
-    return _write(out, result, profile, nodata=0)
-
-
-def _box_mean(z: Array, valid: np.ndarray[Any, np.dtype[np.bool_]], r: int) -> Array:
-    """Mean of valid cells in a (2r+1)^2 window, via summed-area tables."""
-    vals = np.where(valid, z, 0.0)
-
-    def window_sum(a: Array) -> Array:
-        s = np.pad(a, ((r + 1, r), (r + 1, r))).cumsum(0).cumsum(1)
-        k = 2 * r + 1
-        return np.asarray(s[k:, k:] - s[:-k, k:] - s[k:, :-k] + s[:-k, :-k], dtype=float)
-
-    total, count = window_sum(vals), window_sum(valid.astype(float))
-    with np.errstate(invalid="ignore", divide="ignore"):
-        return np.asarray(total / count, dtype=float)
-
-
-def local_relief(dem: Path, out: Path, radius_m: float = 10.0, range_m: float = 1.0) -> Path:
-    """Local relief model template (uint8; 0 = no data): ground minus its local mean.
-
-    Mounds, knolls and banks are light, pits and ditches dark, flat is mid
-    grey (128); +-range_m maps to the full grey range. Orienteering Australia
-    recommends Sky View Factor-style relief images for "mounds, rocks, and pits".
-    """
-    z, mask, profile = _read(dem)
-    cell = abs(float(profile["transform"].a))
-    r = max(1, round(radius_m / cell))
-    relief = z - _box_mean(z, ~mask, r)
-    grey = np.clip(128 + relief / range_m * 127, 1, 255)
-    result = np.where(mask | ~np.isfinite(grey), 0, grey).astype(np.uint8)
-    return _write(out, result, profile, nodata=0)
-
-
-# Height above ground: (upper limit in metres, colour). Low cover, bushes a
-# runner fights through, small trees, tall trees.
-HEIGHT_BANDS: tuple[tuple[float, tuple[int, int, int, int]], ...] = (
-    (0.3, (255, 255, 255, 255)),
-    (1.0, (255, 230, 90, 255)),
-    (2.5, (240, 150, 40, 255)),
-    (8.0, (130, 210, 110, 255)),
-    (np.inf, (0, 110, 50, 255)),
-)
-BUILDING_GREY = (90, 90, 90, 255)
-
-
-def vegetation_height(ndsm: Path, landcover: Path, out: Path) -> Path:
-    """Colour template of height above ground (uint8 with a palette; 0 = no data).
-
-    ``ndsm`` is the surface minus the ground, so buildings stand out as well:
-    they are grey, from the ``landcover`` classes on the same grid.
-    """
-    with rasterio.open(ndsm) as src:
-        height = src.read(1, masked=True)
-        profile = dict(src.profile)
-    with rasterio.open(landcover) as src:
-        classes = src.read(1)
-    limits = [upper for upper, _ in HEIGHT_BANDS[:-1]]
-    bands = np.digitize(height.filled(0.0), limits) + 1
-    grey = len(HEIGHT_BANDS) + 1
-    bands[classes == BUILDING] = grey
-    bands[np.ma.getmaskarray(height)] = 0
-    palette = {i: colour for i, (_, colour) in enumerate(HEIGHT_BANDS, start=1)}
-    palette |= {0: (0, 0, 0, 0), grey: BUILDING_GREY}
-    return _write(out, bands.astype(np.uint8), profile, nodata=0, palette=palette)

@@ -75,7 +75,7 @@ from mapgen.terrain.generalise import scaled_cleanup
 from mapgen.terrain.landcover import derive_landcover, landcover_nir, paved_as
 from mapgen.terrain.landforms import landform_template
 from mapgen.terrain.lastools import prepare_points
-from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
+from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar
 from mapgen.terrain.lidar_vege import DEFAULT_DENSITY, lidar_greens
 from mapgen.terrain.pullauta import remove_temp_files, run_pullauta
 from mapgen.terrain.pullauta_vege import (
@@ -83,8 +83,8 @@ from mapgen.terrain.pullauta_vege import (
     vegetation_levels,
     write_level_shapefiles,
 )
-from mapgen.terrain.rasters import hillshade, local_relief, steepness, vegetation_height
-from mapgen.terrain.rock import steep_rock, write_roughness_template
+from mapgen.terrain.rasters import hillshade
+from mapgen.terrain.rock import steep_rock
 from mapgen.terrain.surfaces import pitches_by_ground, sprint_surfacer
 from mapgen.terrain.water import sunlit_ndvi, water_mask, write_water_mask
 from mapgen.tools import TOOLS, locate
@@ -128,10 +128,7 @@ class Sources:
     dem_contours: bool = False  # contours and cliffs drawn from the DEM, not the lidar
     aerial: Path | None = None
     hillshade: Path | None = None
-    steepness: Path | None = None
-    relief: Path | None = None
     property: Path | None = None
-    vegetation: Path | None = None
     pullauta_map: Path | None = None  # pullauta's rendered base map (lidar runs)
     vege_bitmap: Path | None = None  # pullauta vegetation_bit.png (lidar runs)
     vege_pgw: Path | None = None
@@ -145,8 +142,6 @@ class Sources:
     water: Bool2D | None = None  # water mask on the lidar grid
     water_tif: Path | None = None
     nir: Path | None = None  # landcover/nir.tif fetched in this build (RGBNIR imagery)
-    intensity: Path | None = None  # lidar intensity template
-    roughness: Path | None = None  # lidar ground roughness template (rock hints)
     skipped: list[str] = field(default_factory=list)  # "<stage> skipped: <reason>", for report.md
 
     def add_notes(self, notes: list[str]) -> None:
@@ -424,8 +419,6 @@ def fetch_all(
     if dem is not None:
         src.dem = dem
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
-        src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
-        src.relief = local_relief(dem, ws.cache("terrain") / "local-relief.tif")
     frame = map_polygon(area, g)
     dem_cover = dem_share(dem, frame) if dem is not None else None
     # With both, `contours: dem` runs pullauta twice: lidar for greens, DEM for the ground.
@@ -458,7 +451,6 @@ def fetch_all(
         points = prepare_points(got.tiles, darea, ws, las2las, lasinfo)
         log.info("terrain: karttapullautin (lidar)")
         outputs = run_pullauta(points.laz, ws, pullauta, ini)
-        src.vegetation = outputs.png.get("vegetation")
         src.pullauta_map = outputs.png.get("pullautus")
         src.vege_bitmap = outputs.png.get("vegetation_bit")
         src.vege_pgw = outputs.pgw.get("vegetation")
@@ -491,8 +483,6 @@ def _lidar_grid(points: Path, ws: Workspace, src: Sources) -> None:
         src.skipped.append(reason)
         return
     src.grid = grid
-    src.intensity = write_intensity_template(grid, ws.cache("terrain") / "intensity.tif")
-    src.roughness = write_roughness_template(grid, ws.cache("terrain") / "roughness.tif")
     log.info("lidar grid: %.1f returns/m2", grid.density)
 
 
@@ -608,17 +598,6 @@ def _credits_text(src: Sources) -> str:
 def _map_facts(area: Area) -> str:
     """Scale, contour interval and specification: ISOM 2.13 wants them on the map."""
     return f"{area.standard.standard}, 1:{area.scale}, contours {area.contour_interval_m:g} m. "
-
-
-def _height_template(src: Sources, ws: Workspace) -> Path | None:
-    """The vegetation height template, if landcover made its height raster."""
-    if src.landcover_tif is None:
-        return None
-    ndsm = src.landcover_tif.with_name("ndsm.tif")
-    if not ndsm.exists():
-        return None
-    out = ws.cache("terrain") / "vegetation-height.tif"
-    return vegetation_height(ndsm, src.landcover_tif, out)
 
 
 def _landform_template(area: Area, src: Sources, ws: Workspace) -> Path | None:
@@ -912,16 +891,10 @@ def build(
         for p, visible, opacity in [
             (_copy_template(src.aerial, out), True, 0.6),
             (_copy_template(src.hillshade, out), False, 0.5),
-            (_copy_template(src.steepness, out), False, 0.5),
-            (_copy_template(src.relief, out), False, 0.6),
             (_copy_template(src.property, out), False, 1.0),
             (_copy_template(src.landcover_tif, out), False, 0.6),
-            (_copy_template(_height_template(src, ws), out), False, 0.6),
             (_copy_template(_landform_template(area, src, ws), out), False, 1.0),
-            (_copy_template(src.vegetation, out), False, 0.6),
             (_copy_template(src.pullauta_map, out), False, 0.6),
-            (_copy_template(src.intensity, out), False, 0.6),
-            (_copy_template(src.roughness, out), False, 0.6),
         ]
         if p is not None
     ]
