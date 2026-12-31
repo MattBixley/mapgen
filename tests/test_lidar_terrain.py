@@ -243,17 +243,6 @@ def test_morphology_and_blur() -> None:
     assert np.isnan(lg.masked_blur(v, np.zeros((5, 5), bool), k)).all()
 
 
-def test_intensity_template(tmp_path: Path, gridded: lg.LidarRasters) -> None:
-    out = lg.write_intensity_template(gridded, tmp_path / "t" / "intensity.tif")
-    with rasterio.open(out) as src:
-        a = src.read(1)
-        assert src.transform == gridded.fine_transform and src.nodata == 0
-    assert a[60, 30] > a[40, 4] >= 0 and a.max() == 255
-    empty = lg.LidarRasters(**{**vars(gridded), "intensity": np.full((80, 80), np.nan, "f4")})
-    with rasterio.open(lg.write_intensity_template(empty, tmp_path / "e.tif")) as src:
-        assert src.read(1).max() == 0
-
-
 # --- water -----------------------------------------------------------------------
 
 
@@ -450,35 +439,6 @@ def test_rock_face_along_existing_edge_is_dropped() -> None:
     assert _along_edges(LineString([(5, 51), (30, 51)]), edges, tree, 1.5)  # wall
     assert not _along_edges(LineString([(0, 30), (20, 30)]), edges, tree, 1.5)  # open slope
     assert not _along_edges(LineString([(9, 11), (9, 40)]), edges, tree, 1.5)  # mostly away
-
-
-def test_ground_roughness_and_template(tmp_path: Path) -> None:
-    from mapgen.terrain.rock import ground_roughness, write_roughness_template
-
-    rng = np.random.default_rng(0)
-    dem = np.zeros((120, 120), "f4") + np.linspace(0, 6, 120, dtype="f4")  # smooth slope
-    dem[20:50, 60:100] += rng.normal(0, 0.6, (30, 40)).astype("f4")  # stony patch
-    r = _dem_rasters(dem)
-    rough = ground_roughness(r)
-    assert rough[35, 80] > 0.3 and rough[90, 20] < 0.05  # a plain slope is not rough
-    with rasterio.open(write_roughness_template(r, tmp_path / "t" / "roughness.tif")) as src:
-        a = src.read(1)
-        assert src.transform == r.fine_transform and src.nodata == 0
-    assert a[35, 80] < a[90, 20] == 255 and a.min() >= 1
-
-
-def test_roughness_windows_and_no_data(tmp_path: Path) -> None:
-    """B13: both windows are diameters; cells far from ground points are no data."""
-    from mapgen.terrain import rock
-
-    assert round(rock.ROUGH_DETREND_M / 2 / 0.5) == 6  # the calibrated 13-cell window
-    dem = np.zeros((120, 120), "f4") + np.linspace(0, 6, 120, dtype="f4")
-    r = _dem_rasters(dem)
-    r.dem_support[:, 60:] = False  # no ground points: outside the lidar
-    with rasterio.open(rock.write_roughness_template(r, tmp_path / "rough.tif")) as src:
-        a = src.read(1)
-    assert a[50, 20] > 250 and a[50, 62] > 250  # near ground points: smooth
-    assert (a[:, 70:] == 0).all()  # hole-filled DEM: no data, not white
 
 
 def test_sunlit_ndvi_ignores_shade(tmp_path: Path, gridded: lg.LidarRasters) -> None:

@@ -578,8 +578,7 @@ def test_contours_from_the_dem_with_lidar_greens(
     _fake_fetchers(monkeypatch, tmp_path)
     if dem_ok:
         monkeypatch.setattr(pl, "fetch_dem", lambda *a, **k: tmp_path / "dem.tif")
-    for name in ("hillshade", "steepness", "local_relief"):
-        monkeypatch.setattr(pl, name, lambda dem, out: out)
+    monkeypatch.setattr(pl, "hillshade", lambda dem, out: out)
     monkeypatch.setattr(pl, "dem_share", lambda *a: 1.0)
     monkeypatch.setattr(pl, "dem_to_xyz", lambda dem, out: out)
     monkeypatch.setattr(pl, "_landcover", lambda *a: None)
@@ -602,12 +601,12 @@ def test_contours_from_the_dem_with_lidar_greens(
         points: Path, w: object, exe: Path, ini: Path, folder: str = "pullauta"
     ) -> PullautaOutputs:
         run = tmp_path / folder
-        return PullautaOutputs(run, {}, {"vegetation": run / f"{points.stem}.png"}, {}, run)
+        return PullautaOutputs(run, {}, {"vegetation_bit": run / f"{points.stem}.png"}, {}, run)
 
     monkeypatch.setattr(pl, "run_pullauta", fake_pullauta)
     monkeypatch.setattr(pl, "read_terrain", lambda o, a, w: o.workdir)
     src = pl.fetch_all(area, ws)
-    assert src.vegetation == tmp_path / "pullauta" / "points.png"  # greens: always the lidar
+    assert src.vege_bitmap == tmp_path / "pullauta" / "points.png"  # greens: always the lidar
     assert src.dem_contours is dem_ok
     assert src.terrain == tmp_path / ("pullauta-dem" if dem_ok else "pullauta")
     assert any(c.startswith("Elevation") for c in src.credits) is dem_ok

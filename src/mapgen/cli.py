@@ -103,7 +103,7 @@ def fetch(
 
     a = load_area(area)
     src = fetch_all(a, Workspace(a.name), lidar=lidar, refresh=refresh)
-    for name in ("osm", "lds", "terrain", "aerial", "hillshade", "steepness", "vegetation"):
+    for name in ("osm", "lds", "terrain", "aerial", "hillshade"):
         typer.echo(f"{name:<11} {getattr(src, name) or '-'}")
     for reason in src.skipped:
         typer.echo(f"skipped    {reason}")
