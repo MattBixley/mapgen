@@ -9,7 +9,6 @@ from pyproj import Transformer
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 
 from mapgen.area import Area
-from mapgen.features.checks import CHECK_CODE
 from mapgen.features.disagree import DISAGREE_CODE
 from mapgen.features.model import MapFeature
 from mapgen.omap.georef import Georef, georef_for_area, grid_factors
@@ -76,15 +75,15 @@ def test_load_symbol_set_indexes_by_position_and_code() -> None:
     assert tree is not None and not tree.rotatable
     assert sset.get("406") is not None  # code " 406" stripped
     assert sset.north_line_spacing_um() == 30000
-    assert sset.black_color_index() == 1  # below the red of the check rings
+    assert sset.black_color_index() == 1  # below the red of the hatching
     # mapgen extras appended after the original symbols
-    extras = (CHECK_CODE, DISAGREE_CODE, FRAME_CODE, TITLE_TEXT_CODE, CREDITS_TEXT_CODE)
+    extras = (DISAGREE_CODE, FRAME_CODE, TITLE_TEXT_CODE, CREDITS_TEXT_CODE)
     for i, code in enumerate(extras):
         info = sset.get(code)
         assert info is not None and info.index == 10 + i
-    assert sset.symbols.get("count") == "15"
+    assert sset.symbols.get("count") == "14"
     ids = [s.get("id") for s in sset.symbols.findall("o:symbol", NS)]
-    assert ids == [str(i) for i in range(15)]
+    assert ids == [str(i) for i in range(14)]
     assert "| 521 | Building | combined | 2 |" in sset.table_markdown()
 
 

@@ -62,7 +62,7 @@ DARK_GREEN = (
     'c="1" m="0" y="0.8" k="0.3" opacity="1"><cmyk method="custom"/>'
     '<rgb method="cmyk" r="0" g="0.7" b="0.14"/>'
 )
-CHECK_RED = (
+RED = (
     'c="0" m="1" y="1" k="0" opacity="1"><cmyk method="custom"/>'
     '<rgb method="cmyk" r="1" g="0" b="0"/>'
 )
