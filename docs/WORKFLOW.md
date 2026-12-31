@@ -125,6 +125,7 @@ aerial (shown), hillshade, steepness (walls and banks), local relief
 (mounds and pits), property boundaries, landcover classes, vegetation height,
 on forest maps knoll and pit candidates (`landform-candidates.tif`), and on lidar
 builds pullauta's vegetation image and its rendered base map (`pullautus.png`).
+`raw-contours.tif` has unsmoothed contours at a fifth of the map interval.
 
 ## 4. Field check
 

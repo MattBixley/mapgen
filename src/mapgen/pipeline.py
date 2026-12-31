@@ -85,6 +85,7 @@ from mapgen.terrain.pullauta_vege import (
     write_level_shapefiles,
 )
 from mapgen.terrain.rasters import hillshade, local_relief, steepness, vegetation_height
+from mapgen.terrain.raw_contours import raw_contours
 from mapgen.terrain.rock import steep_rock, write_roughness_template
 from mapgen.terrain.surfaces import pitches_by_ground, sprint_surfacer
 from mapgen.terrain.water import sunlit_ndvi, water_mask, write_water_mask
@@ -631,6 +632,18 @@ def _landform_template(area: Area, src: Sources, ws: Workspace) -> Path | None:
     )
 
 
+def _raw_contours(area: Area, src: Sources, ws: Workspace) -> Path | None:
+    """Unsmoothed contours at a fifth of the map's interval, to compare in the field."""
+    if src.dem is None:
+        return None
+    return raw_contours(
+        src.dem,
+        ws.cache("terrain") / "raw-contours.tif",
+        area.contour_interval_m,
+        finer=4 if area.standard.m_per_mm(area.scale) <= 5 else 2,
+    )
+
+
 def _copy_template(path: Path | None, out_dir: Path) -> Path | None:
     if path is None or not path.exists():
         return None
@@ -928,6 +941,7 @@ def build(
             (_copy_template(src.landcover_tif, out), False, 0.6),
             (_copy_template(_height_template(src, ws), out), False, 0.6),
             (_copy_template(_landform_template(area, src, ws), out), False, 1.0),
+            (_copy_template(_raw_contours(area, src, ws), out), False, 1.0),
             (_copy_template(src.vegetation, out), False, 0.6),
             (_copy_template(src.pullauta_map, out), False, 0.6),
             (_copy_template(src.intensity, out), False, 0.6),
