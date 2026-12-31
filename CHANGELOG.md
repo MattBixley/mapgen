@@ -10,7 +10,6 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 - Hidden template `raw-contours.tif`: unsmoothed contours at a fifth of the map's interval (0.5 m on a 2.5 m map), with the map's own interval darker.
 - Map areas of any shape. In `mapgen pick`, press **Draw outline** and click the corners. Drag a corner to move it, drag the dot on a side to add one, right-click a corner to remove it. In an area file the corners are `outline:`. The sheet is a rectangle round the outline, and only the ground inside it is mapped.
-- Red rings on the map (symbol 950) round the objects to check in the field, such as walls, cliffs, gates and guessed paving. Select a ring in Mapper to read why. Hide the symbol while you draw, and delete the rings before you print for an event.
 
 ## [0.9.0] - 2026-12-31
 
