@@ -29,7 +29,7 @@ from mapgen.features.clean import (
 from mapgen.features.model import MapFeature
 from mapgen.features.rules import load_rules
 from mapgen.fetch.council import council_for_district, district_at, fetch_councils, load_council
-from mapgen.fetch.declination import declination
+from mapgen.fetch.declination import declination, with_declination
 from mapgen.fetch.elevation import fetch_dem
 from mapgen.fetch.lds import fetch_lds
 from mapgen.fetch.osm import fetch_osm
@@ -70,6 +70,7 @@ class Reference:
 
 
 def built_reference(area: Area, path: Path | None = None) -> Reference:
+    area = with_declination(area, Workspace(area.name), online=False)
     if area.declination_deg is None:
         raise ValueError(f"area {area.name} has no declination_deg")
     path = path or Path("output") / area.name / f"{area.name}.omap"

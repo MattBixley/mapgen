@@ -88,6 +88,12 @@ def build(
         None, help="Symbol rules file (default: by map type, e.g. rules/isom2017.yaml)."
     ),
     refresh: bool = typer.Option(False, "--refresh", help=REFRESH_HELP),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="Replace a map you have edited, after copying it to <area>-backup.omap. "
+        "Without this it is kept and the new map is written to <area>-new.omap.",
+    ),
 ) -> None:
     """Fetch (cached), classify, clean and write output/<area>/<area>.omap."""
     from mapgen.area import load_area
@@ -95,11 +101,17 @@ def build(
     from mapgen.pipeline import build as run_build
 
     a = load_area(area)
-    result = run_build(a, Workspace(a.name), rules_path=rules, lidar=lidar, refresh=refresh)
+    result = run_build(
+        a, Workspace(a.name), rules_path=rules, lidar=lidar, refresh=refresh, force=force
+    )
     typer.echo(result.write.summary())
     typer.echo(f"field-check flags: {sum(result.flags.values())}")
     typer.echo(f"narrow passages:   {len(result.passages)}")
     typer.echo(f"report:            {result.report_path}")
+    if result.kept is not None:
+        typer.echo(f"kept your edits:   {result.kept} (--force replaces it, with a backup)")
+    if result.backup is not None:
+        typer.echo(f"backup:            {result.backup}")
     typer.echo(f"map:               {result.omap}")
 
 
@@ -112,10 +124,12 @@ def topo50(
     from mapgen.area import load_area
     from mapgen.cache import Workspace
     from mapgen.extent import data_area
+    from mapgen.fetch.declination import with_declination
     from mapgen.fetch.topo50 import CREDIT, export_topo50
 
     a = load_area(area)
     ws = Workspace(a.name)
+    a = with_declination(a, ws, online=False)
     # The whole printed frame, when the declination says how it is turned.
     darea = data_area(a) if a.declination_deg is not None else a
     ws.cache_for("topo50", {"extent": [round(v, 1) for v in darea.buffered_bbox]}, refresh=refresh)
@@ -200,13 +214,16 @@ def calibrate(
     area has no declination to place the frame).
     """
     from mapgen.area import load_area
+    from mapgen.cache import Workspace
     from mapgen.calibrate import load_classes, read_map, score
     from mapgen.calibrate.report import write_report
     from mapgen.calibrate.score import overlap
+    from mapgen.fetch.declination import with_declination
     from mapgen.omap.georef import georef_for_area
     from mapgen.omap.surround import frame_polygon
 
     a = load_area(area)
+    a = with_declination(a, Workspace(a.name), online=False)
     built_paths = built or [Path("output") / a.name / f"{a.name}.omap"]
     config = load_classes(classes)
     ref = read_map(reference, crs=crs)

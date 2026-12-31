@@ -143,7 +143,7 @@ Output, in `output/<name>/`:
 | `build.log` | Full build log. |
 | `*.tif`, `*.png` | Background templates; turn them on in Mapper's template list. |
 
-Rebuilding overwrites `<name>.omap`. Copy it first if you have edited it in Mapper.
+If you have edited `<name>.omap` in Mapper, rebuilding keeps it and writes the new map to `<name>-new.omap`. To replace your map, use `mapgen build <name> --force`: it first copies your map to `<name>-backup.omap`. The report and the background templates are always replaced.
 
 ### 3. Field check
 

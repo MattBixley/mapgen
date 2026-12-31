@@ -6,6 +6,15 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+### Added
+
+- New hidden template `vegetation-height.tif`: height above ground in colour bands (yellow 0.3-1 m, orange 1-2.5 m, light green 2.5-8 m, dark green above 8 m, buildings grey). Needs the LINZ 1 m DEM and DSM.
+- `declination_deg` can be left out of an area file. The build looks it up once and keeps it with the area's downloads.
+
+### Changed
+
+- Rebuilding no longer overwrites a map you have edited in Mapper. Your map is kept and the new one is written to `<name>-new.omap`. `mapgen build <name> --force` replaces your map, after copying it to `<name>-backup.omap`. Maps from earlier versions count as edited, because mapgen has no record of them.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added

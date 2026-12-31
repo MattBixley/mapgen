@@ -117,8 +117,8 @@ builds pullauta's vegetation image and its rendered base map (`pullautus.png`).
 
 - Fix the map in OOM. Things to watch: passages under 1.6 m, walls versus
   fences (impassable 515/518 or crossable 513.1/516), 520 edges, steps.
-- Re-run `mapgen build` only for a fresh base. It overwrites the .omap, so
-  keep your drafted copy under another name.
+- Re-run `mapgen build` only for a fresh base. It keeps the .omap you edited and
+  writes the new one to `<name>-new.omap`; `--force` replaces yours, with a backup.
 
 ## 6. Print
 
