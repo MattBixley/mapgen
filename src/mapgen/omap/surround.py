@@ -61,7 +61,8 @@ def _bbox_rect_um(area: Area, georef: Georef, margin_mm: float) -> tuple[int, in
         w, h = round(explicit[0] * 1000), round(explicit[1] * 1000)
         return cx - w // 2 - m, cy - h // 2 - m, cx - w // 2 + w + m, cy - h // 2 + h + m
     minx, miny, maxx, maxy = area.bbox
-    corners = georef.to_map_array([[minx, miny], [minx, maxy], [maxx, maxy], [maxx, miny]])
+    box = [(minx, miny), (minx, maxy), (maxx, maxy), (maxx, miny)]
+    corners = georef.to_map_array(area.outline or box)
     return (
         int(corners[:, 0].min()) - m,
         int(corners[:, 1].min()) - m,
@@ -96,14 +97,15 @@ def usable_paper_um(area: Area, landscape: bool) -> tuple[int, int]:
 def frame_rect_um(area: Area, georef: Georef, margin_mm: float = 0.0) -> tuple[int, int, int, int]:
     """(left, top, right, bottom) of the map frame in map coords (1/1000 mm, y down).
 
-    A drawn rectangle (``frame_m``) is the frame, whatever the paper size.
+    A drawn rectangle (``frame_m``) is the frame, whatever the paper size, and so
+    is the box around a drawn ``outline``.
     Otherwise it is the box around the area's bbox (or the area's explicit
     ``frame_mm``), cut down to what fits the paper (orientation chosen to match
     the area's shape), centred on the area. Everything outside the frame is
     clipped off the map.
     """
     left, top, right, bottom = _bbox_rect_um(area, georef, margin_mm)
-    if area.frame_m is not None:
+    if area.frame_m is not None or area.outline is not None:
         return left, top, right, bottom
     w, h = right - left, bottom - top
     max_w, max_h = usable_paper_um(area, landscape=w >= h)
@@ -115,10 +117,15 @@ def frame_rect_um(area: Area, georef: Georef, margin_mm: float = 0.0) -> tuple[i
 
 
 def frame_polygon(area: Area, georef: Georef, margin_mm: float = 0.0) -> Polygon:
-    """The map frame as a ground polygon in NZTM, for clipping features."""
+    """The map frame as a ground polygon in NZTM."""
     left, top, right, bottom = frame_rect_um(area, georef, margin_mm)
     ring = georef.to_ground_array([[left, top], [right, top], [right, bottom], [left, bottom]])
     return Polygon([(float(e), float(n)) for e, n in ring])
+
+
+def map_polygon(area: Area, georef: Georef) -> Polygon:
+    """The ground that gets mapped, in NZTM: the drawn outline, else the whole frame."""
+    return Polygon(area.outline) if area.outline is not None else frame_polygon(area, georef)
 
 
 def frame_size_mm(area: Area, georef: Georef, margin_mm: float = 0.0) -> tuple[float, float]:
@@ -140,12 +147,12 @@ def _bbox_is_frame_envelope(area: Area, georef: Georef, margin_mm: float) -> boo
 def fits_paper(area: Area, georef: Georef, margin_mm: float = 0.0) -> bool:
     """Whether the selected area is mapped whole, with no part cut off to fit the paper.
 
-    A drawn rectangle (``frame_m``) is never cut.
+    A drawn rectangle (``frame_m``) or ``outline`` is never cut.
     The selected area is the explicit ``frame_mm`` when set, else the bbox. A
     bbox that is just the ground envelope of the frame (older point-mode
     areas) fits too.
     """
-    if area.frame_m is not None:
+    if area.frame_m is not None or area.outline is not None:
         return True
     left, top, right, bottom = _bbox_rect_um(area, georef, margin_mm)
     w, h = right - left, bottom - top
@@ -203,13 +210,17 @@ def build_surround(
         x0 = left + (width - (count - 1) * spacing) // 2  # centred in the frame
         for i in range(count):
             x = x0 + i * spacing
-            out.append(
-                MapFeature(
-                    symbol=NORTH_LINE_CODE,
-                    geometry=_line(georef, [(x, bottom), (x, top)]),  # drawn northwards
-                    tags={"mapgen:surround": "north line"},
+            line = _line(georef, [(x, bottom), (x, top)])  # drawn northwards
+            if area.outline is not None:
+                line = line.intersection(map_polygon(area, georef))
+            if line.length > 0:
+                out.append(
+                    MapFeature(
+                        symbol=NORTH_LINE_CODE,
+                        geometry=line,
+                        tags={"mapgen:surround": "north line"},
+                    )
                 )
-            )
 
     title_text = title if title is not None else area.title
     if title_text and symbol_set.get(TITLE_TEXT_CODE) is not None:

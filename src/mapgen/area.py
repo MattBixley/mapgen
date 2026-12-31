@@ -6,12 +6,14 @@ import difflib
 import logging
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
 import yaml
 from pyproj import Transformer
+from shapely.geometry import Polygon
 
 from mapgen.cache import folder_name
 from mapgen.resources import RULES_DIR
@@ -168,6 +170,9 @@ class Area:
     # Drawn rectangle (w, h) in ground metres, magnetic north up, centred on the
     # bbox. It is mapped exactly as drawn: paper size never cuts it.
     frame_m: tuple[float, float] | None = None
+    # Drawn outline: NZTM corners of the area to map. The frame is the box round it,
+    # magnetic north up; what lies between the two stays empty.
+    outline: tuple[tuple[float, float], ...] | None = None
     # Green source: "pullauta", "lidar" or "auto" (the map type's default).
     vegetation: str = "auto"
     # Contours, form lines, cliffs and knolls: "auto" (lidar when the build has it)
@@ -192,6 +197,10 @@ class Area:
             raise ValueError(f"area {self.name}: only {NZTM} is supported, got {self.crs}")
         if self.frame_m is not None and self.frame_mm is not None:
             raise ValueError(f"area {self.name}: set frame_m or frame_mm, not both")
+        if self.outline is not None:
+            if self.frame_m is not None or self.frame_mm is not None:
+                raise ValueError(f"area {self.name}: set outline or a frame size, not both")
+            check_outline(self.outline, f"area {self.name}: outline")
         self._check_standard()
 
     def _check_standard(self) -> None:
@@ -276,13 +285,48 @@ def _council(value: Any) -> str | tuple[str, ...] | None:
     return str(value)
 
 
+def check_outline(points: Sequence[tuple[float, float]], what: str = "outline") -> None:
+    """Raise ValueError unless the corners make one polygon that does not cross itself."""
+    if len(points) < 3:
+        raise ValueError(f"{what} needs at least 3 corners")
+    if not all(math.isfinite(v) for p in points for v in p):
+        raise ValueError(f"{what} corners must be numbers")
+    shape = Polygon(points)
+    if not shape.is_valid or shape.area < 1:
+        raise ValueError(f"{what} crosses itself or has no size: move its corners")
+
+
+def _outline(value: Any) -> tuple[tuple[float, float], ...] | None:
+    if value is None:
+        return None
+    if not isinstance(value, list | tuple) or not all(
+        isinstance(p, list | tuple) and len(p) == 2 for p in value
+    ):
+        raise ValueError(f"outline must be a list of [easting, northing] corners, got {value!r}")
+    return tuple((float(e), float(n)) for e, n in value)
+
+
+def outline_bbox(points: Sequence[tuple[float, float]]) -> BBox:
+    """The outline's bounds, rounded outwards to whole metres."""
+    es, ns = [p[0] for p in points], [p[1] for p in points]
+    return (
+        float(math.floor(min(es))),
+        float(math.floor(min(ns))),
+        float(math.ceil(max(es))),
+        float(math.ceil(max(ns))),
+    )
+
+
 AREA_SETTINGS = tuple(f.name for f in fields(Area))
 LIDAR_SETTINGS = tuple(f.name for f in fields(LidarSpec))
 
 
 def area_from_dict(data: dict[str, Any]) -> Area:
     lidar = data.get("lidar") or {}
-    bbox = data["bbox"]
+    outline = _outline(data.get("outline"))
+    if outline is not None:
+        check_outline(outline)
+    bbox = data["bbox"] if outline is None else outline_bbox(outline)
     if len(bbox) != 4:
         raise ValueError("bbox needs 4 numbers: minx, miny, maxx, maxy")
     map_type = str(data.get("map", "sprint"))
@@ -308,6 +352,7 @@ def area_from_dict(data: dict[str, Any]) -> Area:
         private_land=bool(data.get("private_land", map_type not in ("forest", "mtbo"))),
         frame_mm=_frame_size(data.get("frame_mm"), "frame_mm", "mm"),
         frame_m=_frame_size(data.get("frame_m"), "frame_m", "metres"),
+        outline=outline,
         vegetation=str(data.get("vegetation", "auto")),
         contours=str(data.get("contours", "auto")),
         lidar=LidarSpec(
@@ -327,7 +372,8 @@ def load_area(name_or_path: str, areas_dir: Path = Path("areas")) -> Area:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a mapping")
-    if missing := [key for key in ("name", "bbox") if data.get(key) is None]:
+    needed = ("name",) if data.get("outline") else ("name", "bbox")
+    if missing := [key for key in needed if data.get(key) is None]:
         raise ValueError(f"{path}: needs a value for {' and '.join(missing)}")
     for note in unknown_settings(data):
         log.warning("%s: %s", path, note)

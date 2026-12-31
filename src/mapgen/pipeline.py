@@ -62,7 +62,7 @@ from mapgen.fetch.osm import fetch_osm
 from mapgen.omap.georef import Georef, georef_for_area
 from mapgen.omap.keep import choose_target, record_built
 from mapgen.omap.mtbo_symbols import LIMITATIONS, adapt_to_ismtbom
-from mapgen.omap.surround import build_surround, frame_polygon
+from mapgen.omap.surround import build_surround, map_polygon
 from mapgen.omap.symbols import UNCROSSABLE_HEDGE, load_symbol_set, symbol_set_for
 from mapgen.omap.writer import Template, WriteReport, write_omap
 from mapgen.resources import CONFIG_DIR
@@ -426,7 +426,7 @@ def fetch_all(
         src.hillshade = hillshade(dem, ws.cache("terrain") / "hillshade.tif")
         src.steepness = steepness(dem, ws.cache("terrain") / "steepness.tif")
         src.relief = local_relief(dem, ws.cache("terrain") / "local-relief.tif")
-    frame = frame_polygon(area, g)
+    frame = map_polygon(area, g)
     dem_cover = dem_share(dem, frame) if dem is not None else None
     # With both, `contours: dem` runs pullauta twice: lidar for greens, DEM for the ground.
     src.dem_contours = dem is not None and (area.contours == "dem" or not lidar_terrain)
@@ -794,7 +794,7 @@ def build(
     # before minutes of downloads, not after.
     area = with_declination(area, ws, refresh=refresh)
     georef = georef_for_area(area)
-    frame = frame_polygon(area, georef)
+    frame = map_polygon(area, georef)
     symbol_set = load_symbol_set(
         symbol_set_for(area, symbols_dir),
         enlargement=area.standard.symbol_enlargement(area.scale),

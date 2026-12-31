@@ -20,6 +20,7 @@
   <p class="hint" id="hint"></p>
   <div class="row" id="draw-tools">
     <button id="draw">Draw rectangle</button>
+    <button id="outline">Draw outline</button>
     <button id="clear" class="secondary" disabled>Clear</button>
   </div>
 
@@ -63,6 +64,8 @@ let current = null;          // {bbox, frame_m or frame_mm, note, centre: [lat, 
 let frameLayer = null;       // orange: paper frame (point mode)
 let box = null;              // the drawn rectangle: {c, w, h, a}, see boxAxes
 let fitCount = 0;            // only the newest fit() may fill the page
+let outline = null;          // the drawn outline: its corners, [latlng, …]
+let outlining = false;       // still clicking corners
 let rect = null, handles = [], armed = false, start = null;
 let declFor = null, lidarFor = null, saved = null;
 let lidarBusy = 0;           // lookups in flight; Save waits for them
@@ -95,13 +98,13 @@ function declValue() {
 
 function setMode(m) {
   mode = m;
-  setArmed(false);
+  setArmed(false); setOutlining(false);
   $("mode-draw").classList.toggle("on", m === "draw");
   $("mode-point").classList.toggle("on", m === "point");
   $("draw-tools").hidden = m !== "draw";
   document.querySelectorAll(".point-only").forEach((el) => { el.hidden = m !== "point"; });
   $("hint").textContent = m === "draw"
-    ? "Press “Draw rectangle”, then drag on the map. The box is turned to magnetic north: what is inside it is what gets mapped. Drag the corner squares to resize, the dot to move."
+    ? "Press “Draw rectangle”, then drag on the map. The box is turned to magnetic north: what is inside it is what gets mapped. Drag the corner squares to resize, the dot to move. For any other shape press “Draw outline” and click its corners."
     : "Click the map to place a full paper frame. Click again to move it.";
   clearAll();
 }
@@ -110,7 +113,7 @@ function clearAll() {
   if (rect) rect.remove();
   handles.forEach((h) => h.remove());
   if (frameLayer) frameLayer.remove();
-  rect = null; box = null; handles = []; frameLayer = null; current = null; fitCount += 1;
+  rect = null; box = null; outline = null; handles = []; frameLayer = null; current = null; fitCount += 1;
   $("stats").innerHTML = "<dt>Area</dt><dd>–</dd>";
   updateSave(); $("clear").disabled = true;
 }
@@ -193,6 +196,7 @@ function setArmed(on) {
 }
 $("draw").onclick = async () => {
   if (armed) { setArmed(false); return; }
+  setOutlining(false);
   $("draw").disabled = true;
   try {  // the box is drawn at the declination's angle, so that comes first
     const c = map.getCenter().wrap();
@@ -202,7 +206,104 @@ $("draw").onclick = async () => {
     if (mode === "draw") setArmed(true);
   } catch (e) { msg(e.message, "err"); } finally { $("draw").disabled = false; }
 };
-$("clear").onclick = clearAll;
+$("clear").onclick = () => { setOutlining(false); clearAll(); };
+
+// ---- outline: click the corners, then drag them -----------------------
+function setOutlining(on) {
+  outlining = on;
+  $("outline").classList.toggle("armed", on);
+  $("outline").textContent = on ? "Finish outline" : "Draw outline";
+  $("map").classList.toggle("drawing", on);
+  if (on) map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();
+}
+
+function drawOutline() {
+  if (!rect) rect = L.polygon(outline, { color: "#1d4ed8", weight: 2, fillOpacity: 0.08, interactive: false }).addTo(map);
+  rect.setLatLngs(outline);
+}
+
+function outlineHandles() {
+  handles.forEach((h) => h.remove());
+  handles = [];
+  const add = (ll, cls, title) => {
+    const m = L.marker(ll, { draggable: !outlining, icon: handleIcon(cls), title }).addTo(map);
+    handles.push(m);
+    return m;
+  };
+  outline.forEach((ll, i) => {
+    const m = add(ll, "corner", outlining ? (i ? "" : "Click to finish") : "Drag to move, right-click to remove");
+    if (outlining) { if (i === 0) m.on("click", finishOutline); return; }
+    m.on("drag", (e) => { outline[i] = e.target.getLatLng(); drawOutline(); });
+    m.on("dragend", () => { outlineHandles(); fitOutline(); });
+    m.on("contextmenu", () => {
+      if (outline.length < 4) { msg("An outline needs at least 3 corners.", "err"); return; }
+      outline.splice(i, 1); drawOutline(); outlineHandles(); fitOutline();
+    });
+  });
+  if (outlining) return;
+  outline.forEach((ll, i) => {  // a dot halfway along each side adds a corner
+    const next = outline[(i + 1) % outline.length];
+    const mid = CRS.unproject(CRS.project(ll).add(CRS.project(next)).divideBy(2));
+    const m = add(mid, "move", "Drag to add a corner");
+    m.on("dragstart", () => outline.splice(i + 1, 0, mid));
+    m.on("drag", (e) => { outline[i + 1] = e.target.getLatLng(); drawOutline(); });
+    m.on("dragend", () => { outlineHandles(); fitOutline(); });
+  });
+}
+
+function finishOutline() {
+  if (!outline || outline.length < 3) { msg("Click at least 3 corners.", "err"); return; }
+  setOutlining(false);
+  outlineHandles();
+  fitOutline();
+}
+
+$("outline").onclick = () => {
+  if (outlining) { finishOutline(); return; }
+  setArmed(false);
+  clearAll();
+  outline = [];
+  setOutlining(true);
+  $("clear").disabled = false;
+  msg("Click each corner. Click the first corner again, or “Finish outline”, to close it.");
+};
+
+map.on("click", (e) => {
+  if (!outlining) return;
+  outline.push(e.latlng);
+  drawOutline(); outlineHandles();
+});
+
+async function fitOutline() {
+  const n = fitCount += 1;
+  current = null; updateSave();
+  try {
+    const c = rect.getBounds().getCenter();
+    await ensureDeclination(c.lat, c.lng);
+    if (n !== fitCount) return;
+    const f = await api("/api/outline", {
+      corners: outline.map((ll) => [ll.lat, ll.lng]),
+      map: $("maptype").value, scale: +$("scale").value, declination: declValue(),
+    });
+    if (n !== fitCount) return;
+    drawFrame(f.frame_ring);
+    const [wmm, hmm] = f.frame_mm, scale = $("scale").value;
+    $("stats").innerHTML =
+      `<dt>Map area</dt><dd>${esc(f.km2.toFixed(2))} km², ${esc(f.outline.length)} corners</dd>` +
+      `<dt>Sheet at 1:${esc(scale)}</dt><dd>${esc(wmm)} × ${esc(hmm)} mm</dd>` +
+      `<dt>Rotation</dt><dd>${esc(f.grivation_deg.toFixed(2))}°</dd>`;
+    current = { bbox: f.bbox, centre: f.centre, outline: f.outline,
+                note: `drawn outline, ${f.km2.toFixed(2)} km2 (sheet ${wmm} x ${hmm} mm at 1:${scale}, magnetic north up).` };
+    updateSave();
+    msg("");
+    lidar(f.bbox);
+    council(f.centre[0], f.centre[1]);
+  } catch (e) {
+    if (n !== fitCount) return;
+    if (frameLayer) { frameLayer.remove(); frameLayer = null; }
+    msg(e.message, "err");
+  }
+}
 
 map.on("mousedown", (e) => {
   if (mode !== "draw" || !armed) return;
@@ -291,7 +392,11 @@ map.on("click", (e) => {
 });
 
 // ---- shared -----------------------------------------------------------
-function refresh() { if (mode === "draw") fit(); else framePoint(); }
+function refresh() {
+  if (mode !== "draw") framePoint();
+  else if (!outline) fit();
+  else if (!outlining) fitOutline();
+}
 ["scale", "paper", "landscape", "width_mm", "height_mm"].forEach((id) => $(id).addEventListener("change", refresh));
 $("maptype").addEventListener("change", () => { setMapType(); refresh(); });
 $("declination").addEventListener("change", () => {
@@ -351,7 +456,7 @@ $("save").onclick = async () => {
       declination: declValue(), contour_interval_m: +$("contour").value,
       lidar_dataset: $("lidar").value, council: $("council").value,
       private_land: $("private_land").checked, overwrite: $("overwrite").checked,
-      frame_m: current.frame_m || null, frame_mm: current.frame_mm || null,
+      outline: current.outline || null, frame_m: current.frame_m || null, frame_mm: current.frame_mm || null,
       frame_note: current.note, date_note: new Date().toISOString().slice(0, 10),
     });
     saved = $("name").value;

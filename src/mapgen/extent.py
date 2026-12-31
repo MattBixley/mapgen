@@ -19,13 +19,13 @@ import math
 
 from mapgen.area import Area, BBox
 from mapgen.omap.georef import Georef, georef_for_area
-from mapgen.omap.surround import frame_polygon
+from mapgen.omap.surround import map_polygon
 
 
 def frame_envelope(area: Area, georef: Georef | None = None) -> BBox:
-    """NZTM bbox of the printed frame, rounded outwards to whole metres."""
+    """NZTM bbox of the printed frame (or the drawn outline), rounded outwards to whole metres."""
     g = georef if georef is not None else georef_for_area(area)
-    minx, miny, maxx, maxy = frame_polygon(area, g).bounds
+    minx, miny, maxx, maxy = map_polygon(area, g).bounds
     return (
         float(math.floor(minx)),
         float(math.floor(miny)),
