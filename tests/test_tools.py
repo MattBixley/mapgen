@@ -15,7 +15,7 @@ from mapgen.cli import app
 from mapgen.fetch.topo50 import load_topo50_layers
 from mapgen.pipeline import DEFAULT_PULLAUTA_INI, load_lds_layers
 from mapgen.resources import RULES_DIR
-from mapgen.tools import TOOLS, ToolSpec, locate, locate_all, mapper_symbol_sets
+from mapgen.tools import TOOLS, ToolSpec, ToolStatus, locate, locate_all, mapper_symbol_sets
 from mapgen.web.picker import councils
 
 runner = CliRunner()
@@ -253,3 +253,22 @@ def test_release_smoke_check_expects_every_rule_set() -> None:
     found = re.search(r"\^data \+(\d+) rule sets", workflow.read_text(encoding="utf-8"))
     assert found is not None
     assert int(found[1]) == len(list(RULES_DIR.glob("*.yaml")))
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "name"),
+    [("Darwin", "arm64", "macOS"), ("Linux", "aarch64", "Linux arm64"), ("Linux", "x86_64", None)],
+)
+def test_says_where_lidar_maps_do_not_work(
+    system: str, machine: str, name: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("platform.system", lambda: system)
+    monkeypatch.setattr("platform.machine", lambda: machine)
+    spec = next(s for s in TOOLS if s.name == "las2las")
+    why = ToolStatus(spec, None, "missing").why_missing
+    if name:
+        assert why == f"maps from lidar do not work on {name}: build with `--no-lidar`"
+    else:
+        assert why.startswith("run `mapgen setup`")
+    own = ToolStatus(spec, None, "missing", configured="/nowhere").why_missing
+    assert "MAPGEN_LAS2LAS points to a missing path" in own

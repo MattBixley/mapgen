@@ -87,6 +87,17 @@ def platform_tag(system: str | None = None, machine: str | None = None) -> str:
     return f"{_ARCH[arch]}-{_OS[sysname]}"
 
 
+def lastools_gap() -> str | None:
+    """This computer's name when LAStools has no build for it, e.g. ``macOS``."""
+    if platform.system() == "Darwin":
+        return "macOS"
+    try:
+        tag = platform_tag()
+    except RuntimeError:
+        return f"{platform.system()} {platform.machine()}"
+    return None if tag in LASTOOLS_ARCHIVES else "Linux arm64"
+
+
 def exe_name(tag: str) -> str:
     return "pullauta.exe" if tag.endswith("-win") else "pullauta"
 
@@ -174,8 +185,7 @@ def install_lastools(
     tag = tag or platform_tag()
     if tag not in LASTOOLS_ARCHIVES:
         raise RuntimeError(
-            f"LAStools has no {tag} build to download; build las2las and lasinfo from "
-            f"{LASTOOLS_REPO} and set MAPGEN_LAS2LAS and MAPGEN_LASINFO"
+            f"LAStools has no {tag} build, so maps from lidar do not work on this computer"
         )
     dest = lastools_dir()
     if not force and all(managed_lastools(p, tag) for p in LASTOOLS_PROGRAMS):

@@ -2,7 +2,9 @@
 
 Run `mapgen doctor` first. It checks your programs, keys and settings, and marks anything it can't find as `MISSING`.
 
-Most errors end with one plain line under a box of code. That last line is the one to look up here.
+Most errors are one line starting with `mapgen:`. Look that line up here. If you see a box of code instead, the last line under it is the one to look up.
+
+To see more detail, run the command again with `-v` straight after `mapgen`, for example `mapgen -v build cromwell`.
 
 ## Installing
 
@@ -12,7 +14,11 @@ Close the terminal and open a new one, so it finds the new command. If that does
 
 ### `MISSING karttapullautin`, `las2las` or `lasinfo`
 
-Run `mapgen setup`. On macOS and on Linux arm64 there is no LAStools to download: [use your own copy](INSTALL.md#3-other-programs), or build with `--no-lidar`.
+Run `mapgen setup`.
+
+### `maps from lidar do not work on macOS`
+
+LAStools has no macOS or Linux arm64 version. Build with `--no-lidar`, or build the map on a Windows or Linux computer. [What a Mac can do](INSTALL.md#macs).
 
 ### `no symbol sets: install OpenOrienteering Mapper 0.9.6`
 
@@ -53,6 +59,10 @@ Large areas need more memory: a map of 1.8 by 4.2 km used about 4 GB. Close othe
 ### My downloads take up too much space
 
 They are in `data/cache/`, one folder per area. You can delete the folder of an area you have finished with. Your maps are in `output/`. Building that area again downloads everything again.
+
+### `unknown setting ... is ignored`
+
+A setting in the area file is misspelt, so mapgen used the default instead. The message suggests the closest name. [Every setting](area-settings.md).
 
 ## The map
 

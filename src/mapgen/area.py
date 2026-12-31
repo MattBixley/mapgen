@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import difflib
+import logging
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,8 @@ from pyproj import Transformer
 
 from mapgen.cache import folder_name
 from mapgen.resources import RULES_DIR
+
+log = logging.getLogger(__name__)
 
 NZTM = "EPSG:2193"
 WGS84 = "EPSG:4326"
@@ -272,6 +276,10 @@ def _council(value: Any) -> str | tuple[str, ...] | None:
     return str(value)
 
 
+AREA_SETTINGS = tuple(f.name for f in fields(Area))
+LIDAR_SETTINGS = tuple(f.name for f in fields(LidarSpec))
+
+
 def area_from_dict(data: dict[str, Any]) -> Area:
     lidar = data.get("lidar") or {}
     bbox = data["bbox"]
@@ -319,7 +327,25 @@ def load_area(name_or_path: str, areas_dir: Path = Path("areas")) -> Area:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a mapping")
+    if missing := [key for key in ("name", "bbox") if data.get(key) is None]:
+        raise ValueError(f"{path}: needs a value for {' and '.join(missing)}")
+    for note in unknown_settings(data):
+        log.warning("%s: %s", path, note)
     return area_from_dict(data)
+
+
+def unknown_settings(data: dict[str, Any]) -> list[str]:
+    """Settings mapgen does not know, which would otherwise be ignored in silence."""
+    lidar = data.get("lidar")
+    groups = [(data, AREA_SETTINGS, ""), (lidar, LIDAR_SETTINGS, "lidar ")]
+    notes = []
+    for group, known, where in groups:
+        for key in group if isinstance(group, dict) else ():
+            if key not in known:
+                close = difflib.get_close_matches(str(key), known, n=1)
+                hint = f", did you mean {close[0]!r}?" if close else ""
+                notes.append(f"unknown {where}setting {str(key)!r} is ignored{hint}")
+    return notes
 
 
 def _frame_size(value: Any, key: str, unit: str) -> tuple[float, float] | None:

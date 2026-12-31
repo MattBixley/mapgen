@@ -174,8 +174,7 @@ def _tool(name: str) -> Path:
     status = locate(spec)
     if status.path is None:
         raise RuntimeError(
-            f"{name} not found: run `mapgen setup`, or set {spec.env_var} to your own copy "
-            "(`mapgen doctor` shows what is missing)"
+            f"{name} not found: {status.why_missing} (`mapgen doctor` shows what is missing)"
         )
     return status.path
 
@@ -437,6 +436,7 @@ def fetch_all(
         pullauta = _tool("karttapullautin")
         ini = pullauta_ini(area, ws)
     if lidar_terrain:
+        las2las, lasinfo = _tool("las2las"), _tool("lasinfo")  # before a long download
         log.info("fetch: lidar point cloud")
         lidar_stamp = {**base, "source": area.lidar.source, "dataset": area.lidar.dataset}
         ws.cache_for(
@@ -455,7 +455,7 @@ def fetch_all(
             coverage_notes(lidar_cover, dem_cover, got.dataset, dem_contours=src.dem_contours)
         )
         log.info("terrain: LAStools clip and clean (%d tiles)", len(got.tiles))
-        points = prepare_points(got.tiles, darea, ws, _tool("las2las"), _tool("lasinfo"))
+        points = prepare_points(got.tiles, darea, ws, las2las, lasinfo)
         log.info("terrain: karttapullautin (lidar)")
         outputs = run_pullauta(points.laz, ws, pullauta, ini)
         src.vegetation = outputs.png.get("vegetation")

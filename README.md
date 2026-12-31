@@ -24,7 +24,7 @@ macOS and Linux:
 curl -LsSf https://github.com/MattBixley/mapgen/releases/latest/download/install.sh | sh
 ```
 
-This installs mapgen, karttapullautin and LAStools, and asks for two free LINZ keys. Re-run the same line to update. You also need [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/) 0.9.6. On macOS, lidar builds need your own LAStools. [docs/INSTALL.md](docs/INSTALL.md) has the details.
+This installs mapgen, karttapullautin and LAStools, and asks for two free LINZ keys. Re-run the same line to update. You also need [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/) 0.9.6. **Maps from lidar do not work on macOS**: see [what a Mac can do](docs/INSTALL.md#macs). [docs/INSTALL.md](docs/INSTALL.md) has the details.
 
 ## Use
 

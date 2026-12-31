@@ -1,10 +1,19 @@
 # Changelog
 
-All notable changes to mapgen are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). mapgen stays on 0.x until the club pilot is done.
+All notable changes to mapgen are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). mapgen stays on 0.x for now. [What will stay stable from 1.0.0](https://github.com/MattBixley/mapgen/blob/main/CONTRIBUTING.md#versions).
 
 Add a line under `## [Unreleased]` in every pull request that changes what users see.
 
 ## [Unreleased]
+
+## [0.9.0] - 2026-12-31
+
+### Changed
+
+- Maps from lidar do not work on macOS or Linux arm64, because LAStools has no version for them. The guides, `mapgen setup`, `mapgen doctor` and the build now say so, and the build stops before it downloads any lidar. Use `--no-lidar` there.
+- The website has a new look: a menu on the left, cards on the home page, and the Kākāpō colours from the Manu R package.
+- Ordinary errors, such as a missing key, a wrong area file or a server that is down, are now one line instead of a page of code. `mapgen -v` still shows everything.
+- A misspelt setting in an area file now gives a warning with the closest name. It was ignored without a word.
 
 ## [0.7.0] - 2026-12-31
 
@@ -144,7 +153,8 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/MattBixley/mapgen/compare/v0.7.0...v0.9.0
 [0.7.0]: https://github.com/MattBixley/mapgen/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MattBixley/mapgen/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MattBixley/mapgen/compare/v0.4.0...v0.5.0

@@ -259,7 +259,7 @@ def test_lastools_bad_downloads_install_nothing(monkeypatch: pytest.MonkeyPatch)
         install_lastools(tag, fetch=fetch)
     with pytest.raises(RuntimeError, match="checksum mismatch"):
         install_lastools(tag, fetch=FakeFetch(b"tampered"))
-    with pytest.raises(RuntimeError, match="MAPGEN_LAS2LAS"):
+    with pytest.raises(RuntimeError, match="lidar do not work"):
         install_lastools("arm64-macos", fetch=fetch)
     assert not setup_tools.lastools_dir().exists()
 

@@ -1,6 +1,11 @@
 # Your first map
 
-This walks through a small sprint map of central Cromwell (The Mall, Anderson Park and Cromwell College), about 650 m by 950 m on A3 at 1:4000. It assumes you have installed mapgen and set both LINZ keys ([Installing mapgen](INSTALL.md)), and that `mapgen doctor` shows karttapullautin and the Mapper symbol sets as `ok`.
+This walks through a small sprint map of central Cromwell (The Mall, Anderson Park and Cromwell College), about 650 m by 950 m on A3 at 1:4000.
+
+!!! prerequisite "Before you start"
+
+    - [Install mapgen](INSTALL.md) and set both LINZ keys.
+    - Run `mapgen doctor`. It should show karttapullautin and the Mapper symbol sets as `ok`.
 
 Cromwell town has no lidar, so this map has buildings, paths, roads, land use and council trees, but no contours or cliffs. That makes it quick to build and needs no LAStools. For an area with lidar, the steps are the same; the build just takes longer.
 
@@ -72,7 +77,7 @@ map:               output/cromwell/cromwell.omap
 ## 4. Open it in Mapper
 
 1. Start OpenOrienteering Mapper and open `output/cromwell/cromwell.omap`.
-2. Open the **Templates** menu. The aerial photo and other background templates are listed there, hidden. Switch one on to show it under the map.
+2. Open the **Templates** menu. The aerial photo is on. The other background templates, such as property boundaries, are listed there, hidden: switch one on to show it under the map.
 3. Compare the draft against the aerial photo. Buildings, roads, paved areas, gardens and fences should line up.
 
 Rebuilding keeps a `cromwell.omap` you have edited and writes the new map to `cromwell-new.omap`.
