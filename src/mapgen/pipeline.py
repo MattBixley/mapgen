@@ -84,6 +84,7 @@ from mapgen.terrain.pullauta_vege import (
 )
 from mapgen.terrain.rasters import hillshade, local_relief, steepness, vegetation_height
 from mapgen.terrain.rock import steep_rock, write_roughness_template
+from mapgen.terrain.surfaces import pitches_by_ground, sprint_surfacer
 from mapgen.terrain.water import sunlit_ndvi, water_mask, write_water_mask
 from mapgen.tools import TOOLS, locate
 
@@ -249,6 +250,7 @@ def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
             src.lds,
             use_nir=src.nir is not None,
             water=src.water_tif,
+            surfacer=sprint_surfacer(src.osm, src.grid) if area.map == "sprint" else None,
         )
     except Exception as err:  # the map builds without landcover; the report says why
         reason = f"landcover skipped: {type(err).__name__}: {err}"
@@ -805,6 +807,8 @@ def build(
         )
         log.info("private land: %d olive (520) blocks", len(private))
         features += private
+    if area.map == "sprint":
+        features = pitches_by_ground(features, src.landcover_tif)
     landcover = paved_as(src.landcover, codes.guessed_paved)
     greens: list[MapFeature] = []
     if src.grid is not None and area.vegetation_source == "lidar":

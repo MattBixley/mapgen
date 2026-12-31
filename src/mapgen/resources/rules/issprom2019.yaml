@@ -366,7 +366,9 @@ rules:
   - {source: osm, layer: polygons, when: {amenity: parking}, symbol: "501.5"}
 
   - {source: osm, layer: polygons, when: {leisure: pitch, surface: [asphalt, concrete, tartan, acrylic, paved, artificial_turf]}, symbol: "501.5"}
-  - {source: osm, layer: polygons, when: {leisure: pitch}, symbol: "401"}
+  # Courts are hard unless tagged grass: often painted, so never guessed from colour.
+  - {source: osm, layer: polygons, when: {leisure: pitch, surface: null, sport: [tennis, netball, basketball, "netball;basketball", "basketball;netball", "tennis;netball", "netball;tennis", skateboard]}, symbol: "501.5", flags: ["court: paved (501), or grass (401)?"]}
+  - {source: osm, layer: polygons, when: {leisure: pitch}, symbol: "401", keep_tags: [leisure, surface]}
   # Parks, commons and recreation grounds are site boundaries, not ground
   # cover: lidar canopy, grass and paths inside them must show (see below).
   - {source: osm, layer: polygons, when: {leisure: [park, common, recreation_ground]}, symbol: null}
