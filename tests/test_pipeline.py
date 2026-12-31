@@ -639,3 +639,24 @@ def test_missing_tool_error_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(pipeline, "locate", lambda spec: ToolStatus(spec, None, "missing"))
     with pytest.raises(RuntimeError, match="run `mapgen setup`, or set MAPGEN_LAS2LAS"):
         pipeline._tool("las2las")
+
+
+def test_missing_lastools_stops_before_the_lidar_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mapgen.area import area_from_dict
+    from mapgen.cache import Workspace
+
+    _fake_fetchers(monkeypatch, tmp_path)
+    fetched: list[str] = []
+    monkeypatch.setattr(pipeline, "fetch_lidar", lambda *a: fetched.append("lidar"))
+    monkeypatch.setattr(
+        pipeline,
+        "locate",
+        lambda spec: ToolStatus(spec, None if spec.name == "lasinfo" else tmp_path, "PATH"),
+    )
+    monkeypatch.setattr("mapgen.tools.lastools_gap", lambda: "macOS")
+    area = area_from_dict({**DUNEDIN, "lidar": {"dataset": "NZ21_Dunedin"}})
+    with pytest.raises(RuntimeError, match="maps from lidar do not work on macOS"):
+        pipeline.fetch_all(area, Workspace("c", tmp_path / "cache", tmp_path / "out"))
+    assert fetched == []

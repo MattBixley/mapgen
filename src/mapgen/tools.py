@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from mapgen.setup_tools import managed_lastools, managed_pullauta
+from mapgen.setup_tools import LASTOOLS_PROGRAMS, lastools_gap, managed_lastools, managed_pullauta
 
 
 @dataclass(frozen=True)
@@ -45,6 +45,15 @@ class ToolStatus:
     @property
     def found(self) -> bool:
         return self.path is not None
+
+    @property
+    def why_missing(self) -> str:
+        """What to do about a tool that was not found."""
+        if self.configured:
+            return f"{self.spec.env_var} points to a missing path: {self.configured}"
+        if self.spec.name in LASTOOLS_PROGRAMS and (system := lastools_gap()):
+            return f"maps from lidar do not work on {system}: build with `--no-lidar`"
+        return f"{self.spec.remedy}, or set {self.spec.env_var}"
 
 
 def mapper_symbol_sets() -> Path | None:
@@ -169,9 +178,7 @@ def check_build(env: dict[str, str] | None = None) -> BuildCheck:
     for status in locate_all(env):
         if status.found:
             continue
-        if status.configured:
-            why = f"{status.spec.env_var} points to a missing path: {status.configured}"
-        else:
-            why = f"{status.spec.remedy}, or set {status.spec.env_var}"
-        (blocking if status.spec.is_dir else lidar_only).append(f"{status.spec.name} ({why})")
+        (blocking if status.spec.is_dir else lidar_only).append(
+            f"{status.spec.name} ({status.why_missing})"
+        )
     return BuildCheck(blocking, lidar_only)

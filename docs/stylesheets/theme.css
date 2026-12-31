@@ -1,0 +1,127 @@
+/* Layout after the REANNZ support docs (https://docs.nesi.org.nz/).
+   Colours: Kākāpō, from the Manu R package (https://github.com/G-Thomson/Manu).
+
+   To use another bird, change the bird colours and the shades below them.
+   Links need a contrast of 4.5:1 or more on the page background. */
+:root {
+  --bird-green: #7d9d33;
+  --bird-pale: #ced38c;
+  --bird-yellow: #dcc949;
+  --bird-sand: #bca888;
+  --bird-orange: #cd8862;
+  --bird-brown: #775b24;
+
+  /* Darker shades of --bird-green: the palette's own is too pale for text on white. */
+  --bird-header: #38471a;
+  --bird-footer: #1f2710;
+  --bird-link: #566c23;
+}
+
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: var(--bird-header);
+  --md-primary-bg-color: #fff;
+  --md-accent-fg-color: var(--bird-brown);
+  --md-typeset-a-color: var(--bird-link);
+  --md-code-bg-color: #f3f4ea;
+
+  /* Syntax colours from the REANNZ docs, dark enough to read on the code background. */
+  --md-code-hl-keyword-color: #3968bf;
+  --md-code-hl-constant-color: #6a55d8;
+  --md-code-hl-function-color: #a042b0;
+  --md-code-hl-number-color: #cc2828;
+  --md-code-hl-special-color: #cf1352;
+  --md-code-hl-string-color: #1b794a;
+  --md-code-hl-comment-color: rgb(0 0 0 / 62%);
+  --md-code-hl-generic-color: rgb(0 0 0 / 62%);
+  --md-code-hl-operator-color: rgb(0 0 0 / 62%);
+  --md-code-hl-punctuation-color: rgb(0 0 0 / 62%);
+  --md-code-hl-variable-color: rgb(0 0 0 / 62%);
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 80;
+  --md-primary-fg-color: var(--bird-header);
+  --md-primary-bg-color: #fff;
+  --md-accent-fg-color: var(--bird-yellow);
+  --md-typeset-a-color: var(--bird-pale);
+}
+
+.md-typeset a:not(.headerlink, .md-button, .md-content__button) {
+  text-decoration: underline;
+}
+
+.md-typeset pre > code {
+  border: 1px solid var(--md-default-fg-color--lightest);
+}
+
+.md-header {
+  border-bottom: 0.15rem solid var(--bird-green);
+}
+
+.md-footer-meta {
+  background-color: var(--bird-footer);
+}
+
+/* The site name is already in the header. */
+@media screen and (min-width: 76.25em) {
+  .md-nav--primary > .md-nav__title {
+    display: none;
+  }
+}
+
+/* Cards: the whole card is the link. */
+.md-typeset .grid.cards > ul > li {
+  position: relative;
+}
+
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--bird-green);
+}
+
+.md-typeset .grid.cards > ul > li > p:nth-child(2) {
+  font-size: 1rem;
+}
+
+.md-typeset .grid.cards > ul > li > p:nth-child(2) a::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.md-typeset .card-icon {
+  height: auto;
+  color: var(--bird-green);
+  display: block;
+  text-align: center;
+}
+
+.md-typeset .card-icon svg {
+  height: 5rem;
+  max-height: none;
+  width: 5rem;
+}
+
+/* Boxes */
+.md-typeset .admonition.note {
+  border-color: var(--bird-green);
+}
+
+.md-typeset .note > .admonition-title {
+  background-color: rgb(125 157 51 / 12%);
+}
+
+.md-typeset .note > .admonition-title::before {
+  background-color: var(--bird-green);
+}
+
+.md-typeset .admonition.prerequisite {
+  border-color: var(--bird-orange);
+}
+
+.md-typeset .prerequisite > .admonition-title {
+  background-color: rgb(205 136 98 / 12%);
+}
+
+.md-typeset .prerequisite > .admonition-title::before {
+  background-color: var(--bird-orange);
+}

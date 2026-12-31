@@ -30,7 +30,7 @@ uv run pytest            # coverage must stay at 80% or more
 
 Tests that need Mapper's symbol sets skip themselves unless `MAPGEN_OOM_SYMBOLS` is set; the LAStools test needs `MAPGEN_LAS2LAS`. Tests that call a live web service must be marked `@pytest.mark.network`; they are excluded by default and run with `uv run pytest -m network`. CI has no LINZ keys.
 
-CI runs on Ubuntu and Windows. macOS is supported but not tested in CI (GitHub's macOS machines were too often unavailable); say so in the pull request if you tested on one.
+CI runs on Ubuntu and Windows. macOS works only without lidar (LAStools has no macOS build) and is not tested in CI (GitHub's macOS machines were too often unavailable); say so in the pull request if you tested on one.
 
 ## Branches
 
@@ -63,6 +63,8 @@ Versions follow [Semantic Versioning](https://semver.org/). From 1.0.0, these ch
 These can change in any release: what is drawn on a map and which symbols are used, the wording of the report, the background templates, the contents of `data/cache/`, and the Python modules.
 
 ## The website
+
+The look follows the [REANNZ support docs](https://docs.nesi.org.nz/). Colours are the Kākāpō palette from the [Manu](https://github.com/G-Thomson/Manu) R package, set at the top of `docs/stylesheets/theme.css`; change them there to use another bird. Start a guide that needs something first with a `!!! prerequisite "Before you start"` box.
 
 <https://mattbixley.github.io/mapgen/> is built from `docs/` by [Zensical](https://zensical.org), set up in `mkdocs.yml`. Preview it with:
 

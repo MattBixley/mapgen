@@ -1,6 +1,11 @@
 # Your first map
 
-This walks through a small sprint map of central Cromwell (The Mall, Anderson Park and Cromwell College), about 650 m by 950 m on A3 at 1:4000. It assumes you have installed mapgen and set both LINZ keys ([Installing mapgen](INSTALL.md)), and that `mapgen doctor` shows karttapullautin and the Mapper symbol sets as `ok`.
+This walks through a small sprint map of central Cromwell (The Mall, Anderson Park and Cromwell College), about 650 m by 950 m on A3 at 1:4000.
+
+!!! prerequisite "Before you start"
+
+    - [Install mapgen](INSTALL.md) and set both LINZ keys.
+    - Run `mapgen doctor`. It should show karttapullautin and the Mapper symbol sets as `ok`.
 
 Cromwell town has no lidar, so this map has buildings, paths, roads, land use and council trees, but no contours or cliffs. That makes it quick to build and needs no LAStools. For an area with lidar, the steps are the same; the build just takes longer.
 

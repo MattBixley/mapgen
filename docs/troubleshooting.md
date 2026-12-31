@@ -14,7 +14,11 @@ Close the terminal and open a new one, so it finds the new command. If that does
 
 ### `MISSING karttapullautin`, `las2las` or `lasinfo`
 
-Run `mapgen setup`. On macOS and on Linux arm64 there is no LAStools to download: [use your own copy](INSTALL.md#3-other-programs), or build with `--no-lidar`.
+Run `mapgen setup`.
+
+### `maps from lidar do not work on macOS`
+
+LAStools has no macOS or Linux arm64 version. Build with `--no-lidar`, or build the map on a Windows or Linux computer. [What a Mac can do](INSTALL.md#macs).
 
 ### `no symbol sets: install OpenOrienteering Mapper 0.9.6`
 
