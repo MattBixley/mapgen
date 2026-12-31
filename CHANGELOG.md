@@ -1,10 +1,12 @@
 # Changelog
 
-All notable changes to mapgen are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). [What stays stable from 1.0.0](https://github.com/MattBixley/mapgen/blob/main/CONTRIBUTING.md#versions).
+All notable changes to mapgen are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). mapgen stays on 0.x for now. [What will stay stable from 1.0.0](https://github.com/MattBixley/mapgen/blob/main/CONTRIBUTING.md#versions).
 
 Add a line under `## [Unreleased]` in every pull request that changes what users see.
 
 ## [Unreleased]
+
+## [0.9.0] - 2026-12-31
 
 ### Changed
 
@@ -151,7 +153,8 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/MattBixley/mapgen/compare/v0.7.0...v0.9.0
 [0.7.0]: https://github.com/MattBixley/mapgen/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MattBixley/mapgen/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MattBixley/mapgen/compare/v0.4.0...v0.5.0

@@ -6,7 +6,7 @@ mapgen is a command-line program. You install it with one pasted line; it needs 
 
     LAStools, which mapgen needs to read lidar, has no macOS version. Use Windows or Linux for lidar maps. [What a Mac can do](#macs).
 
-Tested in CI: Windows x64 and Ubuntu x64. Macs and arm64 Windows/Linux should work but are not tested for each release.
+Tested in CI: Windows x64 and Ubuntu x64. Macs and arm64 Linux (both without lidar) and arm64 Windows should work but are not tested for each release.
 
 ## 1. Install
 
