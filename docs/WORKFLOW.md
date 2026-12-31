@@ -54,6 +54,8 @@ A local web page (http://127.0.0.1:8765/) with OSM and LINZ aerial imagery.
     move it. Paper size plays no part: choose the section to print when you set
     courses. The area file keeps the size as `frame_m` (ground metres), so
     changing the scale does not change the area.
+    **Draw outline**: click the corners of any other shape. Only the ground inside
+    it is mapped; the area file keeps the corners as `outline`.
     **Paper frame at a point**: click to place a full paper frame instead;
     shrink it with the frame width/height boxes.
     Older area files have only a `bbox`: they still build as before (a larger
