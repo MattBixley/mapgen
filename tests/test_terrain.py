@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
+import numpy as np
 import pyogrio
 import pytest
 from ezdxf.filemanagement import new as new_dxf
@@ -208,6 +209,51 @@ def test_run_pullauta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(fake.calls) == 2  # ini changed
 
 
+def test_remove_temp_files_keeps_what_a_rebuild_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _fake_pullauta()
+    monkeypatch.setattr(pullauta, "run_logged", fake)
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    laz, ini = tmp_path / "points.laz", tmp_path / "sprint.ini"
+    laz.write_bytes(b"LASF")
+    ini.write_text("contour_interval=2.5\n", encoding="utf-8")
+    out = run_pullauta(laz, ws, Path("pullauta"), ini)
+    junk = ["temp/contours03.dxf", "temp/xyztemp.xyz.bin", "greens.png", "tmpab12/temp/a.hmap"]
+    for name in junk:  # tmpab12: a scratch folder left by a crash
+        (out.workdir / name).parent.mkdir(parents=True, exist_ok=True)
+        (out.workdir / name).write_bytes(b"12345")
+    terrain = ws.cache("terrain")
+    unfinished = terrain / "pullauta-dem" / "temp" / "contours03.dxf"
+    unfinished.parent.mkdir(parents=True)
+    unfinished.write_bytes(b"x")
+    (terrain / "points.laz").write_bytes(b"x")
+
+    assert pullauta.remove_temp_files(terrain) == 5 * len(junk)
+    assert not any((out.workdir / name).exists() for name in junk)
+    assert not (out.workdir / "tmpab12").exists()
+    assert unfinished.exists() and (terrain / "points.laz").exists()
+    assert run_pullauta(laz, ws, Path("pullauta"), ini) == out
+    assert len(fake.calls) == 1  # still cached
+    assert pullauta.remove_temp_files(terrain) == 0
+
+
+def test_remove_temp_files_survives_a_locked_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    run = tmp_path / "pullauta"
+    run.mkdir()
+    (run / "run.json").write_text("{}", encoding="utf-8")
+    (run / "greens.png").write_bytes(b"x")
+
+    def locked(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    assert pullauta.remove_temp_files(tmp_path) == 0
+    assert "could not delete" in caplog.text
+
+
 def test_run_pullauta_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = Workspace("t", cache_root=tmp_path / "cache")
     laz, ini = tmp_path / "p.laz", tmp_path / "p.ini"
@@ -363,6 +409,25 @@ def test_cluster_single_tick_group() -> None:
     assert dxf.cluster_labels(
         ticks.geometry.centroid.get_coordinates().to_numpy(), 2.0
     ).tolist() == [0]
+
+
+def test_cluster_labels_match_comparing_every_pair() -> None:
+    rng = np.random.default_rng(1)
+    points = rng.uniform(0, 60, (700, 2))
+    points[:200] = points[0] + rng.normal(0, 0.5, (200, 2))  # a dense patch
+    near = np.hypot(*(points[:, None] - points[None]).transpose(2, 0, 1)) <= 2.0
+    expected = np.arange(len(points))
+    for _ in points:
+        expected = np.where(near, expected, len(points)).min(axis=1)
+    labels = dxf.cluster_labels(points, 2.0)
+    assert labels.tolist() == np.unique(expected, return_inverse=True)[1].tolist()
+    assert 3 < labels.max() < 400
+
+
+def test_dense_cliffs_do_not_compare_every_pair() -> None:
+    # Waikouaiti: 15 GB of pairs. These 200,000 ticks would make 40 billion.
+    points = np.random.default_rng(1).uniform(0, 1.0, (200_000, 2))
+    assert dxf.cluster_labels(points, 2.0).max() == 0
 
 
 def test_read_terrain_writes_gpkg(pullauta_run: PullautaOutputs, tmp_path: Path) -> None:

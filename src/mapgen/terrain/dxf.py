@@ -214,13 +214,27 @@ def read_cliff_ticks(paths: Iterable[Path]) -> gpd.GeoDataFrame:
 
 
 def cluster_labels(points: np.ndarray, distance: float) -> np.ndarray:
-    """Connected components of points closer than distance (single linkage)."""
+    """Connected components of points closer than distance (single linkage).
+
+    Points in one small cell are always within ``distance`` of each other, so
+    only the cells are compared. Comparing the points needs memory for every
+    close pair: over 15 GB for a map with dense cliffs.
+    """
     n = len(points)
-    labels = np.arange(n)
     if n < 2:
-        return labels
-    tree = STRtree(shapely.points(points))
-    left, right = tree.query(shapely.points(points), predicate="dwithin", distance=distance)
+        return np.arange(n)
+    side = 0.999 * distance / math.sqrt(2)  # the diagonal is just under distance
+    keys = np.floor((points - points.min(axis=0)) / side).astype(np.int64)
+    _, first, cell = np.unique(
+        keys[:, 0] * (keys[:, 1].max() + 1) + keys[:, 1], return_index=True, return_inverse=True
+    )
+    rank = np.empty(len(first), dtype=np.int64)  # cells numbered by their first point
+    rank[np.argsort(first)] = np.arange(len(first))
+    cell = rank[cell]
+    order = np.argsort(cell, kind="stable")
+    groups = shapely.multipoints(shapely.points(points[order]), indices=cell[order])
+    left, right = STRtree(groups).query(groups, predicate="dwithin", distance=distance)
+    labels = np.arange(len(groups))
     while True:
         low = np.minimum(labels[left], labels[right])
         new = labels.copy()
@@ -231,7 +245,7 @@ def cluster_labels(points: np.ndarray, distance: float) -> np.ndarray:
             break
         labels = new
     _, dense = np.unique(labels, return_inverse=True)
-    return np.asarray(dense)
+    return np.asarray(dense[cell])
 
 
 def _axis_lines(mid: np.ndarray, ends: np.ndarray, max_len: float) -> list[LineString]:
@@ -296,9 +310,9 @@ def cluster_cliffs(
         mid = ends.mean(axis=1)
         labels = cluster_labels(mid, distance)
         layers = part["layer"].to_numpy()
-        for lab in np.unique(labels):
-            sel = labels == lab
-            count = int(sel.sum())
+        members = np.split(np.argsort(labels, kind="stable"), np.cumsum(np.bincount(labels))[:-1])
+        for lab, sel in enumerate(members):
+            count = len(sel)
             if count < min_ticks:
                 continue
             layer = max(layers[sel], key=lambda v: rank.get(str(v), -1))

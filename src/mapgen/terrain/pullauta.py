@@ -9,13 +9,15 @@ mode it writes vector and raster products to ``temp/`` and the rendered map
 pullauta runs in a folder on the system temp filesystem when it has room
 (2.5x faster than on a WSL drvfs drive), and only its products are copied to
 the cache folder: not the GBs of point and height-map intermediates
-(``*.bin``, ``*.hmap``, ``*.xyz``) it leaves in ``temp/``.
+(``*.bin``, ``*.hmap``, ``*.xyz``) it leaves in ``temp/``. Once the map is
+written, ``remove_temp_files`` deletes the products mapgen doesn't read too.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import shutil
 import tempfile
 from dataclasses import dataclass, field
@@ -23,6 +25,8 @@ from pathlib import Path
 
 from mapgen.cache import Workspace
 from mapgen.terrain.lastools import ToolError, run_logged, scratch_dir
+
+logger = logging.getLogger(__name__)
 
 # DXFs pullauta writes in temp/ (with output_dxf=1). Keys are our names.
 DXF_FILES = {
@@ -35,6 +39,7 @@ DXF_FILES = {
 TEMP_RASTERS = ("vegetation", "undergrowth", "vegetation_bit", "undergrowth_bit")
 MAP_RASTERS = ("pullautus", "pullautus_depr")
 PRODUCT_SUFFIXES = frozenset({".dxf", ".png", ".pgw", ".txt", ".ini"})
+RUN_FILES = ("run.json", "pullauta.log", "pullauta.ini")  # what the run was made from
 
 
 @dataclass(frozen=True)
@@ -79,6 +84,35 @@ def copy_products(run_dir: Path, workdir: Path) -> None:
             target = workdir / path.relative_to(run_dir)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
+
+
+def remove_temp_files(terrain: Path) -> int:
+    """Delete what the pullauta runs under ``terrain`` left and mapgen never reads.
+
+    Keeps the files a rebuild uses, so it need not run pullauta again. A folder
+    without a finished run is left alone. Returns the bytes freed.
+    """
+    freed = 0
+    for stamp in sorted(terrain.glob("pullauta*/run.json")):
+        workdir = stamp.parent
+        outputs = collect_outputs(workdir)
+        keep = {workdir / name for name in RUN_FILES}
+        keep.update(outputs.dxf.values(), outputs.png.values(), outputs.pgw.values())
+        # Deepest first, so a folder is empty by the time it is reached.
+        for path in sorted(workdir.rglob("*"), reverse=True):
+            if path in keep:
+                continue
+            try:
+                if path.is_dir() and not path.is_symlink():
+                    if not any(path.iterdir()):
+                        path.rmdir()
+                    continue
+                size = path.lstat().st_size
+                path.unlink()
+                freed += size
+            except OSError as err:  # open in another program: the map is still fine
+                logger.warning("could not delete %s: %s", path, err)
+    return freed
 
 
 def run_pullauta(

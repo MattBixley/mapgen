@@ -77,7 +77,7 @@ from mapgen.terrain.landforms import landform_template
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
 from mapgen.terrain.lidar_vege import DEFAULT_DENSITY, lidar_greens
-from mapgen.terrain.pullauta import run_pullauta
+from mapgen.terrain.pullauta import remove_temp_files, run_pullauta
 from mapgen.terrain.pullauta_vege import (
     greens_from_shapefiles,
     vegetation_levels,
@@ -951,6 +951,8 @@ def build(
         mtbo=ride_notes,
         openings=openings,
     )
+    if freed := remove_temp_files(ws.cache("terrain")):
+        log.info("deleted %.0f MB of karttapullautin temporary files", freed / 1e6)
     return BuildResult(
         omap,
         report_path,

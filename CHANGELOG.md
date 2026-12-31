@@ -17,6 +17,11 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 - Sprint maps: paved (501) and grass (401) ground is now told apart by examples from the area itself: OpenStreetMap streets and car parks against pitches, parks and golf courses, compared in the aerial photo, near-infrared imagery and lidar intensity. Dry grass is no longer drawn as paving. Edges are smooth, and the ground runs on under cars, small trees and up to building walls, where white gaps were left before. Streets stay paved under tree crowns. Where OpenStreetMap has too few examples, the earlier fixed limits are used and the build log says so.
 - Sprint maps: tennis, netball and basketball courts and skate parks with no `surface` tag are paved (501.5), and other untagged pitches follow what the imagery shows. All are flagged to check.
 - Rebuilding no longer overwrites a map you have edited in Mapper. Your map is kept and the new one is written to `<name>-new.omap`. `mapgen build <name> --force` replaces your map, after copying it to `<name>-backup.omap`. Maps from earlier versions count as edited, because mapgen has no record of them.
+- Builds delete karttapullautin's temporary files once the map is written, often 100-300 MB per area. The files a rebuild reads are kept, so rebuilds are as fast as before.
+
+### Fixed
+
+- Large maps with dense cliffs no longer run the computer out of memory. A 1.8 x 4.2 km coastal map needed over 15 GB and now peaks at about 4 GB.
 
 ## [0.6.0] - 2026-12-28
 
