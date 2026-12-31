@@ -127,7 +127,10 @@ def choose_dataset(datasets: list[dict[str, Any]], wanted: str | None = None) ->
                 return ds
         return {"alternateName": wanted}
     if not datasets:
-        raise LookupError("no OpenTopography point cloud covers this area (see PLAN.md M6)")
+        raise LookupError(
+            "no OpenTopography point cloud covers this area: set the lidar source to none in the "
+            "area file, or build with --no-lidar"
+        )
     return sorted(datasets, key=lambda d: (-_start_year(d), _area_km2(d)))[0]
 
 

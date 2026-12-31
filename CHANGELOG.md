@@ -6,11 +6,14 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
 ### Added
 
 - New hidden template `vegetation-height.tif`: height above ground in colour bands (yellow 0.3-1 m, orange 1-2.5 m, light green 2.5-8 m, dark green above 8 m, buildings grey). Needs the LINZ 1 m DEM and DSM.
 - Forest maps: new hidden template `landform-candidates.tif` rings small knolls (orange) and pits (purple) found in the 1 m elevation, for you to check in the field. Paler rings are weaker. Most rings are not features a mapper would draw, so none are added to the map itself.
 - The guides are now a website with a menu and search: <https://mattbixley.github.io/mapgen/>.
+- New troubleshooting and area settings pages, and a shorter README.
 - `declination_deg` can be left out of an area file. The build looks it up once and keeps it with the area's downloads.
 
 ### Changed
@@ -22,6 +25,7 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ### Fixed
 
+- Errors for a missing program or an area with no lidar now say what to do, instead of pointing to `PLAN.md` or `.env`.
 - Large maps with dense cliffs no longer run the computer out of memory. A 1.8 x 4.2 km coastal map needed over 15 GB and now peaks at about 4 GB.
 
 ## [0.6.0] - 2026-12-28
@@ -140,7 +144,8 @@ First public pre-release, installable from GitHub with one line on Windows, macO
 - The version now comes from the git tag (hatch-vcs).
 - LINZ keys are looked up in the environment, then `config.toml`, then `.env` in the current folder (development checkouts only).
 
-[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/MattBixley/mapgen/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/MattBixley/mapgen/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MattBixley/mapgen/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MattBixley/mapgen/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MattBixley/mapgen/compare/v0.3.0...v0.4.0

@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from mapgen.area import area_from_dict, load_area
-from mapgen.cache import Workspace, download, env_key
+from mapgen.cache import Workspace, download
 
 CAMPUS: dict[str, Any] = {
     "name": "t",
@@ -94,11 +94,3 @@ def test_download_writes_then_uses_cache(tmp_path: Path) -> None:
     assert dest.read_bytes() == b"data"
     assert http.calls == 1
     assert not (tmp_path / "sub" / "f.bin.part").exists()
-
-
-def test_env_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("K", " abc ")
-    assert env_key("K") == "abc"
-    monkeypatch.delenv("K")
-    with pytest.raises(RuntimeError, match="K is not set"):
-        env_key("K")

@@ -173,7 +173,10 @@ def _tool(name: str) -> Path:
     spec = next(s for s in TOOLS if s.name == name)
     status = locate(spec)
     if status.path is None:
-        raise RuntimeError(f"{name} not found: set {spec.env_var} in .env (run `mapgen doctor`)")
+        raise RuntimeError(
+            f"{name} not found: run `mapgen setup`, or set {spec.env_var} to your own copy "
+            "(`mapgen doctor` shows what is missing)"
+        )
     return status.path
 
 

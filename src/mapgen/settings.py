@@ -116,7 +116,7 @@ def require_key(var: str) -> str:
     value = get_key(var)
     if not value:
         raise RuntimeError(
-            f"{var} is not set: run `mapgen keys set {_short_name(var)}` (see docs/INSTALL.md)"
+            f"{var} is not set: run `mapgen keys set {_short_name(var)}` (see https://mattbixley.github.io/mapgen/INSTALL/)"
         )
     return value
 
