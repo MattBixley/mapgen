@@ -99,7 +99,8 @@ flags, compliance, access notes, printing).
 
 Templates in the .omap (hidden ones are switched on in OOM's Templates menu):
 aerial (shown), hillshade, steepness (walls and banks), local relief
-(mounds and pits), property boundaries, landcover classes, and on lidar
+(mounds and pits), property boundaries, landcover classes, vegetation height,
+on forest maps knoll and pit candidates (`landform-candidates.tif`), and on lidar
 builds pullauta's vegetation image and its rendered base map (`pullautus.png`).
 
 ## 4. Field check

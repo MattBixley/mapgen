@@ -73,6 +73,7 @@ from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.generalise import scaled_cleanup
 from mapgen.terrain.landcover import derive_landcover, landcover_nir, paved_as
+from mapgen.terrain.landforms import landform_template
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
 from mapgen.terrain.lidar_vege import DEFAULT_DENSITY, lidar_greens
@@ -617,6 +618,15 @@ def _height_template(src: Sources, ws: Workspace) -> Path | None:
     return vegetation_height(ndsm, src.landcover_tif, out)
 
 
+def _landform_template(area: Area, src: Sources, ws: Workspace) -> Path | None:
+    """Knoll and pit candidates to check in the field. Forest maps only."""
+    if area.map != "forest" or src.dem is None:
+        return None
+    return landform_template(
+        src.dem, ws.cache("terrain") / "landform-candidates.tif", src.landcover_tif
+    )
+
+
 def _copy_template(path: Path | None, out_dir: Path) -> Path | None:
     if path is None or not path.exists():
         return None
@@ -904,6 +914,7 @@ def build(
             (_copy_template(src.property, out), False, 1.0),
             (_copy_template(src.landcover_tif, out), False, 0.6),
             (_copy_template(_height_template(src, ws), out), False, 0.6),
+            (_copy_template(_landform_template(area, src, ws), out), False, 1.0),
             (_copy_template(src.vegetation, out), False, 0.6),
             (_copy_template(src.pullauta_map, out), False, 0.6),
             (_copy_template(src.intensity, out), False, 0.6),
