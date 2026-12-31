@@ -52,6 +52,16 @@ CI runs on Ubuntu and Windows. macOS is supported but not tested in CI (GitHub's
 
 See `docs/research/linz_vector_layers.md` section 6.
 
+## Versions
+
+Versions follow [Semantic Versioning](https://semver.org/). From 1.0.0, these change in a breaking way only with a new major version:
+
+- the commands and options in `mapgen --help`;
+- the settings in an area file, and what they mean;
+- where files are read from and written to: `areas/`, `output/<name>/<name>.omap` and `report.md`, `config.toml` and the `MAPGEN_*` and `LINZ_*` variables.
+
+These can change in any release: what is drawn on a map and which symbols are used, the wording of the report, the background templates, the contents of `data/cache/`, and the Python modules.
+
 ## The website
 
 <https://mattbixley.github.io/mapgen/> is built from `docs/` by [Zensical](https://zensical.org), set up in `mkdocs.yml`. Preview it with:

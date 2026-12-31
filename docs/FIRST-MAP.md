@@ -72,7 +72,7 @@ map:               output/cromwell/cromwell.omap
 ## 4. Open it in Mapper
 
 1. Start OpenOrienteering Mapper and open `output/cromwell/cromwell.omap`.
-2. Open the **Templates** menu. The aerial photo and other background templates are listed there, hidden. Switch one on to show it under the map.
+2. Open the **Templates** menu. The aerial photo is on. The other background templates, such as property boundaries, are listed there, hidden: switch one on to show it under the map.
 3. Compare the draft against the aerial photo. Buildings, roads, paved areas, gardens and fences should line up.
 
 Rebuilding keeps a `cromwell.omap` you have edited and writes the new map to `cromwell-new.omap`.

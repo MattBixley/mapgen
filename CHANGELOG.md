@@ -6,6 +6,11 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+### Changed
+
+- Ordinary errors, such as a missing key, a wrong area file or a server that is down, are now one line instead of a page of code. `mapgen -v` still shows everything.
+- A misspelt setting in an area file now gives a warning with the closest name. It was ignored without a word.
+
 ## [0.7.0] - 2026-12-31
 
 ### Added

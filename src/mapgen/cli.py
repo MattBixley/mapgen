@@ -6,22 +6,53 @@ import contextlib
 import errno
 import logging
 from pathlib import Path
+from typing import Any
 
 import typer
+import yaml
+from typer.core import TyperGroup
 
 from mapgen import __version__, settings
 from mapgen.resources import COUNCIL_DIR, RESOURCES, RULES_DIR
 from mapgen.settings import checkout_dir
 from mapgen.tools import check_build, locate_all
 
+HELP_URL = "https://mattbixley.github.io/mapgen/troubleshooting/"
 AREA_HELP = "Area name (areas/<name>.yaml) or path to an area YAML file."
 REFRESH_HELP = (
     "Refetch every source, ignoring the cache (lidar tiles included). "
     "Caches are also refetched by themselves when the area's extent or settings change."
 )
 
-app = typer.Typer(help="Generate draft orienteering maps from NZ lidar, LINZ and OSM data.")
-keys_app = typer.Typer(help="Store and check the LINZ API keys (see docs/INSTALL.md).")
+# Mistakes and outages a user can act on: a missing key or program, a wrong area
+# file, a server that is down. Anything else is a bug and keeps its traceback.
+EXPECTED_ERRORS = (OSError, RuntimeError, ValueError, LookupError, yaml.YAMLError)
+BUGS = (KeyError, IndexError, NotImplementedError, RecursionError, UnicodeError)
+
+
+class PlainErrors(TyperGroup):
+    """Shows an expected error as one line; ``mapgen -v`` shows the traceback too."""
+
+    def invoke(self, ctx: Any) -> Any:
+        try:
+            return super().invoke(ctx)
+        except (typer.Exit, typer.Abort):  # RuntimeErrors, but not errors
+            raise
+        except EXPECTED_ERRORS as err:
+            if ctx.params.get("verbose") or isinstance(err, BUGS) or not str(err):
+                raise
+            typer.echo(f"mapgen: {err}", err=True)
+            command = ctx.invoked_subcommand or "..."
+            typer.echo(f"For more detail: mapgen -v {command} ...  Help: {HELP_URL}", err=True)
+            raise typer.Exit(1) from err
+
+
+app = typer.Typer(
+    cls=PlainErrors, help="Generate draft orienteering maps from NZ lidar, LINZ and OSM data."
+)
+keys_app = typer.Typer(
+    help="Store and check the LINZ API keys (see https://mattbixley.github.io/mapgen/INSTALL/)."
+)
 app.add_typer(keys_app, name="keys")
 
 
