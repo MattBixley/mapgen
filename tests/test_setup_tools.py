@@ -272,7 +272,8 @@ def test_setup_downloads_lastools_unless_the_user_has_it(
     monkeypatch.setattr(
         setup_tools.install_pullauta, "__defaults__", (None, FakeFetch(pinned[1]), False)
     )
-    for var in ("MAPGEN_LAS2LAS", "MAPGEN_LASINFO"):
+    # Other tests may have loaded these from the checkout's .env.
+    for var in ("MAPGEN_PULLAUTA", "MAPGEN_LAS2LAS", "MAPGEN_LASINFO"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("PATH", str(tmp_path))
     data = _archive({"bin/las2las64": b"x", "bin/lasinfo64": b"x"})

@@ -207,8 +207,14 @@ ROUGH_SUPPORT_M = 3.0
 
 def _box_mean(values: npt.NDArray[np.float64], r: int) -> npt.NDArray[np.float64]:
     """Mean over the (2r+1)² window, edges averaged over the cells inside."""
-    ones = np.ones(values.shape, dtype=np.float64)
-    return box_sum(values, r) / box_sum(ones, r)
+    rows, cols = (
+        np.minimum(np.arange(n) + r, n - 1) - np.maximum(np.arange(n) - r, 0) + 1
+        for n in values.shape
+    )
+    mean = box_sum(values, r)
+    mean /= rows[:, None]
+    mean /= cols
+    return mean
 
 
 def ground_roughness(r: LidarRasters) -> npt.NDArray[np.float32]:

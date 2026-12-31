@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
+import numpy as np
 import pyogrio
 import pytest
 from ezdxf.filemanagement import new as new_dxf
@@ -208,6 +209,51 @@ def test_run_pullauta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(fake.calls) == 2  # ini changed
 
 
+def test_remove_temp_files_keeps_what_a_rebuild_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _fake_pullauta()
+    monkeypatch.setattr(pullauta, "run_logged", fake)
+    ws = Workspace("t", cache_root=tmp_path / "cache")
+    laz, ini = tmp_path / "points.laz", tmp_path / "sprint.ini"
+    laz.write_bytes(b"LASF")
+    ini.write_text("contour_interval=2.5\n", encoding="utf-8")
+    out = run_pullauta(laz, ws, Path("pullauta"), ini)
+    junk = ["temp/contours03.dxf", "temp/xyztemp.xyz.bin", "greens.png", "tmpab12/temp/a.hmap"]
+    for name in junk:  # tmpab12: a scratch folder left by a crash
+        (out.workdir / name).parent.mkdir(parents=True, exist_ok=True)
+        (out.workdir / name).write_bytes(b"12345")
+    terrain = ws.cache("terrain")
+    unfinished = terrain / "pullauta-dem" / "temp" / "contours03.dxf"
+    unfinished.parent.mkdir(parents=True)
+    unfinished.write_bytes(b"x")
+    (terrain / "points.laz").write_bytes(b"x")
+
+    assert pullauta.remove_temp_files(terrain) == 5 * len(junk)
+    assert not any((out.workdir / name).exists() for name in junk)
+    assert not (out.workdir / "tmpab12").exists()
+    assert unfinished.exists() and (terrain / "points.laz").exists()
+    assert run_pullauta(laz, ws, Path("pullauta"), ini) == out
+    assert len(fake.calls) == 1  # still cached
+    assert pullauta.remove_temp_files(terrain) == 0
+
+
+def test_remove_temp_files_survives_a_locked_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    run = tmp_path / "pullauta"
+    run.mkdir()
+    (run / "run.json").write_text("{}", encoding="utf-8")
+    (run / "greens.png").write_bytes(b"x")
+
+    def locked(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    assert pullauta.remove_temp_files(tmp_path) == 0
+    assert "could not delete" in caplog.text
+
+
 def test_run_pullauta_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ws = Workspace("t", cache_root=tmp_path / "cache")
     laz, ini = tmp_path / "p.laz", tmp_path / "p.ini"
@@ -365,6 +411,25 @@ def test_cluster_single_tick_group() -> None:
     ).tolist() == [0]
 
 
+def test_cluster_labels_match_comparing_every_pair() -> None:
+    rng = np.random.default_rng(1)
+    points = rng.uniform(0, 60, (700, 2))
+    points[:200] = points[0] + rng.normal(0, 0.5, (200, 2))  # a dense patch
+    near = np.hypot(*(points[:, None] - points[None]).transpose(2, 0, 1)) <= 2.0
+    expected = np.arange(len(points))
+    for _ in points:
+        expected = np.where(near, expected, len(points)).min(axis=1)
+    labels = dxf.cluster_labels(points, 2.0)
+    assert labels.tolist() == np.unique(expected, return_inverse=True)[1].tolist()
+    assert 3 < labels.max() < 400
+
+
+def test_dense_cliffs_do_not_compare_every_pair() -> None:
+    # Waikouaiti: 15 GB of pairs. These 200,000 ticks would make 40 billion.
+    points = np.random.default_rng(1).uniform(0, 1.0, (200_000, 2))
+    assert dxf.cluster_labels(points, 2.0).max() == 0
+
+
 def test_read_terrain_writes_gpkg(pullauta_run: PullautaOutputs, tmp_path: Path) -> None:
     ws = Workspace("t", cache_root=tmp_path / "cache")
     path = read_terrain(pullauta_run, AREA, ws)
@@ -390,3 +455,33 @@ def test_read_terrain_writes_gpkg(pullauta_run: PullautaOutputs, tmp_path: Path)
     read_terrain(pullauta_run, AREA, ws)  # overwrites cleanly
     with pytest.raises(FileNotFoundError):
         read_terrain(PullautaOutputs(tmp_path), AREA, ws)
+
+
+def test_vegetation_height_bands(tmp_path: Path) -> None:
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from mapgen.terrain.landcover import BUILDING, OTHER
+    from mapgen.terrain.rasters import BUILDING_GREY, HEIGHT_BANDS, vegetation_height
+
+    def write(name: str, data: np.ndarray, nodata: float) -> Path:
+        with rasterio.open(
+            tmp_path / name, "w", driver="GTiff", width=data.shape[1], height=data.shape[0],
+            count=1, dtype=data.dtype.name, crs="EPSG:2193", nodata=nodata,
+            transform=from_origin(1407000, 4917000, 1, 1),
+        ) as dst:  # fmt: skip
+            dst.write(data, 1)
+        return tmp_path / name
+
+    heights = np.array([[0.1, 0.5, 2.0, 5.0, 20.0, 6.0, -9999.0]], dtype=np.float32)
+    classes = np.full(heights.shape, OTHER, dtype=np.uint8)
+    classes[0, 5] = BUILDING
+    out = vegetation_height(
+        write("ndsm.tif", heights, -9999.0), write("lc.tif", classes, 0), tmp_path / "t" / "h.tif"
+    )
+    with rasterio.open(out) as src:
+        assert src.read(1).tolist() == [[1, 2, 3, 4, 5, 6, 0]]
+        assert src.colormap(1)[2] == HEIGHT_BANDS[1][1]
+        assert src.colormap(1)[6] == BUILDING_GREY
+        assert src.crs.to_epsg() == 2193

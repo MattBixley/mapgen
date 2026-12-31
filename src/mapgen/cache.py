@@ -175,14 +175,6 @@ def download(
     return dest
 
 
-def env_key(name: str) -> str:
-    """Read an API key from the environment, with a clear error if missing."""
-    value = os.environ.get(name, "").strip()
-    if not value:
-        raise RuntimeError(f"{name} is not set: add it to .env (see PLAN.md section 3)")
-    return value
-
-
 Page = list[dict[str, Any]]
 
 

@@ -12,10 +12,12 @@ import requests
 from rasterio.errors import RasterioIOError
 from shapely.geometry import LineString, box
 
+from mapgen import pipeline
 from mapgen.features.rules import RuleReport, rules_from_list
 from mapgen.omap.writer import WriteReport
 from mapgen.pipeline import Sources, classify_sources, on_interval
 from mapgen.resources import RULES_DIR
+from mapgen.tools import ToolStatus
 
 
 def test_on_interval_drops_half_interval_contours() -> None:
@@ -149,13 +151,17 @@ def test_fetch_all_covers_the_frame(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert manifest["extent"] == [round(v, 1) for v in src.extent]
 
 
-def test_fetch_all_needs_declination(tmp_path: Path) -> None:
+def test_fetch_all_needs_declination(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import mapgen.pipeline as pl
     from mapgen.area import area_from_dict
     from mapgen.cache import Workspace
 
-    area = area_from_dict({"name": "c", "bbox": [0, 0, 1, 1]})
-    with pytest.raises(ValueError, match="declination"):
+    def offline(lat: float, lon: float) -> float:
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr("mapgen.fetch.declination.declination", offline)
+    area = area_from_dict({"name": "c", "bbox": DUNEDIN["bbox"]})
+    with pytest.raises(RuntimeError, match="set declination_deg"):
         pl.fetch_all(area, Workspace("c", tmp_path / "cache", tmp_path / "out"))
 
 
@@ -310,9 +316,14 @@ def test_build_checks_settings_before_fetching(
         raise AssertionError("fetched before the settings were checked")
 
     monkeypatch.setattr(pl, "fetch_all", never)
+
+    def offline(lat: float, lon: float) -> float:
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr("mapgen.fetch.declination.declination", offline)
     ws = Workspace("c", tmp_path / "cache", tmp_path / "out")
-    with pytest.raises(ValueError, match="declination"):
-        pl.build(area_from_dict({"name": "c", "bbox": [0, 0, 1, 1]}), ws)
+    with pytest.raises(RuntimeError, match="set declination_deg"):
+        pl.build(area_from_dict({"name": "c", "bbox": DUNEDIN["bbox"]}), ws)
     with pytest.raises(ValueError, match="unknown paper"):
         pl.build(area_from_dict({**DUNEDIN, "paper": "A5"}), ws)
 
@@ -622,3 +633,9 @@ def test_forest_report_and_map_state_the_contour_interval(
         compliance=ComplianceReport(15000),
     )  # fmt: skip
     assert ("ISOM 2.10" in out.read_text(encoding="utf-8")) is noted
+
+
+def test_missing_tool_error_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pipeline, "locate", lambda spec: ToolStatus(spec, None, "missing"))
+    with pytest.raises(RuntimeError, match="run `mapgen setup`, or set MAPGEN_LAS2LAS"):
+        pipeline._tool("las2las")

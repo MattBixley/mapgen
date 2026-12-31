@@ -51,6 +51,7 @@ from mapgen.features.rules import Rule, RuleReport, classify, load_rules
 from mapgen.features.symbols import StageCodes, stage_codes
 from mapgen.fetch.basemaps import aerial_resolution, capped_resolution, fetch_aerial
 from mapgen.fetch.council import fetch_councils, load_council
+from mapgen.fetch.declination import with_declination
 from mapgen.fetch.doc import CREDIT as DOC_CREDIT
 from mapgen.fetch.doc import TRACKS as DOC_TRACKS
 from mapgen.fetch.doc import fetch_doc
@@ -59,6 +60,7 @@ from mapgen.fetch.lds import fetch_lds
 from mapgen.fetch.lidar import METADATA_FILE, TILES_DIR, fetch_lidar
 from mapgen.fetch.osm import fetch_osm
 from mapgen.omap.georef import Georef, georef_for_area
+from mapgen.omap.keep import choose_target, record_built
 from mapgen.omap.mtbo_symbols import LIMITATIONS, adapt_to_ismtbom
 from mapgen.omap.surround import build_surround, frame_polygon
 from mapgen.omap.symbols import UNCROSSABLE_HEDGE, load_symbol_set, symbol_set_for
@@ -71,17 +73,19 @@ from mapgen.terrain.demxyz import dem_to_xyz
 from mapgen.terrain.dxf import read_terrain
 from mapgen.terrain.generalise import scaled_cleanup
 from mapgen.terrain.landcover import derive_landcover, landcover_nir, paved_as
+from mapgen.terrain.landforms import landform_template
 from mapgen.terrain.lastools import prepare_points
 from mapgen.terrain.lidar_grid import Bool2D, LidarRasters, grid_lidar, write_intensity_template
 from mapgen.terrain.lidar_vege import DEFAULT_DENSITY, lidar_greens
-from mapgen.terrain.pullauta import run_pullauta
+from mapgen.terrain.pullauta import remove_temp_files, run_pullauta
 from mapgen.terrain.pullauta_vege import (
     greens_from_shapefiles,
     vegetation_levels,
     write_level_shapefiles,
 )
-from mapgen.terrain.rasters import hillshade, local_relief, steepness
+from mapgen.terrain.rasters import hillshade, local_relief, steepness, vegetation_height
 from mapgen.terrain.rock import steep_rock, write_roughness_template
+from mapgen.terrain.surfaces import pitches_by_ground, sprint_surfacer
 from mapgen.terrain.water import sunlit_ndvi, water_mask, write_water_mask
 from mapgen.tools import TOOLS, locate
 
@@ -161,13 +165,18 @@ class BuildResult:
     passages: list[NarrowPassage]
     flags: Counter[str]
     compliance: ComplianceReport | None = None
+    kept: Path | None = None  # an edited map this build left alone
+    backup: Path | None = None  # copy of the edited map this build replaced
 
 
 def _tool(name: str) -> Path:
     spec = next(s for s in TOOLS if s.name == name)
     status = locate(spec)
     if status.path is None:
-        raise RuntimeError(f"{name} not found: set {spec.env_var} in .env (run `mapgen doctor`)")
+        raise RuntimeError(
+            f"{name} not found: run `mapgen setup`, or set {spec.env_var} to your own copy "
+            "(`mapgen doctor` shows what is missing)"
+        )
     return status.path
 
 
@@ -245,6 +254,7 @@ def _landcover(area: Area, ws: Workspace, dem: Path, src: Sources) -> None:
             src.lds,
             use_nir=src.nir is not None,
             water=src.water_tif,
+            surfacer=sprint_surfacer(src.osm, src.grid) if area.map == "sprint" else None,
         )
     except Exception as err:  # the map builds without landcover; the report says why
         reason = f"landcover skipped: {type(err).__name__}: {err}"
@@ -341,9 +351,11 @@ def fetch_all(
     """Download every source and run the terrain stage (lidar, or the DEM without it).
 
     Everything covers the printed frame plus buffer (mapgen.extent), so the
-    area needs its declination. ``refresh`` refetches every source, lidar
+    declination is looked up first if the area has none. ``refresh`` refetches every source, lidar
     tiles included.
     """
+    if georef is None:
+        area = with_declination(area, ws, refresh=refresh)
     g = georef if georef is not None else georef_for_area(area)
     darea = data_area(area, g)
     extent = darea.buffered_bbox
@@ -598,6 +610,26 @@ def _map_facts(area: Area) -> str:
     return f"{area.standard.standard}, 1:{area.scale}, contours {area.contour_interval_m:g} m. "
 
 
+def _height_template(src: Sources, ws: Workspace) -> Path | None:
+    """The vegetation height template, if landcover made its height raster."""
+    if src.landcover_tif is None:
+        return None
+    ndsm = src.landcover_tif.with_name("ndsm.tif")
+    if not ndsm.exists():
+        return None
+    out = ws.cache("terrain") / "vegetation-height.tif"
+    return vegetation_height(ndsm, src.landcover_tif, out)
+
+
+def _landform_template(area: Area, src: Sources, ws: Workspace) -> Path | None:
+    """Knoll and pit candidates to check in the field. Forest maps only."""
+    if area.map != "forest" or src.dem is None:
+        return None
+    return landform_template(
+        src.dem, ws.cache("terrain") / "landform-candidates.tif", src.landcover_tif
+    )
+
+
 def _copy_template(path: Path | None, out_dir: Path) -> Path | None:
     if path is None or not path.exists():
         return None
@@ -751,9 +783,16 @@ def build(
     lidar: bool = True,
     sources: Sources | None = None,
     refresh: bool = False,
+    force: bool = False,
 ) -> BuildResult:
+    """Fetch, classify, clean and write the map.
+
+    A map edited since the last build is kept and the new one written beside it;
+    ``force`` replaces it after a backup (mapgen.omap.keep).
+    """
     # Settings errors (no declination, unknown paper, no symbol set) fail
     # before minutes of downloads, not after.
+    area = with_declination(area, ws, refresh=refresh)
     georef = georef_for_area(area)
     frame = frame_polygon(area, georef)
     symbol_set = load_symbol_set(
@@ -781,6 +820,8 @@ def build(
         )
         log.info("private land: %d olive (520) blocks", len(private))
         features += private
+    if area.map == "sprint":
+        features = pitches_by_ground(features, src.landcover_tif)
     landcover = paved_as(src.landcover, codes.guessed_paved)
     greens: list[MapFeature] = []
     if src.grid is not None and area.vegetation_source == "lidar":
@@ -875,6 +916,8 @@ def build(
             (_copy_template(src.relief, out), False, 0.6),
             (_copy_template(src.property, out), False, 1.0),
             (_copy_template(src.landcover_tif, out), False, 0.6),
+            (_copy_template(_height_template(src, ws), out), False, 0.6),
+            (_copy_template(_landform_template(area, src, ws), out), False, 1.0),
             (_copy_template(src.vegetation, out), False, 0.6),
             (_copy_template(src.pullauta_map, out), False, 0.6),
             (_copy_template(src.intensity, out), False, 0.6),
@@ -885,7 +928,8 @@ def build(
     surround = build_surround(
         area, georef, symbol_set, credits=_map_facts(area) + _credits_text(src)
     )
-    omap = out / f"{area.name}.omap"
+    target = choose_target(out / f"{area.name}.omap", force=force)
+    omap = target.path
     report = write_omap(
         omap,
         features,
@@ -895,6 +939,7 @@ def build(
         surround=surround,
         notes=f"Draft generated by mapgen from lidar, LINZ and OSM. {_credits_text(src)}",
     )
+    record_built(omap)
     report_path = out / "report.md"
     write_report(
         report_path,
@@ -909,4 +954,16 @@ def build(
         mtbo=ride_notes,
         openings=openings,
     )
-    return BuildResult(omap, report_path, report, rule_report, passages, flags, compliance)
+    if freed := remove_temp_files(ws.cache("terrain")):
+        log.info("deleted %.0f MB of karttapullautin temporary files", freed / 1e6)
+    return BuildResult(
+        omap,
+        report_path,
+        report,
+        rule_report,
+        passages,
+        flags,
+        compliance,
+        kept=target.kept,
+        backup=target.backup,
+    )

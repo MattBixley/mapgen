@@ -376,7 +376,7 @@ async function poll() {
   $("log").scrollTop = $("log").scrollHeight;
   if (s.state === "running") { msg(`Building ${s.area}… (lidar and imagery downloads can take minutes)`); setTimeout(poll, 2000); }
   else { $("build").disabled = false;
-         msg(s.state === "done" ? `Built: output/${s.area}/${s.area}.omap` : `Build ${s.state}: ${s.error || "see log"}`,
+         msg(s.state === "done" ? `Built: ${s.map}${s.kept ? " (your edited map was kept)" : ""}` : `Build ${s.state}: ${s.error || "see log"}`,
              s.state === "done" ? "ok" : "err"); }
 }
 

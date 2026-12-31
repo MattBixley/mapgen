@@ -75,13 +75,13 @@ Both maps are drawn on the same NZTM grid (default 0.5 m cells) over the region 
 
 1. Cells start as the background class (forest/white).
 2. Area objects fill in class priority order: other < forest < open < green1 < green2 <
-   green3 < water < paved < oob < building. This approximates OOM's drawing by colour
-   priority.
+    green3 < water < paved < oob < building. This approximates OOM's drawing by colour
+    priority.
 3. Lines are drawn over the areas in priority order: water < contour < passable_line <
-   path < impassable_line. Each line is buffered by its `width_mm` on paper at **the
-   reference map's scale** (`line_scale`). Using one scale gives both maps the same line
-   widths even when their scales differ. A line narrower than one cell still marks every
-   cell it touches.
+    path < impassable_line. Each line is buffered by its `width_mm` on paper at **the
+    reference map's scale** (`line_scale`). Using one scale gives both maps the same line
+    widths even when their scales differ. A line narrower than one cell still marks every
+    cell it touches.
 
 Point symbols are not drawn. They count toward the density figures only.
 
@@ -104,7 +104,7 @@ Point symbols are not drawn. They count toward the density figures only.
 `score()` is the hook. To grid-search the vegetation constants:
 
 1. Build one variant per parameter set into its own file, e.g.
-   `output/bayfield/variants/veg_t1.2_s50.omap`.
+    `output/bayfield/variants/veg_t1.2_s50.omap`.
 2. Score every variant against the one reference:
 
 ```python
@@ -148,12 +148,29 @@ Kuriheka (1.39 km²) and Waikaia (0.77 km²). Scores of the built maps:
 - **Cliffs:** `large_steep` is drawn as 201 and `large` as 202, as on the club maps.
 - **Knolls and depressions:** no setting helped. karttapullautin reports features from about
   1.2 m high; the club knolls on Waikaia are 0.8 m high and the pits 0.5 m deep (medians). Of 37
-  knolls it finds 5, and none of the pits. `knolls=0.9` stays.
+  knolls it finds 5, and none of the pits. `knolls=0.9` stays. The hidden template
+  `landform-candidates.tif` marks smaller ones to check (see below).
 - **Form lines:** the default selection already matches Waikaia. Wider settings add more lines
   than they find.
 - **omap.nz is not a reference.** Its tiles are karttapullautin with stock settings: a stock
   run on the same lidar puts contours within 1 m of 99% of its contours. Across vegetation
   settings, agreement with omap.nz did not predict agreement with the club maps (r = -0.29).
+
+### Small landform candidates
+
+`landform-candidates.tif` marks at most 120 knolls and 120 pits per km², the stronger half in a
+darker colour. Club features with a candidate within 8 m:
+
+| | Club map | karttapullautin | Candidates | Same number moved 20 m |
+|---|---|---|---|---|
+| Waikaia knolls | 44 | 5 | 16 | 5.0 |
+| Waikaia pits | 25 | 0 | 6 | 1.9 |
+| Kuriheka knolls | 10 | 0 | 1 | 0.6 |
+| Kuriheka pits | 27 | 0 | 9 | 1.2 |
+
+Between 0 and 8 in 100 candidates match a club feature, so they stay on a hidden template and
+are never drawn as symbols. The counts cover the mapped part of each area, and a few more club
+features than the tuning notes above. The ranking and limits were chosen on these same two maps.
 
 ## Caveats
 
