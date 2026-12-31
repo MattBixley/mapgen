@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING
 
 from lxml import etree
 
-from mapgen.omap.sprint_symbols import add_dark_greens, enlarge
+from mapgen.features.checks import CHECK_CODE
+from mapgen.omap.sprint_symbols import CHECK_RED, add_dark_greens, enlarge, insert_color
 
 if TYPE_CHECKING:
     from mapgen.area import Area
@@ -31,6 +32,7 @@ NSMAP = {"o": OOM_NS}
 FRAME_CODE = "900"
 TITLE_TEXT_CODE = "901"
 CREDITS_TEXT_CODE = "902"
+CHECK_COLOR = "Red for field checks (mapgen)"
 UNCROSSABLE_VEGETATION = "411"
 UNCROSSABLE_HEDGE = "411.1"  # 411 at its minimum width, for hedges drawn as lines
 
@@ -266,10 +268,20 @@ def _add_uncrossable_vegetation(sset: SymbolSet) -> None:
 
 
 def _add_mapgen_symbols(sset: SymbolSet) -> None:
-    """Frame line and black title/credit text symbols, which the ISSprOM and ISOM sets lack.
+    """Field-check ring, frame line and title/credit texts, which the OOM sets lack.
 
-    Codes 900-902 are free in both ISSprOM 2019 and ISOM 2017-2.
+    Codes 900-902 and 950 are free in both ISSprOM 2019 and ISOM 2017-2.
     """
+    if sset.get(CHECK_CODE) is None:
+        red = insert_color(sset.colors, sset.symbols, 0, CHECK_COLOR, CHECK_RED)  # on top
+        _append_symbol(
+            sset,
+            CHECK_CODE,
+            "Check in the field (mapgen)",
+            SymbolType.POINT,
+            f'<point_symbol inner_radius="1000" inner_color="-1" outer_width="250" '
+            f'outer_color="{red}" elements="0"/>',
+        )
     black = sset.black_color_index()
     _append_symbol(
         sset,
