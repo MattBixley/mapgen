@@ -58,24 +58,8 @@ def enlarge(symbols: etree._Element, factor: float) -> None:
                 elem.set(key, str(round(float(value) * factor**2)))
 
 
-DARK_GREEN = (
-    'c="1" m="0" y="0.8" k="0.3" opacity="1"><cmyk method="custom"/>'
-    '<rgb method="cmyk" r="0" g="0.7" b="0.14"/>'
-)
-CHECK_RED = (
-    'c="0" m="1" y="1" k="0" opacity="1"><cmyk method="custom"/>'
-    '<rgb method="cmyk" r="1" g="0" b="0"/>'
-)
-
-
-def insert_color(
-    colors: etree._Element,
-    symbols: etree._Element,
-    before: int,
-    name: str,
-    body: str = DARK_GREEN,
-) -> int:
-    """Insert a colour at position ``before``; renumber every colour reference."""
+def insert_color(colors: etree._Element, symbols: etree._Element, before: int, name: str) -> int:
+    """Insert dark green at position ``before``; renumber every colour reference."""
 
     def moved(value: str) -> str:
         return str(int(value) + 1) if int(value) >= before else value
@@ -89,7 +73,11 @@ def insert_color(
             value = elem.get(key)
             if value is not None:
                 elem.set(key, moved(value))
-    dark = etree.fromstring(f'<color xmlns="{NS}" priority="{before}" name="{name}" {body}</color>')
+    dark = etree.fromstring(
+        f'<color xmlns="{NS}" priority="{before}" name="{name}" '
+        'c="1" m="0" y="0.8" k="0.3" opacity="1"><cmyk method="custom"/>'
+        '<rgb method="cmyk" r="0" g="0.7" b="0.14"/></color>'
+    )
     dark.tail = "\n"
     colors.insert(before, dark)
     colors.set("count", str(len(colors.findall(_tag("color")))))

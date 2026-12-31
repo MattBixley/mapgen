@@ -38,7 +38,6 @@ from mapgen.area import Area, BBox, rules_path_for
 from mapgen.cache import Workspace, atomic_write_text
 from mapgen.coverage import coverage_notes, dem_share, lidar_share
 from mapgen.extent import data_area
-from mapgen.features.checks import CHECK_CODE, check_marks
 from mapgen.features.clean import MIN_PASSAGE_MM, NarrowPassage, clean
 from mapgen.features.compliance import ComplianceReport, check_compliance
 from mapgen.features.gaps import fill_gaps
@@ -744,14 +743,6 @@ def write_report(
         lines += ["", "## Skipped by the writer", ""]
         lines += [f"- {k}: {n}" for k, n in write.skipped.most_common()]
     lines += ["", "## Field-check flags", ""]
-    if marks := write.written.get(CHECK_CODE):
-        lines += [
-            f"{marks} red rings on the map (symbol {CHECK_CODE}) show where to look. Select a "
-            "ring in Mapper to read why, in its tags. Flags that every tree or green carries "
-            "are only counted here. To hide the rings, right-click the symbol and choose "
-            "**Hide objects with this symbol**; delete them before you print for an event.",
-            "",
-        ]
     lines += [f"- {k}: {n}" for k, n in flags.most_common()]
     min_gap = MIN_PASSAGE_MM * area.standard.m_per_mm(area.scale)
     lines += ["", f"## Narrow passages (< {min_gap:g} m): {len(passages)}", ""]
@@ -908,7 +899,6 @@ def build(
     elif area.map == "sprint":
         features = sprint_lines(features)
     flags: Counter[str] = Counter(flag for f in features for flag in f.flags)
-    features = features + check_marks(features, area.standard.m_per_mm(scale))
 
     extent = src.extent if src.extent is not None else data_area(area, georef).buffered_bbox
     property_res = capped_resolution(max(0.5, aerial_resolution(area.scale)), extent)
