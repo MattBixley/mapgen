@@ -8,7 +8,7 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ### Removed
 
-- The hidden templates `steepness.tif` and `local-relief.tif`. Nothing in the build used them.
+- The hidden templates `steepness.tif`, `local-relief.tif`, `intensity.tif`, `roughness.tif`, `vegetation-height.tif` and `vegetation.png`. Nothing in the build used them.
 
 ### Added
 

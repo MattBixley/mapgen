@@ -17,7 +17,7 @@ Two passes over the points:
    class-2 z per 0.5 m cell; holes filled by GDAL inverse-distance fill);
 2. heights above that DEM: the canopy height model (max height per 1 m
    cell), voxel counts below and inside the vegetation band, and the mean
-   intensity of ground and low points per 0.5 m cell (the intensity template).
+   intensity of ground and low points per 0.5 m cell (paved or grass).
 
 **Voxel thinning** (cassini ``VOXEL_SIZE 0.5``): below-band and band points
 are counted once per occupied 0.5 m voxel, so overlapping flight lines and
@@ -64,7 +64,7 @@ class GridParams:
     band_low_m: float = 0.2  # Trier 2015: 0.2-2.0 m, 0-2 m gave strip artefacts
     band_high_m: float = 2.0
     below_min_m: float = -1.0  # Blaze: points from -1 m count as "below the band"
-    low_max_m: float = 0.3  # intensity template: ground and low points
+    low_max_m: float = 0.3  # intensity: ground and low points
     max_height_m: float = 60.0  # higher returns are birds or noise
     chunk_points: int = 4_000_000
 
@@ -555,40 +555,3 @@ def masked_blur(
     den = convolve(m, kernel)
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(den > 1e-9, num / den, np.nan)
-
-
-# --- intensity template ------------------------------------------------------------
-
-INTENSITY_FILL_M = 2.0  # close gaps up to this far from a cell with ground returns
-INTENSITY_STRETCH = (2.0, 98.0)  # percentiles mapped to grey 1 and 255
-
-
-def write_intensity_template(r: LidarRasters, path: Path) -> Path:
-    """Lidar intensity of ground and low points (0.5 m) as a greyscale GeoTIFF
-    for a hidden OOM template (research idea 8, PDAL-Basemaps). It separates
-    asphalt, concrete, grass and painted lines under canopy and in shade,
-    where the aerial photo fails. uint8, 0 = no data, stretched 2-98 %."""
-    values = r.intensity
-    have = np.isfinite(values)
-    out = np.zeros(values.shape, dtype=np.uint8)
-    if have.any():
-        cell = float(abs(r.fine_transform.a))
-        px = max(1, round(INTENSITY_FILL_M / cell))
-        filled = np.asarray(
-            fillnodata(np.where(have, values, 0).astype(np.float32), have.astype(np.uint8), px),
-            dtype=np.float32,
-        )
-        reach = (
-            np.asarray(fillnodata(have.astype(np.float32), have.astype(np.uint8), px)) > 0.5
-        ) | have
-        lo, hi = np.percentile(values[have], INTENSITY_STRETCH)
-        scaled = 1 + 254 * np.clip((filled - lo) / max(float(hi - lo), 1e-9), 0, 1)
-        out = np.where(reach, scaled, 0).astype(np.uint8)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with rasterio.open(
-        path, "w", driver="GTiff", width=out.shape[1], height=out.shape[0], count=1,
-        dtype="uint8", crs=NZTM, transform=r.fine_transform, nodata=0, compress="deflate",
-        num_threads="ALL_CPUS",
-    ) as dst:  # fmt: skip
-        dst.write(out, 1)
-    return path
