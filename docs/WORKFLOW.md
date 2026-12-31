@@ -92,7 +92,7 @@ mapgen build <name> --no-lidar    # no point cloud: terrain from the LINZ 1 m DE
 mapgen build <name> --refresh     # download everything again
 ```
 
-The first build can take 10-30 minutes.
+The first build can take 10-30 minutes. On macOS, use `--no-lidar`: [maps from lidar do not work there](INSTALL.md#macs).
 
 | Stage | Sources |
 |---|---|

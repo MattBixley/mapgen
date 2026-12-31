@@ -30,7 +30,7 @@ uv run pytest            # coverage must stay at 80% or more
 
 Tests that need Mapper's symbol sets skip themselves unless `MAPGEN_OOM_SYMBOLS` is set; the LAStools test needs `MAPGEN_LAS2LAS`. Tests that call a live web service must be marked `@pytest.mark.network`; they are excluded by default and run with `uv run pytest -m network`. CI has no LINZ keys.
 
-CI runs on Ubuntu and Windows. macOS is supported but not tested in CI (GitHub's macOS machines were too often unavailable); say so in the pull request if you tested on one.
+CI runs on Ubuntu and Windows. macOS works only without lidar (LAStools has no macOS build) and is not tested in CI (GitHub's macOS machines were too often unavailable); say so in the pull request if you tested on one.
 
 ## Branches
 

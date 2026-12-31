@@ -8,6 +8,7 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ### Changed
 
+- Maps from lidar do not work on macOS or Linux arm64, because LAStools has no version for them. The guides, `mapgen setup`, `mapgen doctor` and the build now say so, and the build stops before it downloads any lidar. Use `--no-lidar` there.
 - The website has a new look: a menu on the left, cards on the home page, and the Kākāpō colours from the Manu R package.
 - Ordinary errors, such as a missing key, a wrong area file or a server that is down, are now one line instead of a page of code. `mapgen -v` still shows everything.
 - A misspelt setting in an area file now gives a warning with the closest name. It was ignored without a word.

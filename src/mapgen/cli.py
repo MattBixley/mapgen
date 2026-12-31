@@ -411,7 +411,10 @@ def _setup_lastools(force: bool) -> None:
         got = install_lastools(force=force)
     except (RuntimeError, OSError) as err:
         typer.echo(f"LAStools not installed: {err}", err=True)
-        typer.echo("  without it, build with `--no-lidar`", err=True)
+        typer.echo(
+            "  without it, build with `--no-lidar`: contours come from the LINZ 1 m elevation",
+            err=True,
+        )
     else:
         typer.echo(f"  {'installed' if got.downloaded else 'already installed'}: {got.path}")
 
@@ -462,12 +465,7 @@ def doctor() -> None:
     statuses = locate_all()
     for status in statuses:
         mark = "ok     " if status.found else "MISSING"
-        if status.found:
-            where = f"{status.path} ({status.source})"
-        elif status.configured:
-            where = f"{status.spec.env_var} points to a missing path: {status.configured}"
-        else:
-            where = f"{status.spec.remedy}, or set {status.spec.env_var}"
+        where = f"{status.path} ({status.source})" if status.found else status.why_missing
         typer.echo(f"{mark} {status.spec.name:<16} {where}")
         typer.echo(f"        {status.spec.purpose}")
         if status.spec.source_url:

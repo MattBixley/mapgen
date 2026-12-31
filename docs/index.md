@@ -25,7 +25,7 @@ You draw a box on a map. mapgen downloads the data for it and writes a map file 
 
     [Install](INSTALL.md)
 
-    Windows, macOS or Linux, and two free LINZ keys.
+    Windows or Linux, or macOS without lidar, and two free LINZ keys.
 
 -   :material-map-plus:{ .card-icon }
 
