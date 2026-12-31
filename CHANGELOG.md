@@ -9,6 +9,7 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 ### Added
 
 - New hidden template `vegetation-height.tif`: height above ground in colour bands (yellow 0.3-1 m, orange 1-2.5 m, light green 2.5-8 m, dark green above 8 m, buildings grey). Needs the LINZ 1 m DEM and DSM.
+- Forest maps: new hidden template `landform-candidates.tif` rings small knolls (orange) and pits (purple) found in the 1 m elevation, for you to check in the field. Paler rings are weaker. Most rings are not features a mapper would draw, so none are added to the map itself.
 - `declination_deg` can be left out of an area file. The build looks it up once and keeps it with the area's downloads.
 
 ### Changed
