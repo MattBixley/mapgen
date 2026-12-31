@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to mapgen are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). mapgen stays on 0.x until the club pilot is done.
+All notable changes to mapgen are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). [What stays stable from 1.0.0](https://github.com/MattBixley/mapgen/blob/main/CONTRIBUTING.md#versions).
 
 Add a line under `## [Unreleased]` in every pull request that changes what users see.
 
