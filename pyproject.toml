@@ -25,6 +25,7 @@ dependencies = [
 mapgen = "mapgen.cli:app"
 
 [dependency-groups]
+docs = ["zensical==0.1.8"] # the website; still in beta, so pinned
 dev = [
     "lxml-stubs>=0.5.1",
     "mypy>=1.13",

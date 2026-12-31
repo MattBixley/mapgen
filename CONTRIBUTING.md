@@ -52,10 +52,22 @@ CI runs on Ubuntu and Windows. macOS is supported but not tested in CI (GitHub's
 
 See `docs/research/linz_vector_layers.md` section 6.
 
+## The website
+
+<https://mattbixley.github.io/mapgen/> is built from `docs/` by [Zensical](https://zensical.org), set up in `mkdocs.yml`. Preview it with:
+
+```sh
+uv run --only-group docs zensical serve
+```
+
+- Add a new page to `nav` in `mkdocs.yml`. Working notes go in `docs/research/`, which is left off the site.
+- Link to files outside `docs/` by their full GitHub address.
+- Every pull request builds the site and fails on a broken link. It is published only from `main`, so it always describes the latest release.
+
 ## Releasing (maintainers)
 
 1. Move the `Unreleased` notes in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` heading and update the links at the bottom.
-2. Commit that to `dev` as `chore: release X.Y.Z`, then open a pull request from `dev` to `main`. Once it is reviewed and CI passes, merge it with **Create a merge commit**, not squash or rebase, so `dev` and `main` keep the same history. After the merge: `git switch main && git pull && git tag vX.Y.Z`. Do not push the tag yet.
+2. Commit that to `dev` as `chore: release X.Y.Z`, then open a pull request from `dev` to `main`. Once it is reviewed and CI passes, merge it with **Create a merge commit**, not squash or rebase, so `dev` and `main` keep the same history. The merge also publishes the website. After the merge: `git switch main && git pull && git tag vX.Y.Z`. Do not push the tag yet.
 3. Install the tagged checkout as your own `mapgen` command and check the version:
 
    ```sh

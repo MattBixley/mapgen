@@ -12,7 +12,7 @@ The output is a draft for field checking, not a finished map. Three map types ar
 
 Mountain bike maps estimate track width and riding speed from OpenStreetMap, DOC and Topo50 data, and flag them for a field check. Mapper has no ISMTBOM 2022 symbol set, so mapgen adapts its ISOM 2017-2 set; `report.md` lists what does not comply.
 
-See [docs/WORKFLOW.md](docs/WORKFLOW.md) for the full process and [PLAN.md](PLAN.md) for the design.
+**Guides: <https://mattbixley.github.io/mapgen/>** (install, first map, the full process). See [docs/WORKFLOW.md](docs/WORKFLOW.md) for the full process and [PLAN.md](PLAN.md) for the design.
 
 ## Built on
 
@@ -166,30 +166,11 @@ mapgen --help                                         # every command and option
 
 ### Fix an old map
 
-`mapgen georef` corrects a badly georeferenced club map (OCAD 10 or later `.ocd`, Mapper `.omap`/`.xmap`). You don't need to build a new map first: it fetches LINZ, OpenStreetMap and council data for the ground the old map covers and fits the map to that.
-
-```bash
-mapgen georef old-map.ocd                              # corrected copy, .html and .md report in output/old-maps/old-map
-mapgen georef old-map.ocd --at "-44.005,170.495"       # the map has no coordinates: say where its middle is
-mapgen georef old-map.ocd --area <name>                # fit it to a map you have built instead
-mapgen georef old-map.ocd --no-reshape                 # correct the georeferencing only, keep the drawing
-```
-
-The "Fix an old map" tab in `mapgen pick` does the same and shows old, corrected and reference lines over the aerial photo. If the automatic fit fails, mark matching points there.
-
-- **Fit:** tracks, fences, power lines and buildings found on both. LINZ Topo50 lines (about 22 m accuracy) are used only where there is little else. Stretching and local shifts are used only if they also improve parts of the map left out of the fit.
-- **Check:** the report gives distances before and after, and how level the old contours lie on the LINZ elevation model, which the fit does not use.
-- **Result:** NZTM, magnetic north up at today's declination, or the new map's with `--area`. North lines and text keep their place on the paper. Legend boxes drawn with map symbols move with the map.
-- **Limits:** parts of the old map beyond the lines it was fitted to are moved but not checked. Remote ground with few mapped tracks, fences or buildings may need points marked by hand.
+`mapgen georef old-map.ocd` corrects a badly georeferenced club map (OCAD 10 or later, or Mapper). See [docs/old-maps.md](docs/old-maps.md).
 
 ### Council data
 
-Council open data is configured in `src/mapgen/resources/config/council/<name>.yaml`:
-
-- **Councils:** Dunedin, Queenstown Lakes, Central Otago, Christchurch, Wellington, Hutt, Upper Hutt, New Plymouth, Tauranga, Hamilton, Palmerston North, Nelson, Tasman, Waitaki, Mackenzie, Selwyn, Waimakariri and Auckland.
-- **Also:** University of Otago campus trees.
-- **Adding a council:** write a config with its `districts:` name, its layers, and a `classes:` mapping. See [docs/research/linz_vector_layers.md](docs/research/linz_vector_layers.md) §6. No rule changes are needed.
-- **Layer `title`:** give each layer the name the portal publishes for it. Before downloading, mapgen checks the layer ID against the service's layer list. If the council has renumbered its layers, mapgen fetches the layer that carries the title, and report.md says which URL to update. If no layer carries the title, the config is skipped and report.md says why, rather than quietly fetching the wrong layer or nothing.
+mapgen reads open data from 18 councils and the University of Otago. See [docs/council-data.md](docs/council-data.md) for the list and how to add one.
 
 ## Development
 

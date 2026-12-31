@@ -1,6 +1,6 @@
 # Your first map
 
-This walks through a small sprint map of central Cromwell (The Mall, Anderson Park and Cromwell College), about 650 m by 950 m on A3 at 1:4000. It assumes you have installed mapgen and set both LINZ keys ([INSTALL.md](INSTALL.md)), and that `mapgen doctor` shows karttapullautin and the Mapper symbol sets as `ok`.
+This walks through a small sprint map of central Cromwell (The Mall, Anderson Park and Cromwell College), about 650 m by 950 m on A3 at 1:4000. It assumes you have installed mapgen and set both LINZ keys ([Installing mapgen](INSTALL.md)), and that `mapgen doctor` shows karttapullautin and the Mapper symbol sets as `ok`.
 
 Cromwell town has no lidar, so this map has buildings, paths, roads, land use and council trees, but no contours or cliffs. That makes it quick to build and needs no LAStools. For an area with lidar, the steps are the same; the build just takes longer.
 
@@ -34,23 +34,23 @@ Your browser opens the area picker at <http://127.0.0.1:8765/>. Leave the termin
 4. The sidebar fills in the magnetic declination (about 25.4° east), the lidar datasets (none here) and the council data (`codc`, Central Otago District Council). Check each one.
 5. Name the area `cromwell` and press **Save area**. This writes `areas/cromwell.yaml`:
 
-   ```yaml
-   name: cromwell
-   title: Cromwell
-   map: sprint
-   scale: 4000
-   crs: EPSG:2193
-   bbox: [1299812, 5004931, 1300640, 5006001]
-   frame_m: [500, 950]
-   buffer_m: 100
-   contour_interval_m: 2.5
-   declination_deg: 25.40
-   lidar:
+    ```yaml
+    name: cromwell
+    title: Cromwell
+    map: sprint
+    scale: 4000
+    crs: EPSG:2193
+    bbox: [1299812, 5004931, 1300640, 5006001]
+    frame_m: [500, 950]
+    buffer_m: 100
+    contour_interval_m: 2.5
+    declination_deg: 25.40
+    lidar:
      source: none
-   council: codc
-   ```
+    council: codc
+    ```
 
-   You can also write this file by hand.
+    You can also write this file by hand.
 
 ## 3. Build
 
@@ -85,7 +85,7 @@ The draft is a starting point for a mapper, not a finished map. The [workflow gu
 
 ## Credits on the map
 
-The map's credits line names LINZ (CC BY 4.0), OpenStreetMap contributors (ODbL) and the council. Keep it when you print. [CREDITS.md](../CREDITS.md) lists all the data, tools and methods behind the map.
+The map's credits line names LINZ (CC BY 4.0), OpenStreetMap contributors (ODbL) and the council. Keep it when you print. [The credits page](https://github.com/MattBixley/mapgen/blob/main/CREDITS.md) lists all the data, tools and methods behind the map.
 
 ## When something goes wrong
 

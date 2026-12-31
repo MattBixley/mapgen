@@ -75,13 +75,13 @@ Both maps are drawn on the same NZTM grid (default 0.5 m cells) over the region 
 
 1. Cells start as the background class (forest/white).
 2. Area objects fill in class priority order: other < forest < open < green1 < green2 <
-   green3 < water < paved < oob < building. This approximates OOM's drawing by colour
-   priority.
+    green3 < water < paved < oob < building. This approximates OOM's drawing by colour
+    priority.
 3. Lines are drawn over the areas in priority order: water < contour < passable_line <
-   path < impassable_line. Each line is buffered by its `width_mm` on paper at **the
-   reference map's scale** (`line_scale`). Using one scale gives both maps the same line
-   widths even when their scales differ. A line narrower than one cell still marks every
-   cell it touches.
+    path < impassable_line. Each line is buffered by its `width_mm` on paper at **the
+    reference map's scale** (`line_scale`). Using one scale gives both maps the same line
+    widths even when their scales differ. A line narrower than one cell still marks every
+    cell it touches.
 
 Point symbols are not drawn. They count toward the density figures only.
 
@@ -104,7 +104,7 @@ Point symbols are not drawn. They count toward the density figures only.
 `score()` is the hook. To grid-search the vegetation constants:
 
 1. Build one variant per parameter set into its own file, e.g.
-   `output/bayfield/variants/veg_t1.2_s50.omap`.
+    `output/bayfield/variants/veg_t1.2_s50.omap`.
 2. Score every variant against the one reference:
 
 ```python
