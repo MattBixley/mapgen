@@ -301,3 +301,8 @@ def test_unnamed_dataset_rebuilds_offline_from_cache(tmp_path: Path) -> None:
     again = fetch_lidar(area, ws, http=down, sleep=_no_sleep)  # type: ignore[arg-type]
     assert again.dataset == first.dataset == "NZ21_Dunedin"
     assert again.tiles == first.tiles
+
+
+def test_no_lidar_error_says_what_to_do() -> None:
+    with pytest.raises(LookupError, match=r"source to none .* --no-lidar"):
+        choose_dataset([])

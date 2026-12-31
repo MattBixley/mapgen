@@ -89,6 +89,4 @@ The map's credits line names LINZ (CC BY 4.0), OpenStreetMap contributors (ODbL)
 
 ## When something goes wrong
 
-- `LINZ_LDS_KEY is not set`: run `mapgen keys set lds`.
-- `MISSING karttapullautin`: run `mapgen setup`.
-- Anything else: open an [issue](https://github.com/MattBixley/mapgen/issues/new/choose) with the `mapgen doctor` output, your area YAML and the last lines of the output (or `output/<area>/build.log`).
+See [Troubleshooting](troubleshooting.md).

@@ -12,10 +12,12 @@ import requests
 from rasterio.errors import RasterioIOError
 from shapely.geometry import LineString, box
 
+from mapgen import pipeline
 from mapgen.features.rules import RuleReport, rules_from_list
 from mapgen.omap.writer import WriteReport
 from mapgen.pipeline import Sources, classify_sources, on_interval
 from mapgen.resources import RULES_DIR
+from mapgen.tools import ToolStatus
 
 
 def test_on_interval_drops_half_interval_contours() -> None:
@@ -631,3 +633,9 @@ def test_forest_report_and_map_state_the_contour_interval(
         compliance=ComplianceReport(15000),
     )  # fmt: skip
     assert ("ISOM 2.10" in out.read_text(encoding="utf-8")) is noted
+
+
+def test_missing_tool_error_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pipeline, "locate", lambda spec: ToolStatus(spec, None, "missing"))
+    with pytest.raises(RuntimeError, match="run `mapgen setup`, or set MAPGEN_LAS2LAS"):
+        pipeline._tool("las2las")

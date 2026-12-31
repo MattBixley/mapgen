@@ -63,7 +63,8 @@ A local web page (http://127.0.0.1:8765/) with OSM and LINZ aerial imagery.
     then has no contours).
 4. Council data (e.g. `dcc`: garden beds, street trees, park fences) and
     private-land generalisation (olive green 520) are switches.
-5. Name it and save: this writes `areas/<name>.yaml`. "Build map" runs step 3
+5. Name it and save: this writes `areas/<name>.yaml`
+    ([every setting](area-settings.md)). "Build map" runs step 3
     from the page, or use the command line.
 
 Existing areas show as dashed blue boxes.
@@ -83,6 +84,14 @@ reads are kept. Sources that
 could not be used (no DSM, a council server down) are listed at the top of
 `report.md`.
 
+```bash
+mapgen -v build <name>            # -v shows progress
+mapgen build <name> --no-lidar    # no point cloud: terrain from the LINZ 1 m DEM
+mapgen build <name> --refresh     # download everything again
+```
+
+The first build can take 10-30 minutes.
+
 | Stage | Sources |
 |---|---|
 | Fetch | OSM (Overpass), LINZ buildings/property/facilities/reserves, LINZ aerial 0.3 m, LINZ 1 m DEM + DSM, LINZ near-infrared imagery, OpenTopography lidar, council open data (DCC, QLDC, CODC; `mapgen pick` picks the council from the district) |
@@ -96,8 +105,16 @@ could not be used (no DSM, a council server down) are listed at the top of
 | Gap fill | every part of the frame gets an area symbol (Terje-style full coverage): slivers < 50 m² join the neighbour with the longest shared edge; larger gaps take their landcover class (flagged) |
 | Write | `output/<name>/<name>.omap` (1:4000, georeferenced, magnetic north), frame around the drawn rectangle, title and credits |
 
-Output: `output/<name>/<name>.omap` and `report.md` (counts, field-check
-flags, compliance, access notes, printing).
+Output, in `output/<name>/`:
+
+| File | What it is |
+|---|---|
+| `<name>.omap` | The map. Open it in OpenOrienteering Mapper. |
+| `report.md` | Field-check list, plus counts of objects, flags, narrow passages, minimum-size drops and skipped sources. |
+| `build.log` | Full build log. |
+| `*.tif`, `*.png` | Background templates; turn them on in Mapper's template list. |
+
+If you have edited `<name>.omap` in Mapper, rebuilding keeps it and writes the new map to `<name>-new.omap`. To replace your map, use `mapgen build <name> --force`: it first copies your map to `<name>-backup.omap`. The report and the background templates are always replaced.
 
 Templates in the .omap (hidden ones are switched on in OOM's Templates menu):
 aerial (shown), hillshade, steepness (walls and banks), local relief
@@ -137,4 +154,8 @@ builds pullauta's vegetation image and its rendered base map (`pullautus.png`).
 
 - `mapgen topo50 <name>`: LINZ Topo50 (1:50k) layers as shapefiles in
   `output/<name>/topo50/`, for reference only (±22 m).
+- `mapgen fetch <name>`: downloads and runs the terrain stage only.
+- `mapgen calibrate <name> --reference club-map.ocd`: scores a build against a
+  field-checked map. See [Calibration](CALIBRATION.md).
 - `mapgen doctor`: checks that the external tools are found.
+- `mapgen --help`: every command and option.

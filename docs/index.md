@@ -30,6 +30,6 @@ Have a club map in the wrong place? See [Fix an old map](old-maps.md).
 
 ## Help
 
-Run `mapgen doctor` first: it checks your keys and programs. If that doesn't solve it, [open an issue](https://github.com/MattBixley/mapgen/issues/new/choose).
+Run `mapgen doctor` first: it checks your keys and programs. Then see [Troubleshooting](troubleshooting.md), or [open an issue](https://github.com/MattBixley/mapgen/issues/new/choose).
 
 This site describes the latest release. The [changelog](changelog.md) lists what is new.

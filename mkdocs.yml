@@ -15,9 +15,12 @@ nav:
       - Your first map: FIRST-MAP.md
   - Guides:
       - Making a map: WORKFLOW.md
+      - Area settings: area-settings.md
       - Fix an old map: old-maps.md
       - Council data: council-data.md
+  - Troubleshooting: troubleshooting.md
   - How it works:
+      - Overview: how-it-works.md
       - Calibration: CALIBRATION.md
       - ISSprOM symbol codes: issprom2019_symbols.md
   - About:
