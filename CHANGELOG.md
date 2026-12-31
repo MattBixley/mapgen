@@ -6,6 +6,10 @@ Add a line under `## [Unreleased]` in every pull request that changes what users
 
 ## [Unreleased]
 
+### Removed
+
+- The hidden templates `steepness.tif` and `local-relief.tif`. Nothing in the build used them.
+
 ### Added
 
 - Map areas of any shape. In `mapgen pick`, press **Draw outline** and click the corners. Drag a corner to move it, drag the dot on a side to add one, right-click a corner to remove it. In an area file the corners are `outline:`. The sheet is a rectangle round the outline, and only the ground inside it is mapped.
